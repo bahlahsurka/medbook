@@ -633,7 +633,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setAiErr(''); setAiNote(''); setAiBusy(true);
     try {
       // Only the Review text is sent — no question, images, system or metadata.
-      const sections = await AIService.analyzeReview(entry.notes);
+      const sections = await AIService.analyzeReview(entry.notes, entry.highlights);
 
       // Spread the CURRENT Key Points value back in — this old pipeline's
       // write must never erase keyPoints, which lives in the same
@@ -1540,7 +1540,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               <span>
                 ~{usageInfo.count} request{usageInfo.count!==1?'s':''} today via{' '}
                 <strong style={{color:t.text3}}>
-                  {usageInfo.provider === 'gemini' ? 'Gemini' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
+                  {usageInfo.provider === 'gemini' ? 'Gemini' : usageInfo.provider === 'cerebras' ? 'Cerebras' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
                 </strong>
                 {' '}· <strong style={{color:t.text3}}>{usageInfo.model}</strong>
                 {usageInfo.limits.rpd && (

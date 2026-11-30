@@ -75,7 +75,13 @@ if (typeof window !== 'undefined') window.__geminiRequests = 0;
 export function resetRequestCount() { requestCount = 0; }
 
 /** One attempt against one specific model. Throws GeminiError on any failure. */
-async function attemptModel(model, userPrompt, signal) {
+async function attemptModel(model, userPrompt, signal, task = {}) {
+  const {
+    systemInstruction = SYSTEM_INSTRUCTION,
+    responseSchema = RESPONSE_SCHEMA,
+    maxOutputTokens = 2048,
+    label = 'analysis',
+  } = task;
   const n = ++requestCount;
   if (typeof window !== 'undefined') window.__geminiRequests = requestCount;
   const startedAt = Date.now();
@@ -94,13 +100,13 @@ async function attemptModel(model, userPrompt, signal) {
       },
       signal,
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+        systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
         generationConfig: {
           responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
+          responseSchema,
           temperature: 0.2,      // low: we're extracting, not brainstorming
-          maxOutputTokens: 2048,
+          maxOutputTokens,
         },
       }),
     });
@@ -122,6 +128,11 @@ async function attemptModel(model, userPrompt, signal) {
       detail = body?.error?.message || '';
       details = body?.error?.details || null;
     } catch { /* non-JSON error body */ }
+
+    // Always-on, metadata plus Google's short error text (server logs only —
+    // users never see provider text; the endpoints map kinds to plain copy).
+    // eslint-disable-next-line no-console
+    console.error(`[Gemini] FAILED task=${label} model=${model} attempt=#${n} http=${res.status} elapsedMs=${Date.now() - startedAt} detail=${JSON.stringify(String(detail).slice(0, 300))}`);
 
     if (res.status === 429) {
       // Free-tier ceilings are small and per-model: Pro ~5/min, Flash ~10/min,
@@ -228,7 +239,34 @@ async function attemptModel(model, userPrompt, signal) {
     .trim();
 
   if (!text) throw new GeminiError('Gemini returned an empty response.', 'empty');
+  const usage = data?.usageMetadata;
+  // eslint-disable-next-line no-console
+  console.log(`[Gemini] OK task=${label} model=${model} attempt=#${n} elapsedMs=${Date.now() - startedAt}` +
+    (usage ? ` promptTokens=${usage.promptTokenCount ?? 'n/a'} outputTokens=${usage.candidatesTokenCount ?? 'n/a'} thinkingTokens=${usage.thoughtsTokenCount ?? 0}` : ''));
   return text;
+}
+
+const GEMINI_SCHEMA_KEYS = new Set(['type', 'format', 'description', 'nullable', 'enum', 'items', 'properties', 'required', 'minItems', 'maxItems']);
+
+/**
+ * Converts a standard JSON Schema (the strict-mode schemas Groq/Cerebras use)
+ * into Gemini's responseSchema dialect: upper-case types, no
+ * additionalProperties/strict-only keys, properties kept in their order.
+ */
+export function toGeminiSchema(schema) {
+  if (Array.isArray(schema)) return schema.map(toGeminiSchema);
+  if (!schema || typeof schema !== 'object') return schema;
+  const out = {};
+  for (const [k, v] of Object.entries(schema)) {
+    if (!GEMINI_SCHEMA_KEYS.has(k)) continue;
+    if (k === 'type') out.type = String(v).toUpperCase();
+    else if (k === 'items') out.items = toGeminiSchema(v);
+    else if (k === 'properties') {
+      out.properties = Object.fromEntries(Object.entries(v).map(([name, sub]) => [name, toGeminiSchema(sub)]));
+      out.propertyOrdering = Object.keys(v);
+    } else out[k] = v;
+  }
+  return out;
 }
 
 let workingModel = null; // set ONLY when a 404 forces a legitimate model swap
@@ -259,7 +297,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
  *   schedule). Trying another is the only way to recover, and a 404 is a cheap
  *   rejection rather than real work.
  */
-export async function generate(userPrompt, { signal } = {}) {
+export async function generate(userPrompt, { signal, systemInstruction, responseSchema, maxOutputTokens, label } = {}) {
   if (!isConfigured()) {
     throw new GeminiError(
       'No Gemini API key found. Add REACT_APP_GEMINI_API_KEY to .env.local (and to Vercel), then restart.',
@@ -276,7 +314,7 @@ export async function generate(userPrompt, { signal } = {}) {
 
     for (let attempt = 0; ; attempt++) {
       try {
-        const text = await attemptModel(model, userPrompt, signal);
+        const text = await attemptModel(model, userPrompt, signal, { systemInstruction, responseSchema, maxOutputTokens, label });
         // Only remember a model that differs from the configured one when a 404
         // forced us here — so a transient blip can't silently pin you to a
         // model you didn't choose.

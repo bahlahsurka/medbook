@@ -257,7 +257,7 @@ describe('api/visualize.mjs — caching', () => {
     expect(payload.timing.totalMs).toBeGreaterThanOrEqual(0);
   });
 
-  test('generation uses low reasoning effort (fits Groq\'s free per-minute token limit) and a token budget scaled to the review length', async () => {
+  test('generation uses low reasoning effort and the diagram answer cap (fits Groq\'s free per-minute token limit)', async () => {
     const notes = 'A review long enough to pass the 40-character minimum length floor.';
     GroqService.isConfigured.mockReturnValue(true);
     GroqService.generate.mockResolvedValue(VALID_DIAGRAM_JSON);
@@ -274,7 +274,7 @@ describe('api/visualize.mjs — caching', () => {
 
     expect(GroqService.generate).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
       reasoningEffort: 'low',
-      maxCompletionTokens: 8192, // notes.length < 400
+      maxCompletionTokens: 4000, // the diagram answer cap (aiRouter.js FEATURE_LIMITS)
     }));
   });
 });
@@ -372,7 +372,8 @@ describe('api/visualize.mjs — invalid Groq output never gets persisted', () =>
 
     expect(upsertCalled).toBe(false); // never reached the save step
     expect(res.status).toHaveBeenCalledWith(502);
-    expect(res.json.mock.calls[0][0].kind).toBe('invalid_diagram');
+    expect(res.json.mock.calls[0][0].kind).toBe('invalid_output');
+    expect(res.json.mock.calls[0][0].error).toBe('The AI had trouble structuring this diagram. Please try again.');
   });
 
   test('Groq quota exhaustion maps to 429', async () => {

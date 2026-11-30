@@ -150,7 +150,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
         // simply report it — notes are never at risk.
         setSS('Analyzing…');
         try {
-          const sections = await AIService.analyzeReview(cleanNotes);
+          const sections = await AIService.analyzeReview(cleanNotes, adjustedHighlights);
           const payload = {
             ai_sections: sections,
             ai_generated_at: new Date().toISOString(),

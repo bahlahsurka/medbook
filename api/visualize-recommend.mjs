@@ -10,42 +10,22 @@
 // Groq transport (GroqService.js) with api/visualize.mjs, since both of
 // those are correct to reuse as-is, not re-litigate.
 import { createClient } from '@supabase/supabase-js';
-import * as GroqService from '../src/services/ai/GroqService.js';
-import { VisualizationValidationError } from '../src/services/ai/VisualizationValidator.js';
+import { runAI, AIRouteError, statusForRouteKind } from '../src/services/ai/aiRouter.js';
+import { compressNotesForAI } from '../src/services/ai/noteCompression.js';
 import {
   buildRecommendPrompt, RECOMMEND_SYSTEM_INSTRUCTION, GROQ_RECOMMEND_SCHEMA, validateRecommendation,
 } from '../src/services/ai/visualizationRecommender.js';
 
 const MIN_NOTES_LENGTH = 40;
 
-function statusForKind(kind) {
-  switch (kind) {
-    case 'validation': return 400;
-    case 'not_found': return 404;
-    case 'quota': return 429;
-    case 'rate_tpm': return 429;
-    case 'auth': return 401;
-    case 'config': return 500;
-    case 'overloaded': return 503;
-    default: return 502;
-  }
-}
-
+// Never a provider's own error text — aiRouter.js logs that server-side.
 const USER_MESSAGE_FOR_KIND = {
-  // Groq's own text for these can name the Groq organization and a billing
-  // link, so users always get plain wording instead.
-  rate_tpm: 'The AI is busy right now. Try again in a minute, or just pick a format directly.',
-  api: 'Could not get a suggestion right now. Just pick a format directly.',
-  empty: 'Could not get a suggestion right now. Just pick a format directly.',
+  busy: 'The AI is busy right now. Try again in a minute, or just pick a format directly.',
   invalid_output: 'Could not work out a recommendation this time. Just pick a format directly.',
-  overloaded: 'Groq is temporarily overloaded. Try again in a moment, or just pick a format directly.',
-  quota: 'Groq’s shared daily limit has been reached for now. Try again later, or just pick a format directly.',
-  truncated: 'The response was cut short. Try again, or just pick a format directly.',
-  network: 'Network error reaching the Visual Learning service. Check your connection.',
+  timeout: 'Could not get a suggestion right now. Just pick a format directly.',
+  api: 'Could not get a suggestion right now. Just pick a format directly.',
+  config: 'Could not get a suggestion right now. Just pick a format directly.',
 };
-function userMessageFor(kind, fallback) {
-  return USER_MESSAGE_FOR_KIND[kind] || fallback;
-}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -83,34 +63,25 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'The Review is too short to recommend a format for. Write a bit more first.', kind: 'validation' });
   }
 
-  if (!GroqService.isConfigured()) {
-    return res.status(500).json({ error: 'No visualization provider is configured (set GROQ_API_KEY in Vercel).', kind: 'config' });
-  }
-
-  let rawText;
-  try {
-    // A classification call is far cheaper than generating a full diagram
-    // — a small flat token budget and 'low' reasoning effort both keep
-    // this fast and avoid burning shared Groq capacity on a feature
-    // that's explicitly optional and advisory, never required to use
-    // Visual Learning at all.
-    rawText = await GroqService.generate(buildRecommendPrompt(notes), {
-      systemInstruction: RECOMMEND_SYSTEM_INSTRUCTION,
-      responseSchema: GROQ_RECOMMEND_SCHEMA,
-      schemaName: 'medbook_visualization_recommendation',
-      maxCompletionTokens: 2048,
-      reasoningEffort: 'low',
-    });
-  } catch (e) {
-    return res.status(statusForKind(e.kind)).json({ error: userMessageFor(e.kind, e.message), kind: e.kind || 'api' });
-  }
-
+  // A small classification call through the shared provider chain (see
+  // aiRouter.js). Highlights aren't needed to pick a format, so only the
+  // compressed text is sent.
   let recommendation;
   try {
-    recommendation = validateRecommendation(rawText);
+    ({ value: recommendation } = await runAI({
+      feature: 'recommend',
+      label: 'recommend',
+      task: {
+        systemInstruction: RECOMMEND_SYSTEM_INSTRUCTION,
+        prompt: buildRecommendPrompt(compressNotesForAI(entry.notes)),
+        responseSchema: GROQ_RECOMMEND_SCHEMA,
+        schemaName: 'medbook_visualization_recommendation',
+      },
+      parse: (raw) => validateRecommendation(raw),
+    }));
   } catch (e) {
-    if (e instanceof VisualizationValidationError) {
-      return res.status(502).json({ error: userMessageFor('invalid_output', e.message), kind: 'invalid_output' });
+    if (e instanceof AIRouteError) {
+      return res.status(statusForRouteKind(e.kind)).json({ error: USER_MESSAGE_FOR_KIND[e.kind] || USER_MESSAGE_FOR_KIND.api, kind: e.kind });
     }
     throw e;
   }

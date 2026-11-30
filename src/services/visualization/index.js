@@ -51,7 +51,8 @@ async function postJson(path, payload, failureNoun) {
   try { body = await res.json(); } catch { /* non-JSON error body */ }
 
   if (!res.ok) {
-    const message = body?.error || `${failureNoun} failed (HTTP ${res.status}).`;
+    const message = body?.error || (res.status === 504 ? 'This took too long. Please try again.'
+      : res.status === 429 ? 'The AI is busy right now. Please try again in a minute.' : 'Something went wrong. Please try again.');
     throw new VisualizationServiceError(message, body?.kind || 'api');
   }
   return body;

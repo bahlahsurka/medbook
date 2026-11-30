@@ -105,7 +105,24 @@ describe('api/key-points.mjs — request validation', () => {
 });
 
 describe('api/key-points.mjs — generation', () => {
-  test('sends the FULL, untruncated review text and a medium reasoning effort', async () => {
+  test('sends the compressed notes: "##" headings, "-" bullets, highlights as ==…== with the high-yield instruction', async () => {
+    const notes = '{{lg}}Hyperkalemia{{/lg}}\n• Give {{i}}calcium gluconate{{/i}} first, then insulin with glucose.';
+    const start = notes.indexOf('calcium');
+    GroqService.isConfigured.mockReturnValue(true);
+    GroqService.generate.mockResolvedValue(VALID_KEY_POINTS_JSON);
+    GroqService.activeModel.mockReturnValue('openai/gpt-oss-20b');
+    createClient.mockReturnValue(makeSupabaseMock({ entryResult: { data: { id: ENTRY_ID, user_id: USER_ID, notes, highlights: [{ start, end: notes.indexOf('{{/i}}') }] }, error: null } }));
+    const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID } });
+    await handler(req, res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    const prompt = GroqService.generate.mock.calls[0][0];
+    expect(prompt).toContain('## Hyperkalemia\n- Give ==calcium gluconate== first');
+    expect(prompt).toMatch(/^Text wrapped in ==…== is what the student highlighted/);
+    expect(prompt).not.toMatch(/\{\{|•/);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ provider: 'groq', sourceNotesLength: notes.length });
+  });
+
+  test('sends the FULL, untruncated review text, low reasoning effort and the Key Points answer cap', async () => {
     GroqService.isConfigured.mockReturnValue(true);
     GroqService.generate.mockResolvedValue(VALID_KEY_POINTS_JSON);
     GroqService.activeModel.mockReturnValue('openai/gpt-oss-20b');
@@ -116,7 +133,7 @@ describe('api/key-points.mjs — generation', () => {
 
     expect(GroqService.generate).toHaveBeenCalledWith(
       expect.stringContaining(NOTES),
-      expect.objectContaining({ reasoningEffort: 'medium', schemaName: 'medbook_key_points' })
+      expect.objectContaining({ reasoningEffort: 'low', maxCompletionTokens: 3000, schemaName: 'medbook_key_points' })
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -148,7 +165,7 @@ describe('api/key-points.mjs — generation', () => {
     await handler(req, res);
 
     expect(res.status).toHaveBeenCalledWith(502);
-    expect(res.json.mock.calls[0][0].kind).toBe('invalid_key_points');
+    expect(res.json.mock.calls[0][0].kind).toBe('invalid_output');
   });
 
   test('Groq quota exhaustion maps to 429', async () => {

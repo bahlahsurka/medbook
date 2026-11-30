@@ -182,15 +182,15 @@ async function attempt(userPrompt, signal, task = {}) {
     } catch { /* non-JSON error body */ }
 
     // Always-on (not DEV-gated) — Vercel captures stdout as runtime logs
-    // regardless of NODE_ENV, and the DEV-only logs above never fire in
-    // production, which is exactly why a real production failure couldn't
-    // be diagnosed from logs before this. Deliberately logs ONLY transport
-    // metadata — http status, Groq's own short machine code/type, schema
-    // name, elapsed time — never `message` (can echo back model output
-    // derived from the student's medical notes) and never the request body,
-    // API key, or Groq's `error.failed_generation` field.
+    // regardless of NODE_ENV. Logs transport metadata — http status, Groq's
+    // machine code/type, schema name, elapsed time — and never the request
+    // body, API key, or Groq's `error.failed_generation` field.
     // eslint-disable-next-line no-console
-    console.error(`[Groq] FAILED schema=${schemaName} model=${MODEL} attempt=#${n} http=${res.status} code=${code || 'none'} type=${type || 'none'} elapsedMs=${elapsedMs}`);
+    // Groq's own short error text is included too (server logs only — users
+    // never see it), except for json_validate_failed, whose text can quote
+    // the model's output.
+    const detail = code === 'json_validate_failed' ? '' : ` detail=${JSON.stringify(String(message).slice(0, 300))}`;
+    console.error(`[Groq] FAILED schema=${schemaName} model=${MODEL} attempt=#${n} http=${res.status} code=${code || 'none'} type=${type || 'none'} elapsedMs=${elapsedMs}${detail}`);
 
     // Groq's strict json_schema mode can fail the MODEL's own output
     // against the schema (HTTP 400, error.code 'json_validate_failed',
@@ -341,7 +341,10 @@ const INVALID_OUTPUT_MAX_RETRIES = 1; // one immediate resample — see attempt(
  * passes its own values; everything else below (retry/backoff/error
  * mapping) applies identically regardless of which task this is.
  */
-export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort } = {}) {
+// `waitOnBusy: false` (used when a backup provider is lined up) skips the
+// per-minute-token wait-and-retry and the invalid-output resample: both
+// spend the same tight per-minute budget, and the backup answers sooner.
+export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort, waitOnBusy = true } = {}) {
   if (!isConfigured()) {
     throw new GroqError('No Groq API key found. Set GROQ_API_KEY in Vercel (server-side only, no REACT_APP_ prefix).', 'config');
   }
@@ -358,14 +361,14 @@ export async function generate(userPrompt, { signal, systemInstruction, response
         await sleep(OVERLOAD_RETRY_DELAYS_MS[i]);
         continue;
       }
-      if (e.kind === 'invalid_output' && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
+      if (e.kind === 'invalid_output' && waitOnBusy && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
         invalidOutputRetries++;
         continue;
       }
       // Per-minute token limit: wait for the window to free up, then one
       // more try (bounded so the whole call stays well inside the
       // function's time limit).
-      if (e.kind === 'rate_tpm' && tpmRetries < TPM_MAX_RETRIES) {
+      if (e.kind === 'rate_tpm' && waitOnBusy && tpmRetries < TPM_MAX_RETRIES) {
         tpmRetries++;
         const waitMs = Math.min(TPM_MAX_WAIT_MS, Math.max(TPM_MIN_WAIT_MS, e.retryAfterMs ?? TPM_DEFAULT_WAIT_MS));
         await sleep(waitMs);
