@@ -9,7 +9,8 @@ import { buildCycledQueue } from '../lib/reviewQueue';
 import { normalizeSections } from '../services/ai';
 import { loadSession, saveSession, clearSession, newSessionId } from '../lib/reviewSessionStore';
 import { flushStudySessionNow } from '../lib/useStudySession';
-import { enqueueRating, newRatingId, flushNow, getPendingRating, dropPendingRating } from '../lib/ratingOutbox';
+import { enqueueRating, newRatingId, flushNow } from '../lib/ratingOutbox';
+import { ratingAction, undoEntryRating } from '../lib/entryRatingUndo';
 import { computeOverallProgress, buildSystemRegister } from '../lib/syllabusProgress';
 import { OverallSyllabusProgress, SystemProgressRegister } from './SyllabusProgress';
 import { formatDueCount } from '../lib/dueCount';
@@ -337,6 +338,8 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   const [idx, setIdx]  = useState(0);
   const [flipped, setFlipped]   = useState(false);
   const [sessionDone, setSess]  = useState(0);
+  // This session's ratings, by entry id — what Previous undoes.
+  const [actions, setActions] = useState({});
   const [done, setDone]         = useState(false);
   const [ended, setEnded]       = useState(false); // user paused midway
   const [lightboxIdx, setLightboxIdx] = useState(null); // index into card.images, or null
@@ -468,7 +471,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     sessionIdRef.current = newSessionId();
     createdAtRef.current = new Date().toISOString();
     setQueue(builtQueue);
-    setIdx(0); setFlipped(false); setDone(false); setEnded(false); setSess(0);
+    setIdx(0); setFlipped(false); setDone(false); setEnded(false); setSess(0); setActions({});
     setSessionStarted(true);
     setElapsedSec(0); setTimerRunning(true);
     loggedRef.current = false;
@@ -509,6 +512,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     setIdx(restoredIdx);
     setFlipped(false); setDone(false); setEnded(false);
     setSess(saved.sessionDone || 0);
+    setActions(saved.actions && typeof saved.actions === 'object' ? saved.actions : {});
     setSessionStarted(true);
     setElapsedSec(saved.elapsedSec || 0);
     setTimerRunning(true);
@@ -587,7 +591,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     const snapshot = {
       sessionId: sessionIdRef.current,
       entryIds: queue.map(e => e.id),
-      idx, sessionDone, elapsedSec,
+      idx, sessionDone, elapsedSec, actions,
       status: 'active',
       createdAt: createdAtRef.current || new Date().toISOString(),
       filterMode, filterSystem, filterDifficulty, cardLimit,
@@ -595,7 +599,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     };
     sessionSnapshotRef.current = snapshot;
     saveSession(userId, SESSION_SCOPE, snapshot);
-  }, [userId, sessionStarted, done, queue, idx, sessionDone, elapsedSec,
+  }, [userId, sessionStarted, done, queue, idx, sessionDone, elapsedSec, actions,
       filterMode, filterSystem, filterDifficulty, cardLimit]);
 
   // Belt-and-suspenders flush for exactly the mobile lifecycle events this
@@ -1021,13 +1025,15 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   const rate = (rating) => {
     if (!card) return;
     const updates = calcNext(card, rating);
+    const ratingId = newRatingId();
 
     setQueue(q => q.map((c, i) => (i === idx ? { ...c, ...updates } : c)));
     onReviewed({ ...card, ...updates });
+    setActions(a => ({ ...a, [card.id]: ratingAction(ratingId, rating, card) }));
 
     if (userId) {
       enqueueRating(userId, {
-        id: newRatingId(),
+        id: ratingId,
         kind: 'entry',
         itemId: card.id,
         rating,
@@ -1059,15 +1065,24 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     else { setIdx(p => p + 1); setFlipped(false); }
   };
 
-  // Re-view a prior card. Deliberately does NOT touch sessionDone/progress —
-  // those only move forward from an actual rating — so stepping back and
-  // forth can't inflate "reviewed" past how many cards were really rated.
-  // Re-rating a revisited card still works exactly like rating any other
-  // card (rate() reads the card's CURRENT scheduling state, so it's a
-  // normal "I take that back" correction, not a special case).
+  // Previous = go back one card AND undo the rating it got this session
+  // (lib/entryRatingUndo.js): its scheduling goes back to what it was, the
+  // review_log row is marked undone, and the reviewed count steps back, so
+  // rating it again counts once. A card not rated this session (or already
+  // undone) is plain navigation.
   const goPrev = () => {
     if (idx === 0) return;
-    setIdx(p => p - 1);
+    const targetIdx = idx - 1;
+    const target = queue[targetIdx];
+    const action = target ? actions[target.id] : null;
+    if (action) {
+      const restored = undoEntryRating(userId, target, action);
+      setQueue(q => q.map((c, i) => (i === targetIdx ? restored : c)));
+      onReviewed(restored);
+      setActions(a => { const next = { ...a }; delete next[target.id]; return next; });
+      setSess(n => Math.max(0, n - 1));
+    }
+    setIdx(targetIdx);
     setFlipped(false);
   };
 

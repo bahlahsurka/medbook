@@ -50,6 +50,7 @@ function statusForKind(kind) {
     case 'validation': return 400;
     case 'not_found': return 404;
     case 'quota': return 429;
+    case 'rate_tpm': return 429;
     case 'auth': return 401;
     case 'config': return 500;
     case 'overloaded': return 503;
@@ -59,6 +60,11 @@ function statusForKind(kind) {
 }
 
 const USER_MESSAGE_FOR_KIND = {
+  // Groq's own text for these can name the Groq organization and a billing
+  // link, so users always get plain wording instead.
+  rate_tpm: 'The AI is busy right now. Please try again in a minute.',
+  api: 'Something went wrong generating Key Points. Please try again.',
+  empty: 'Something went wrong generating Key Points. Please try again.',
   invalid_output: 'The AI had trouble structuring Key Points — this happens occasionally on more complex reviews. Try again, or try Regenerate.',
   invalid_key_points: 'The generated Key Points didn’t pass our structural checks, so nothing was saved. Try again — this is usually a one-off.',
   overloaded: 'Groq is temporarily overloaded. Try again in a moment.',

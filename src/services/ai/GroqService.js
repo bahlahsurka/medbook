@@ -23,7 +23,7 @@ export class GroqError extends Error {
   constructor(message, kind) {
     super(message);
     this.name = 'GroqError';
-    this.kind = kind; // 'config' | 'quota' | 'auth' | 'network' | 'truncated' | 'empty' | 'api' | 'invalid_output'
+    this.kind = kind; // 'config' | 'quota' | 'rate_tpm' | 'auth' | 'network' | 'truncated' | 'empty' | 'api' | 'invalid_output'
   }
 }
 
@@ -207,6 +207,24 @@ async function attempt(userPrompt, signal, task = {}) {
       throw new GroqError('Groq produced output that did not match the required structure.', 'invalid_output');
     }
 
+    // Per-minute TOKEN limit (TPM). The free tier allows ~8000 tokens per
+    // minute for the whole organization, and one diagram/analysis request
+    // can use more than that on its own: Groq answers either 413
+    // "Request too large … on tokens per minute" (code rate_limit_exceeded,
+    // type tokens) or 429 with no tokens left. Both clear within a minute,
+    // so generate() waits and retries once. The raw message (it names the
+    // Groq organization and a billing link) is never shown to users.
+    const retryAfterSec = parseFloat(res.headers.get('retry-after') || '');
+    const isTpm = res.status === 413
+      || (code === 'rate_limit_exceeded' && type === 'tokens')
+      || (res.status === 429 && res.headers.get('x-ratelimit-remaining-requests') !== '0'
+          && (res.headers.get('x-ratelimit-remaining-tokens') === '0' || type === 'tokens'));
+    if (isTpm) {
+      const err = new GroqError('The AI is busy right now. Please try again in a minute.', 'rate_tpm');
+      err.retryAfterMs = Number.isFinite(retryAfterSec) ? retryAfterSec * 1000 : null;
+      throw err;
+    }
+
     if (res.status === 429) {
       // Groq enforces RPM/RPD/TPM/TPD at the ORGANIZATION level (one shared
       // cap for every MedBook user, via the one GROQ_API_KEY) and always
@@ -289,6 +307,10 @@ async function attempt(userPrompt, signal, task = {}) {
   return text;
 }
 
+const TPM_MAX_RETRIES = 1;
+const TPM_MIN_WAIT_MS = 3000;
+const TPM_DEFAULT_WAIT_MS = 15000;
+const TPM_MAX_WAIT_MS = 20000;
 const INVALID_OUTPUT_MAX_RETRIES = 1; // one immediate resample — see attempt()'s own comment on why this is noise, not a capacity issue
 
 /**
@@ -326,6 +348,7 @@ export async function generate(userPrompt, { signal, systemInstruction, response
   const task = { systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort };
 
   let invalidOutputRetries = 0;
+  let tpmRetries = 0;
   for (let i = 0; ; i++) {
     try {
       return await attempt(userPrompt, signal, task);
@@ -337,6 +360,15 @@ export async function generate(userPrompt, { signal, systemInstruction, response
       }
       if (e.kind === 'invalid_output' && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
         invalidOutputRetries++;
+        continue;
+      }
+      // Per-minute token limit: wait for the window to free up, then one
+      // more try (bounded so the whole call stays well inside the
+      // function's time limit).
+      if (e.kind === 'rate_tpm' && tpmRetries < TPM_MAX_RETRIES) {
+        tpmRetries++;
+        const waitMs = Math.min(TPM_MAX_WAIT_MS, Math.max(TPM_MIN_WAIT_MS, e.retryAfterMs ?? TPM_DEFAULT_WAIT_MS));
+        await sleep(waitMs);
         continue;
       }
       throw e;

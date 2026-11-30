@@ -150,8 +150,8 @@ function useInsightsData(userId) {
     const sinceReview = new Date(Date.now() - 14 * 86400000).toISOString();
     fetchAllRows((from, to) =>
       supabase.from('review_log').select('rating,system,reviewed_at')
-        .eq('user_id', userId).gte('reviewed_at', sinceReview)
-        .order('reviewed_at', { ascending: true }).range(from, to)
+        .eq('user_id', userId).gte('reviewed_at', sinceReview).is('undone_at', null)
+        .order('reviewed_at', { ascending: true }).order('id', { ascending: true }).range(from, to)
     ).then(({ data, error }) => {
         if (cancelled) return;
         if (error) {

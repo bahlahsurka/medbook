@@ -7,12 +7,13 @@ import { buildCycledQueue, buildCycledQueueWithScheduled } from '../lib/reviewQu
 import { normalizeSections } from '../services/ai';
 import { loadSession, saveSession, clearSession, newSessionId } from '../lib/reviewSessionStore';
 import { enqueueRating, newRatingId, flushNow } from '../lib/ratingOutbox';
+import { ratingAction, undoEntryRating } from '../lib/entryRatingUndo';
 import ReviewKeyPoints, { hasKeyPoints } from './ReviewKeyPoints';
 import { ReviewVisualLearningButton, ReviewVisualLearningDrawer, ReviewCardDiagram } from './ReviewVisualLearning';
 import VisualizationService from '../services/visualization';
 import { getSavedKeyPoints, isKeyPointsStale } from '../lib/keyPoints';
 import { useContentHash } from '../lib/contentHash';
-import { IconX } from '../lib/icons';
+import { IconX, IconChevronLeft } from '../lib/icons';
 import RichRuns from '../lib/RichRuns';
 import { rawOffsetAt } from './DetailView';
 import { clearRange } from '../lib/useHighlight';
@@ -152,6 +153,8 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   const [done, setDone]     = useState(false);
   const [ended, setEnded]   = useState(false);
   const [reviewed, setReviewed] = useState(0);
+  // This session's ratings, by entry id — what Previous undoes.
+  const [actions, setActions] = useState({});
   const [lightboxIdx, setLightboxIdx] = useState(null); // index into card.images, or null
 
   // Explicit rebuild — from the latest data — so a new session reflects what you
@@ -163,7 +166,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     setQueue(includeScheduled
       ? buildCycledQueueWithScheduled(entriesRef.current)
       : buildCycledQueue(entriesRef.current));
-    setIdx(0); setFlipped(false); setDone(false); setEnded(false); setReviewed(0);
+    setIdx(0); setFlipped(false); setDone(false); setEnded(false); setReviewed(0); setActions({});
   }, [userId, sessionScope]);
 
   // Resolve resumeChoice into an actual queue — resume re-maps the saved,
@@ -196,6 +199,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     setQueue(ordered);
     setIdx(restoredIdx);
     setReviewed(pendingResume.reviewed || 0);
+    setActions(pendingResume.actions && typeof pendingResume.actions === 'object' ? pendingResume.actions : {});
     // `pendingResume`/`startNewSession` are intentionally not listed as
     // dependencies — `pendingResume` is a mount-stable lazy-init value (see
     // above), same reasoning StudySession.js's own equivalent effect uses.
@@ -214,13 +218,13 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     const snapshot = {
       sessionId: sessionIdRef.current,
       entryIds: queue.map(e => e.id),
-      idx, reviewed,
+      idx, reviewed, actions,
       status: 'active',
       createdAt: createdAtRef.current || new Date().toISOString(),
     };
     sessionSnapshotRef.current = snapshot;
     saveSession(userId, sessionScope, snapshot);
-  }, [userId, sessionScope, queue, idx, reviewed, done]);
+  }, [userId, sessionScope, queue, idx, reviewed, actions, done]);
 
   // Belt-and-suspenders flush for exactly the mobile lifecycle events this
   // exists for — see Review Queue's identical effect for the full reasoning.
@@ -278,6 +282,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     flipped, onFlip: () => setFlipped(true),
     onAgain: () => rate('again'), onHard: () => rate('hard'),
     onGood: () => rate('good'),   onEasy: () => rate('easy'),
+    onPrev: () => goPrev(),
   });
   const progress = total > 0 ? Math.round((reviewed/total)*100) : 0;
   const dc = DIFF_COLOR[card?.difficulty] || '#6b7280';
@@ -289,13 +294,15 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   const rate = (rating) => {
     if (!card) return;
     const updates = calcNext(card, rating);
+    const ratingId = newRatingId();
 
     setQueue(q => q.map((c, i) => (i === idx ? { ...c, ...updates } : c)));
     onReviewed({ ...card, ...updates });
+    setActions(a => ({ ...a, [card.id]: ratingAction(ratingId, rating, card) }));
 
     if (userId) {
       enqueueRating(userId, {
-        id: newRatingId(),
+        id: ratingId,
         kind: 'entry',
         itemId: card.id,
         rating,
@@ -319,6 +326,24 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   const skip = () => {
     if (idx+1 >= total) { setDone(true); clearSession(userId, sessionScope); }
     else { setIdx(p=>p+1); setFlipped(false); }
+  };
+
+  // Previous = go back one card AND undo the rating it got this session
+  // (lib/entryRatingUndo.js), same as Review Queue.
+  const goPrev = () => {
+    if (idx === 0 || !queue) return;
+    const targetIdx = idx - 1;
+    const target = queue[targetIdx];
+    const action = target ? actions[target.id] : null;
+    if (action) {
+      const restored = undoEntryRating(userId, target, action);
+      setQueue(q => q.map((c, i) => (i === targetIdx ? restored : c)));
+      onReviewed(restored);
+      setActions(a => { const next = { ...a }; delete next[target.id]; return next; });
+      setReviewed(n => Math.max(0, n - 1));
+    }
+    setIdx(targetIdx);
+    setFlipped(false);
   };
 
   // ── View-mode highlighting + bold/underline of the revealed answer ──────
@@ -652,11 +677,18 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
               {idx+1} / {total}
             </div>
           </div>
+          <div style={{display:'flex',alignItems:'center',gap:6}}>
+          <button className="mb-sr-btn" onClick={goPrev} disabled={idx===0} title="Previous card" aria-label="Previous card"
+            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.sm,opacity:idx===0?.4:1,
+            width:30,height:30,cursor:idx===0?'default':'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
+            <IconChevronLeft size={14} />
+          </button>
           <button className="mb-sr-btn" onClick={()=>setEnded(true)} title="End session" aria-label="End session"
             style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.sm,
             width:30,height:30,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
             <IconX size={14} />
           </button>
+          </div>
         </div>
 
         {/* Progress bar */}

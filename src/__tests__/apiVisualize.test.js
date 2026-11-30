@@ -257,7 +257,7 @@ describe('api/visualize.mjs — caching', () => {
     expect(payload.timing.totalMs).toBeGreaterThanOrEqual(0);
   });
 
-  test('generation uses medium reasoning effort and a token budget scaled to the review length', async () => {
+  test('generation uses low reasoning effort (fits Groq\'s free per-minute token limit) and a token budget scaled to the review length', async () => {
     const notes = 'A review long enough to pass the 40-character minimum length floor.';
     GroqService.isConfigured.mockReturnValue(true);
     GroqService.generate.mockResolvedValue(VALID_DIAGRAM_JSON);
@@ -273,7 +273,7 @@ describe('api/visualize.mjs — caching', () => {
     await handler(req, res);
 
     expect(GroqService.generate).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-      reasoningEffort: 'medium',
+      reasoningEffort: 'low',
       maxCompletionTokens: 8192, // notes.length < 400
     }));
   });

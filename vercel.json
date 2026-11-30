@@ -5,9 +5,21 @@
     },
     "api/analyze.mjs": {
       "maxDuration": 60
+    },
+    "api/visualize.mjs": {
+      "maxDuration": 60
+    },
+    "api/key-points.mjs": {
+      "maxDuration": 60
+    },
+    "api/visualize-recommend.mjs": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
   ]
 }

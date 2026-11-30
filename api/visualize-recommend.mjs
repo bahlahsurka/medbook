@@ -23,6 +23,7 @@ function statusForKind(kind) {
     case 'validation': return 400;
     case 'not_found': return 404;
     case 'quota': return 429;
+    case 'rate_tpm': return 429;
     case 'auth': return 401;
     case 'config': return 500;
     case 'overloaded': return 503;
@@ -31,6 +32,11 @@ function statusForKind(kind) {
 }
 
 const USER_MESSAGE_FOR_KIND = {
+  // Groq's own text for these can name the Groq organization and a billing
+  // link, so users always get plain wording instead.
+  rate_tpm: 'The AI is busy right now. Try again in a minute, or just pick a format directly.',
+  api: 'Could not get a suggestion right now. Just pick a format directly.',
+  empty: 'Could not get a suggestion right now. Just pick a format directly.',
   invalid_output: 'Could not work out a recommendation this time. Just pick a format directly.',
   overloaded: 'Groq is temporarily overloaded. Try again in a moment, or just pick a format directly.',
   quota: 'Groq’s shared daily limit has been reached for now. Try again later, or just pick a format directly.',

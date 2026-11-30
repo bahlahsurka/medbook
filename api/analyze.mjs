@@ -110,7 +110,7 @@ export default async function handler(req, res) {
       // bug) both fall through to Gemini. Anything else — auth/config/
       // malformed-request-shaped — surfaces as-is: asking a different
       // provider the same broken question wouldn't fix it.
-      if (e.kind !== 'quota' && e.kind !== 'invalid_output') {
+      if (e.kind !== 'quota' && e.kind !== 'invalid_output' && e.kind !== 'rate_tpm') {
         // `model` included even on failure — the client's usage readout
         // (DetailView.js) updates provider/model/fallback from whatever
         // the LAST completed call actually was, success or failure, so a
@@ -122,7 +122,8 @@ export default async function handler(req, res) {
         return res.status(statusForKind(e.kind)).json({ error: e.message, kind: e.kind, provider: 'groq', model: GroqService.activeModel() });
       }
       fallback = true;
-      fallbackReason = e.kind === 'invalid_output' ? 'groq_invalid_output' : 'groq_quota_exhausted';
+      fallbackReason = e.kind === 'invalid_output' ? 'groq_invalid_output'
+        : e.kind === 'rate_tpm' ? 'groq_busy' : 'groq_quota_exhausted';
     }
   } else {
     fallback = true;

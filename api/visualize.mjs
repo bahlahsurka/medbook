@@ -94,6 +94,7 @@ function statusForKind(kind) {
     case 'not_found': return 404;
     case 'in_progress': return 409;
     case 'quota': return 429;
+    case 'rate_tpm': return 429;
     case 'auth': return 401;
     case 'config': return 500;
     case 'overloaded': return 503;
@@ -110,6 +111,11 @@ function statusForKind(kind) {
 // identifier string from Groq's internals beyond MODEL (already public
 // via activeModel()), or any part of a raw provider response body.
 const USER_MESSAGE_FOR_KIND = {
+  // Groq's own text for these can name the Groq organization and a billing
+  // link, so users always get plain wording instead.
+  rate_tpm: 'The AI is busy right now. Please try again in a minute.',
+  api: 'Something went wrong generating this diagram. Please try again.',
+  empty: 'Something went wrong generating this diagram. Please try again.',
   invalid_output: 'The AI had trouble structuring this diagram — this happens occasionally with gpt-oss on more complex reviews. Try again, or try Regenerate.',
   invalid_diagram: 'The generated diagram didn’t pass our structural checks, so nothing was saved. Try again — this is usually a one-off.',
   overloaded: 'Groq is temporarily overloaded. Try again in a moment.',
@@ -325,7 +331,11 @@ export default async function handler(req, res) {
       // speed complaint and a real contributor to the "did not match the
       // required structure" failures, and applies equally to all six
       // types — none of them are flatter than Mind Map was.
-      reasoningEffort: 'medium',
+      // 'low' since Groq's free tier caps the organization at ~8000 tokens
+      // per minute: at 'medium' the hidden reasoning alone used 5.6–6.4k
+      // tokens, putting one diagram at ~9.7–11.3k total — over the cap, so
+      // Groq rejected requests ("Request too large … tokens per minute").
+      reasoningEffort: 'low',
     });
     model = GroqService.activeModel();
   } catch (e) {
