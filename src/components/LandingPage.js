@@ -107,14 +107,19 @@
 // single side-by-side beat. The batch notes above describe how those
 // sections were built, kept for history.
 //
+// Second pass: the hero is type only (its dashboard window was removed),
+// the library's two headlines became live tiles with one-line captions,
+// both "Medicine is visual" images fill their cards and expand into a
+// zoomable full-screen viewer (landing/ImageLightbox.js), and Install came
+// back as an animated, interactive walkthrough (landing/InstallShowcase.js).
+//
 // THEME: deliberately just useTheme(), the same hook every authenticated
 // screen uses — no separate CSS-variable/media-query system. theme.js's
 // readInitial() now falls back to prefers-color-scheme when no explicit
 // choice is saved yet (see that file), which covers "automatically follow
 // system theme" for the visitors who land here (nobody reaches this page
 // having ever set an in-app preference), AND keeps this page's own chrome
-// pixel-identical to the real EntryCard instances embedded in the product
-// preview below, which read their colours from this same hook. A visitor
+// in step with the real app's colours, which come from this same hook. A visitor
 // flipping their OS theme live mid-visit won't be reflected until next
 // load — the same one-time-read behaviour the rest of the app already has.
 //
@@ -124,36 +129,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, BREAKPOINT, elevation } from '../lib/theme';
-import { IconPulse, IconSearch, IconRepeat, IconCards, IconChart,
-  IconChevronRight, IconLayers, IconImages, IconMenu, IconX } from '../lib/icons';
+import { IconPulse, IconChevronRight, IconLayers, IconImages, IconMenu, IconX } from '../lib/icons';
 import { SYS_COLOR } from '../lib/constants';
 import { HL_COLORS, resolveHL } from '../lib/highlights';
 import { LANDING_IMAGES } from '../lib/landingImages';
-import EntryCard from './EntryCard';
+import { ExpandableImage, ExpandButton } from './landing/ImageLightbox';
 import ProblemScene from './landing/ProblemScene';
 import LibraryShowcase from './landing/LibraryShowcase';
 import FeatureBento from './landing/FeatureBento';
-import { gsap, ScrollTrigger, useGSAP, CINEMATIC, MOTION_OK } from './landing/gsap';
+import InstallShowcase from './landing/InstallShowcase';
+import { gsap, ScrollTrigger, useGSAP, MOTION_OK } from './landing/gsap';
 import { DISPLAY_FONT, landingPalette, markStyle, useLandingFonts } from './landing/landingTheme';
-
-// Realistic, generic textbook-style study content — same voice as the
-// app's own real placeholder text (AddEntry.js's title field placeholder
-// is literally "e.g. Digoxin toxicity — ECG changes"). No real patient
-// data, no copyrighted material; just plausible med-school review topics.
-function mockEntries() {
-  const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString();
-  return [
-    { id:'p1', title:'Digoxin toxicity: ECG changes', system:'Cardiology',
-      notes:'Scooped ST depression, PR prolongation, and coloured-vision complaints are the classic exam triad.',
-      review_count:3, next_review:null, images:[], pinned:true, created_at:daysAgo(2) },
-    { id:'p2', title:'Cranial nerve exam: quick reference', system:'Neurology',
-      notes:'CN III palsy: "down and out" eye with ptosis. CN VII: forehead-sparing means an upper motor neuron lesion.',
-      review_count:0, next_review:daysAgo(1), images:[], pinned:false, created_at:daysAgo(5) },
-    { id:'p3', title:'Beta-lactam mechanism of action', system:'Pharmacology',
-      notes:'Bind penicillin-binding proteins, blocking the transpeptidase step of cell-wall synthesis.',
-      review_count:6, next_review:null, images:[], pinned:false, created_at:daysAgo(9) },
-  ];
-}
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -188,11 +174,13 @@ function BrandMark({ t, size = 30, iconSize = 16 }) {
 
 // Real section destinations only, so none of these are dead links.
 // "Product" is the library showcase; "How it works" is the feature tiles,
-// the same target as the Hero's own "See how it works" button.
+// the same target as the Hero's own "See how it works" button; "Install" is
+// the install walkthrough.
 const NAV_LINKS = [
   { id:'mb-land-features', label:'Product' },
   { id:'mb-land-bento',    label:'How it works' },
   { id:'mb-land-creator',  label:'About' },
+  { id:'mb-land-install',  label:'Install' },
 ];
 
 function Nav({ t, P, onGetStarted }) {
@@ -279,119 +267,14 @@ function Nav({ t, P, onGetStarted }) {
   );
 }
 
-// ── Hero product preview — real MedBook UI, faithfully recreated ─────────
-// Not a screenshot (no login/capture pipeline reaches this far), but not a
-// generic mockup either: this reuses the ACTUAL EntryCard component and
-// mirrors Sidebar.js/Dashboard.js's real nav items, icons, colours and
-// spacing exactly — the same design system, not a decorative stand-in.
-function SummaryTile({ t, label, value, accent }) {
-  return (
-    <div style={{ background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.md,
-      borderTop: accent ? `2px solid ${t.accent}` : `1px solid ${t.border}`,
-      padding:`${SPACE.sm+2}px ${SPACE.md}px` }}>
-      <div style={{ fontSize:FONT.size.micro, color:t.text4, letterSpacing:.6,
-        fontWeight:FONT.weight.semibold, textTransform:'uppercase', marginBottom:4 }}>{label}</div>
-      <div style={{ fontSize:20, fontWeight:FONT.weight.bold, color: accent ? t.accent : t.text }}>{value}</div>
-    </div>
-  );
-}
-
-const NAV_ROW = [
-  { icon:IconSearch, label:'Global Search' },
-  { icon:IconRepeat, label:'Review Queue' },
-  { icon:IconCards,  label:'Flashcards' },
-  { icon:IconChart,  label:'Dashboard', active:true },
-  { icon:IconLayers, label:'Insights' },
-];
-
-function ProductPreview({ t }) {
-  const entries = mockEntries();
-  return (
-    <div className="mb-land-window" aria-hidden="true" style={{ background:t.surface,
-      border:`1px solid ${t.border}`, borderRadius:RADIUS.xl2, boxShadow:elevation(t,'xl'),
-      overflow:'hidden' }}>
-      <div style={{ display:'flex', alignItems:'center', gap:7, padding:'12px 16px',
-        borderBottom:`1px solid ${t.border}`, background:t.surface2 }}>
-        <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#ff5f57' }} />
-        <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#febc2e' }} />
-        <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#28c840' }} />
-      </div>
-      <div className="mb-land-window-body" style={{ display:'flex' }}>
-        <div className="mb-land-window-rail" style={{ width:196, flexShrink:0,
-          borderRight:`1px solid ${t.border}`, background:t.surface, padding:`${SPACE.md}px ${SPACE.sm+2}px` }}>
-          <div style={{ display:'flex', alignItems:'center', gap:SPACE.xs+2, marginBottom:SPACE.lg, padding:'0 4px' }}>
-            <BrandMark t={t} size={24} iconSize={13} />
-            <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.bold, color:t.text }}>MedBook</span>
-          </div>
-          {NAV_ROW.map(n => (
-            <div key={n.label} style={{ display:'flex', alignItems:'center', gap:SPACE.sm,
-              padding:'6px 8px', borderRadius:RADIUS.sm+1, marginBottom:1,
-              background: n.active ? t.navActiveBg : 'transparent',
-              color: n.active ? t.navActiveText : t.text3,
-              fontSize:FONT.size.xs, fontWeight: n.active ? FONT.weight.semibold : FONT.weight.medium }}>
-              <n.icon size={13} style={{ flexShrink:0 }} />
-              <span>{n.label}</span>
-            </div>
-          ))}
-        </div>
-        <div className="mb-land-window-main" style={{ flex:1, minWidth:0, background:t.appBg,
-          padding:`${SPACE.lg}px ${SPACE.lg}px` }}>
-          <div style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.bold, color:t.text, marginBottom:2 }}>
-            Good morning
-          </div>
-          <div style={{ fontSize:FONT.size.xs, color:t.text3, marginBottom:SPACE.md+2 }}>
-            Your study overview
-          </div>
-          <div className="mb-land-tiles" style={{ display:'grid', gridTemplateColumns:'repeat(4,minmax(0,1fr))',
-            gap:8, marginBottom:SPACE.lg }}>
-            <SummaryTile t={t} label="Due Today" value="12" accent />
-            <SummaryTile t={t} label="Entries" value="184" />
-            <SummaryTile t={t} label="Reviewed" value="76%" />
-            <SummaryTile t={t} label="Systems" value="9" />
-          </div>
-          <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
-            {entries.map(e => (
-              <EntryCard key={e.id} entry={e} color={SYS_COLOR[e.system]} showSystem />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Hero ─────────────────────────────────────────────────────────────────
-// Editorial split on laptops: the three-line headline large on the left, the
-// promise and the actions on the right, then the real product window rising
-// from a tilt into place as you scroll (see LandingPage's motion), with three
-// of its own details (due count, a highlighted phrase, a flashcard) floating
-// at different depths around it. Phones get one calm column, window flat.
-function HeroSatellites({ t, isDark }) {
-  const y = resolveHL(HL_COLORS[0], isDark);
-  const tile = { position:'absolute', background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.lg,
-    boxShadow:elevation(t,'lg'), padding:'10px 14px', zIndex:2 };
-  return (
-    <div className="mb-hero-sats" aria-hidden="true">
-      <div className="mb-hero-sat" data-depth="1.4" style={{ ...tile, left:-84, top:'46%', borderTop:`2px solid ${t.accent}` }}>
-        <div style={{ fontSize:FONT.size.micro, color:t.text4, letterSpacing:.6, fontWeight:FONT.weight.semibold,
-          textTransform:'uppercase', marginBottom:2 }}>Due Today</div>
-        <div style={{ fontSize:26, fontWeight:FONT.weight.bold, color:t.accent, lineHeight:1.1 }}>12</div>
-      </div>
-      <div className="mb-hero-sat" data-depth="0.9" style={{ ...tile, right:-64, top:'-3%', fontSize:FONT.size.sm, color:t.text2 }}>
-        <span style={markStyle(y.bg, y.text)}>Scooped ST depression</span>
-      </div>
-      <div className="mb-hero-sat" data-depth="1.8" style={{ ...tile, right:-88, bottom:'22%', display:'flex', alignItems:'center', gap:8 }}>
-        <IconCards size={14} style={{ color:t.accent }} />
-        <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, color:t.text2 }}>Beta-lactam MOA</span>
-      </div>
-    </div>
-  );
-}
-
+// Type only, on purpose: the three-line headline large on the left, the
+// promise and the actions on the right (one calm column on phones). The
+// product itself is shown by the sections that follow.
 function Hero({ t, P, isDark, onGetStarted }) {
   const y = resolveHL(HL_COLORS[0], isDark);
   return (
-    <section className="mb-land-hero" style={{ padding:`clamp(56px, 8vw, 104px) ${SPACE.lg}px clamp(48px, 6vw, 80px)`,
+    <section className="mb-land-hero" style={{ padding:`clamp(72px, 11vw, 152px) ${SPACE.lg}px clamp(64px, 9vw, 128px)`,
       background:P.page, overflow:'hidden' }}>
       <div style={{ maxWidth:1200, margin:'0 auto' }}>
         <div className="mb-hero-grid">
@@ -428,65 +311,54 @@ function Hero({ t, P, isDark, onGetStarted }) {
             </div>
           </div>
         </div>
-
-        <div className="mb-hero-stage">
-          <div className="mb-hero-window">
-            <ProductPreview t={t} />
-          </div>
-          <HeroSatellites t={t} isDark={isDark} />
-        </div>
       </div>
     </section>
   );
 }
 
 // ── Visual learning ("Medicine is visual. MedBook remembers that.") ──────
-// Kept deliberately short: the feature tiles above already cover diagrams,
-// flashcards and review, so this is one side-by-side beat of real supplied
-// medical images (lib/landingImages.js): a diagram living inside a Review
-// Entry, and an imported Image Occlusion card you can try.
+// One side-by-side beat of real supplied medical images
+// (lib/landingImages.js): a diagram living inside a Review Entry, and an
+// imported Image Occlusion card you can try. Both images fill their cards
+// and expand into a full-screen, zoomable viewer (landing/ImageLightbox.js).
+// On laptops the occlusion card takes the wider column, since its image is
+// the one you study.
 
 // A real diagram shown inside a real MedBook Review Entry — system tag,
 // title, a short note, and the app's own "Images (n) · tap to expand" panel
-// (DetailView.js's actual pattern) holding it as a thumbnail.
+// (DetailView.js's actual pattern), here at full card width.
 function EntryWithDiagram({ t }) {
   const c = SYS_COLOR.Cardiology;
   const img = LANDING_IMAGES.heartFailurePathway;
   return (
-    <div>
-      <div>
-        <div className="mb-land-window" aria-hidden="true" style={{ background:t.surface,
-          border:`1px solid ${t.border}`, borderRadius:RADIUS.xl2, boxShadow:elevation(t,'lg'),
-          overflow:'hidden' }}>
-          <div style={{ display:'flex', alignItems:'center', gap:7, padding:'12px 16px',
-            borderBottom:`1px solid ${t.border}`, background:t.surface2 }}>
-            <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#ff5f57' }} />
-            <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#febc2e' }} />
-            <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#28c840' }} />
+    <div className="mb-land-window mb-visual-card" style={{ background:t.surface,
+      border:`1px solid ${t.border}`, borderRadius:RADIUS.xl2, boxShadow:elevation(t,'lg'), overflow:'hidden',
+      display:'flex', flexDirection:'column' }}>
+      <div aria-hidden="true" style={{ display:'flex', alignItems:'center', gap:7, padding:'12px 16px',
+        borderBottom:`1px solid ${t.border}`, background:t.surface2 }}>
+        <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#ff5f57' }} />
+        <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#febc2e' }} />
+        <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#28c840' }} />
+      </div>
+      <div className="mb-land-showcase-body" style={{ padding:SPACE.xl, display:'flex', flexDirection:'column', flex:1 }}>
+        <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color:c }}>Cardiology</span>
+        <div style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.bold, color:t.text,
+          lineHeight:FONT.leading.tight, margin:'4px 0 10px' }}>
+          Heart failure: pathogenesis
+        </div>
+        <p style={{ fontSize:FONT.size.sm, color:t.text2, lineHeight:1.7, margin:`0 0 ${SPACE.lg}px` }}>
+          Compensatory neurohormonal activation keeps blood pressure up short-term, but it's
+          also what drives the remodeling that worsens long-term function.
+        </p>
+        <div style={{ background:t.surface2, border:`1px solid ${t.border}`, borderRadius:RADIUS.md,
+          padding:SPACE.md, marginTop:'auto' }}>
+          <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:FONT.size.micro,
+            color:t.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
+            textTransform:'uppercase', marginBottom:SPACE.sm }}>
+            <IconImages size={11} style={{ flexShrink:0 }} /> Images (1) · tap to expand
           </div>
-          <div className="mb-land-showcase-body" style={{ padding:SPACE.xl }}>
-            <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color:c }}>Cardiology</span>
-            <div style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.bold, color:t.text,
-              lineHeight:FONT.leading.tight, margin:'4px 0 10px' }}>
-              Heart failure: pathogenesis
-            </div>
-            <p style={{ fontSize:FONT.size.sm, color:t.text2, lineHeight:1.7,
-              margin:`0 0 ${SPACE.lg}px` }}>
-              Compensatory neurohormonal activation keeps blood pressure up short-term, but it's
-              also what drives the remodeling that worsens long-term function.
-            </p>
-            <div style={{ background:t.surface2, border:`1px solid ${t.border}`, borderRadius:RADIUS.md,
-              padding:SPACE.md }}>
-              <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:FONT.size.micro,
-                color:t.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-                textTransform:'uppercase', marginBottom:SPACE.sm }}>
-                <IconImages size={11} style={{ flexShrink:0 }} /> Images (1) · tap to expand
-              </div>
-              <img src={img.src} alt={img.alt} width={img.width} height={img.height}
-                loading="lazy" decoding="async"
-                style={{ width:'100%', maxWidth:220, height:'auto', borderRadius:RADIUS.sm,
-                  border:`1px solid ${t.border}`, display:'block', background:t.surface2 }} />
-            </div>
+          <div style={{ borderRadius:RADIUS.sm, border:`1px solid ${t.border}`, overflow:'hidden', background:'#fff' }}>
+            <ExpandableImage image={img} />
           </div>
         </div>
       </div>
@@ -502,46 +374,66 @@ function EntryWithDiagram({ t }) {
 // Occlusion card actually studies inside MedBook today (see
 // ImportedDecks/CardRenderer.js). The mask positions below are an
 // illustrative approximation for this mockup, not derived from real
-// per-card occlusion data.
+// per-card occlusion data. The expanded view keeps the same masks, with
+// the same reveal control, so it can be studied full screen.
 const IO_MASKS = [
   { top:11, left:19, width:22, height:8.5 },
   { top:23, left:19, width:22, height:9 },
   { top:42, left:19, width:22, height:9 },
 ];
 
+function OcclusionMasks({ t, revealed, reducedMotion, scale = 1 }) {
+  return IO_MASKS.map((m,i) => (
+    <span key={i} aria-hidden="true" style={{ position:'absolute', pointerEvents:'none',
+      top:`${m.top}%`, left:`${m.left}%`, width:`${m.width}%`, height:`${m.height}%`,
+      background:t.accent, borderRadius:3 * scale, display:'flex', alignItems:'center',
+      justifyContent:'center', color:'#fff', fontSize:12 * scale, fontWeight:FONT.weight.bold,
+      opacity:revealed ? 0 : 1, transform:revealed ? 'scale(.92)' : 'none',
+      transition: reducedMotion ? 'none' : `opacity ${MOTION.normal} ${MOTION.ease}, transform ${MOTION.normal} ${MOTION.ease}` }}>
+      ?
+    </span>
+  ));
+}
+
 function ImageOcclusionDemo({ t, reducedMotion }) {
   const [revealed, setRevealed] = useState(false);
+  const imgBox = useRef(null);
   const img = LANDING_IMAGES.circleOfWillis;
+  const revealAction = (
+    <button type="button" onClick={()=>setRevealed(r=>!r)} aria-pressed={revealed} className="mb-lb-btn"
+      style={{ background:t.accent, border:'none', color:'#fff', cursor:'pointer', borderRadius:999, height:40,
+        padding:'0 16px', fontFamily:'Inter, sans-serif', fontSize:13, fontWeight:600 }}>
+      {revealed ? 'Hide labels' : 'Reveal labels'}
+    </button>
+  );
   return (
-    <div className="mb-land-showcase-panel" style={{ background:t.surface, border:`1px solid ${t.border}`,
-      borderRadius:RADIUS.xl, boxShadow:elevation(t,'md'), padding:SPACE.lg }}>
-      <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:SPACE.sm }}>
+    <div className="mb-land-showcase-panel mb-visual-card" style={{ background:t.surface, border:`1px solid ${t.border}`,
+      borderRadius:RADIUS.xl2, boxShadow:elevation(t,'lg'), padding:SPACE.lg, display:'flex', flexDirection:'column' }}>
+      <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:SPACE.md }}>
         <IconLayers size={12} style={{ color:t.text4 }} />
         <span style={{ fontSize:FONT.size.micro, color:t.text4, letterSpacing:.8,
-          fontWeight:FONT.weight.semibold, textTransform:'uppercase' }}>
+          fontWeight:FONT.weight.semibold, textTransform:'uppercase', flex:1 }}>
           Image Occlusion · Imported Decks
         </span>
       </div>
-      <button type="button" onClick={()=>setRevealed(r=>!r)}
-        aria-pressed={revealed} aria-label={revealed ? 'Hide labels again' : 'Reveal hidden labels'}
-        style={{ position:'relative', display:'block', width:'100%', padding:0,
-          border:`1px solid ${t.border}`, borderRadius:RADIUS.md, overflow:'hidden',
-          cursor:'pointer', background:'none' }}>
-        <img src={img.src} alt={img.alt} width={img.width} height={img.height}
-          loading="lazy" decoding="async"
-          style={{ display:'block', width:'100%', height:'auto' }} />
-        {IO_MASKS.map((m,i) => (
-          <span key={i} aria-hidden="true" style={{ position:'absolute',
-            top:`${m.top}%`, left:`${m.left}%`, width:`${m.width}%`, height:`${m.height}%`,
-            background:t.accent, borderRadius:3, display:'flex', alignItems:'center',
-            justifyContent:'center', color:'#fff', fontSize:12, fontWeight:FONT.weight.bold,
-            opacity:revealed ? 0 : 1,
-            transition: reducedMotion ? 'none' : `opacity ${MOTION.normal} ${MOTION.ease}` }}>
-            ?
-          </span>
-        ))}
-      </button>
-      <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:SPACE.sm, textAlign:'center' }}>
+      <div style={{ position:'relative', flex:1, display:'flex', alignItems:'center' }}>
+        <div ref={imgBox} style={{ position:'relative', width:'100%', border:`1px solid ${t.border}`, borderRadius:RADIUS.md,
+          overflow:'hidden', background:'#fff' }}>
+          <button type="button" onClick={()=>setRevealed(r=>!r)}
+            aria-pressed={revealed} aria-label={revealed ? 'Hide labels again' : 'Reveal hidden labels'}
+            style={{ position:'relative', display:'block', width:'100%', padding:0, border:'none',
+              cursor:'pointer', background:'none' }}>
+            <img src={img.src} alt={img.alt} width={img.width} height={img.height}
+              loading="lazy" decoding="async" style={{ display:'block', width:'100%', height:'auto' }} />
+            <OcclusionMasks t={t} revealed={revealed} reducedMotion={reducedMotion} />
+          </button>
+          <ExpandButton image={img} originRef={imgBox} label="Expand the occlusion card"
+            style={{ position:'absolute', right:10, bottom:10 }}
+            lightboxOverlay={<OcclusionMasks t={t} revealed={revealed} reducedMotion={reducedMotion} scale={1.6} />}
+            actions={revealAction} />
+        </div>
+      </div>
+      <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:SPACE.md, textAlign:'center' }}>
         {revealed ? 'Revealed. Tap to hide again.' : 'Structures hidden. Recall them, then tap to reveal.'}
       </div>
     </div>
@@ -551,7 +443,7 @@ function ImageOcclusionDemo({ t, reducedMotion }) {
 function VisualLearning({ t, reducedMotion }) {
   return (
     <section id="mb-land-visual" className="mb-chapter mb-band" style={{ padding:`clamp(80px, 9vw, 128px) ${SPACE.lg}px` }}>
-      <div style={{ maxWidth:1100, margin:'0 auto' }}>
+      <div style={{ maxWidth:1200, margin:'0 auto' }}>
         <div data-reveal style={{ textAlign:'center', maxWidth:620, margin:`0 auto ${SPACE.xl3}px` }}>
           <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px',
             color:t.text, lineHeight:1.06, margin:`0 0 ${SPACE.md}px` }}>
@@ -631,7 +523,7 @@ function CreatorSection({ t }) {
 // separate gradient banner.
 function FinalCTA({ t, onGetStarted }) {
   return (
-    <section className="mb-chapter mb-band mb-final" style={{ padding:`clamp(80px, 9vw, 120px) ${SPACE.lg}px`,
+    <section className="mb-chapter mb-final" style={{ padding:`clamp(80px, 9vw, 120px) ${SPACE.lg}px`,
       textAlign:'center' }}>
       {/* text-align:center on the section only centers inline content —
           BrandMark is a block div, so it needs its own centering here
@@ -678,6 +570,9 @@ const FOOTER_COLUMNS = [
   ] },
   { title:'Company', links:[
     { label:'About', id:'mb-land-creator' },
+  ] },
+  { title:'Install', links:[
+    { label:'Install MedBook', id:'mb-land-install' },
   ] },
 ];
 
@@ -772,9 +667,7 @@ export default function LandingPage({ onGetStarted }) {
       const intro = gsap.timeline({ defaults: { ease: 'power3.out' } });
       intro.from(q('.mb-hero-line-in'), { yPercent: 108, duration: 0.95, stagger: 0.11 })
         .fromTo(q('.mb-hero-hl'), { backgroundSize: '0% 100%' }, { backgroundSize: '100% 100%', duration: 0.7, ease: 'power2.inOut' }, 0.55)
-        .from(q('.mb-hero-side > *'), { y: 22, opacity: 0, duration: 0.7, stagger: 0.08 }, 0.35)
-        .from(q('.mb-hero-stage'), { y: 60, opacity: 0, duration: 1.1 }, 0.5)
-        .from(q('.mb-hero-sat'), { scale: 0.6, opacity: 0, duration: 0.6, stagger: 0.12, ease: 'back.out(1.6)' }, 1.0);
+        .from(q('.mb-hero-side > *'), { y: 22, opacity: 0, duration: 0.7, stagger: 0.08 }, 0.35);
 
       // Reading progress along the bottom edge of the nav.
       gsap.to(q('.mb-land-progress'), { scaleX: 1, ease: 'none',
@@ -789,18 +682,6 @@ export default function LandingPage({ onGetStarted }) {
       });
     });
 
-    // Laptop and up: the product window rises from a tilt into place as it
-    // scrolls up, with its floating details settling at different speeds.
-    mm.add(CINEMATIC, () => {
-      gsap.fromTo(q('.mb-hero-window'), { rotationX: 22, scale: 0.92, transformPerspective: 1600, transformOrigin: '50% 0%' },
-        { rotationX: 0, scale: 1, ease: 'none',
-          scrollTrigger: { trigger: q('.mb-hero-stage')[0], start: 'top 95%', end: 'top 25%', scrub: 0.6 } });
-      q('.mb-hero-sat').forEach((el) => {
-        const depth = parseFloat(el.dataset.depth || '1');
-        gsap.to(el, { y: -60 * depth, ease: 'none',
-          scrollTrigger: { trigger: q('.mb-hero-stage')[0], start: 'top bottom', end: 'bottom top', scrub: 0.6 } });
-      });
-    });
   }, { scope: root });
 
   return (
@@ -815,13 +696,10 @@ export default function LandingPage({ onGetStarted }) {
         .mb-hero-h1 { font-size:clamp(44px, 6vw, 86px); line-height:.98; letter-spacing:-0.045em; }
         .mb-hero-line { display:block; overflow:hidden; padding:0 .04em .06em; margin:0 -.04em; }
         .mb-hero-line-in { display:inline-block; }
-        .mb-hero-stage { position:relative; max-width:1080px; margin:clamp(48px, 6vw, 88px) auto 0; }
-        .mb-hero-sats { display:none; }
         @media (min-width: 1024px) {
           .mb-hero-grid { grid-template-columns:minmax(0, 1.65fr) minmax(0, 1fr); gap:${SPACE.xl3}px; }
           .mb-hero-side { padding-bottom:12px; }
         }
-        @media (min-width: 1180px) { .mb-hero-sats { display:block; } }
 
         .mb-land-btn { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
         .mb-land-btn:hover { filter: brightness(1.05); }
@@ -852,35 +730,40 @@ export default function LandingPage({ onGetStarted }) {
           .mb-landing * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
         }
 
-        /* Product preview: shrink and simplify on narrow screens rather than
-           overflowing or shrinking illegibly — the fake sidebar rail is the
-           first thing to go, since the entry cards + stat tiles alone still
-           read clearly as "a real app" without it. */
-        @media (max-width: ${BREAKPOINT.mobile}px) {
-          .mb-land-window-rail { display: none; }
-          .mb-land-tiles { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
-        }
-        @media (max-width: 480px) {
-          .mb-land-window-main { padding: ${SPACE.md}px !important; }
-        }
-
         @media (max-width: 480px) {
           .mb-land-showcase-body { padding: ${SPACE.md}px !important; }
         }
 
-        /* Medicine is visual: the entry and the occlusion card side by side
-           once there's room, stacked full-width on phones. */
+        /* Medicine is visual: stacked full-width on phones; on laptops the
+           entry and the occlusion card sit side by side at equal height
+           (the occlusion card wider), so the images fill their cards. */
         .mb-visual-grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:${SPACE.lg}px;
-          max-width:560px; margin:0 auto; align-items:start; }
-        @media (min-width: ${BREAKPOINT.mobile}px) {
-          .mb-visual-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); max-width:960px; }
+          max-width:640px; margin:0 auto; align-items:stretch; }
+        @media (min-width: ${BREAKPOINT.tablet}px) {
+          .mb-visual-grid { grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); max-width:none; gap:${SPACE.xl}px; }
         }
+
+        /* Expandable images: a corner badge, shown on hover (always on
+           touch screens), and a lift on the picture. */
+        .mb-expand img { transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+        .mb-expand-badge { transition: opacity .2s ease, transform .2s ease; }
+        @media (hover:hover) {
+          .mb-expand .mb-expand-badge { opacity:0; transform:scale(.85); }
+          .mb-expand:hover .mb-expand-badge, .mb-expand:focus-visible .mb-expand-badge { opacity:1; transform:none; }
+          .mb-expand:hover img { transform: scale(1.025); }
+        }
+        .mb-expand:focus-visible { outline:2px solid ${t.accent}; outline-offset:2px; }
+        .mb-expand-btn { transition: transform .2s ease, background-color .2s ease; }
+        .mb-expand-btn:hover { transform: scale(1.08); background: rgba(17,19,24,.88) !important; }
+        .mb-expand-btn:focus-visible { outline:2px solid ${t.accent}; outline-offset:2px; }
+        .mb-lb-btn:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+        @media (prefers-reduced-motion: reduce) { .mb-expand img, .mb-expand-badge { transition:none !important; } }
 
         /* Footer: brand column full-width on mobile, link columns wrap
            into a 2-column grid; from tablet up everything sits in one row. */
         .mb-land-footer-grid { display:grid; grid-template-columns:1fr; gap:${SPACE.xl2}px ${SPACE.lg}px; }
         @media (min-width: 560px) {
-          .mb-land-footer-grid { grid-template-columns:2fr repeat(3, 1fr); }
+          .mb-land-footer-grid { grid-template-columns:1.6fr repeat(4, 1fr); }
         }
       `}</style>
 
@@ -892,6 +775,7 @@ export default function LandingPage({ onGetStarted }) {
         <FeatureBento />
         <VisualLearning t={t} reducedMotion={reducedMotion} />
         <CreatorSection t={t} />
+        <InstallShowcase />
         <FinalCTA t={t} onGetStarted={onGetStarted} />
       </main>
       <Footer t={t} onGetStarted={onGetStarted} />

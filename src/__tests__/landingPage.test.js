@@ -37,9 +37,9 @@ const NEW_LINES = [
   'MedBook is where all of it goes from now on.',
   'This is what all those scattered notes become.',
   'Your medicine, in your own words',
-  'Whatever you learn from a lecture, a textbook, a question bank or a ward round, you keep it here the way you understood it, with your own wording, your own highlights and your own screenshots.',
+  'Lecture, textbook, question bank or ward round. Kept your way.',
   'Organised the way your brain works',
-  'Sort your notes into your own folders by organ system, name them, colour them and arrange them however makes sense to you, so you always know exactly where something lives.',
+  'Your folders, by organ system. Named, coloured and arranged by you.',
   'Paste from anywhere, formatting kept', 'Highlight in five colours', 'Pin what matters most',
   'See your notes as diagrams',
   "Turn anything you've written into a Mind Map, Knowledge Network, Clinical Flowchart, Mechanism Diagram, Comparison Map or Visual Summary that stays saved with your note.",
@@ -73,6 +73,7 @@ const EXISTING_LINES = [
   'Medical study is demanding, fragmented, and deeply personal: dense material spread across notes, slides, images, and flashcards that rarely talk to each other. MedBook was built by a doctor who wanted one place to actually learn and retain it, not just store it.',
   'Your next study session starts here.',
   'Bring your notes, images, and flashcards into one place built for how you actually study.',
+  'Use MedBook wherever you study.', 'MedBook installs straight from your browser, no app store required.',
   'A connected place for medical notes, review, flashcards, and the images that go with them.',
 ];
 
@@ -84,15 +85,17 @@ test.each(EXISTING_LINES)('existing line unchanged: %s', (line) => {
   expect(text()).toContain(line);
 });
 
-test('the story runs in order: hero → problem → library → features → visual → creator', () => {
+test('the story runs in order: hero → problem → library → features → visual → creator → install', () => {
   const ids = Array.from(container.querySelectorAll('main > section')).map(s => s.id).filter(Boolean);
-  expect(ids).toEqual(['mb-land-problem', 'mb-land-features', 'mb-land-bento', 'mb-land-visual', 'mb-land-creator']);
+  expect(ids).toEqual(['mb-land-problem', 'mb-land-features', 'mb-land-bento', 'mb-land-visual', 'mb-land-creator', 'mb-land-install']);
   expect(container.querySelector('h1').textContent).toBe('Learn medicine.Remember more.Study better.');
 });
 
 test('the sections that repeated the feature tiles are gone', () => {
   ['A better way to learn medicine.', 'Your knowledge, connected.', 'When you need another layer of understanding.',
-    'Use MedBook wherever you study.', 'Two real ways this becomes active recall, not just something you looked at once.']
+    'Two real ways this becomes active recall, not just something you looked at once.',
+    // the hero's dashboard window
+    'Good morning', 'Your study overview']
     .forEach(line => expect(text()).not.toContain(line));
 });
 
@@ -150,4 +153,70 @@ test('the image occlusion card reveals and hides its labels', () => {
   const io = container.querySelector('button[aria-label="Reveal hidden labels"]');
   act(() => { io.click(); });
   expect(io.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('sources tile: picking a source shows that note in your own words', () => {
+  const chip = button('Question bank');
+  act(() => { chip.click(); });
+  expect(chip.getAttribute('aria-pressed')).toBe('true');
+  expect(button('Lecture').getAttribute('aria-pressed')).toBe('false');
+  expect(text()).toContain('From question bank');
+  expect(text()).toContain('cerebral salt wasting');
+});
+
+test('folders tile: a folder moves to the top, and its dot recolours it', () => {
+  const names = () => Array.from(container.querySelectorAll('[data-folder]')).map(li => li.dataset.folder);
+  expect(names()[0]).toBe('Cardiology');
+  act(() => { container.querySelector('button[aria-label="Move Endocrine to the top"]').click(); });
+  expect(names()).toEqual(['Endocrine', 'Cardiology', 'Neurology', 'Nephrology']);
+  const dot = container.querySelector('button[aria-label="Change Endocrine colour"] span');
+  const before = dot.style.background;
+  act(() => { container.querySelector('button[aria-label="Change Endocrine colour"]').click(); });
+  expect(dot.style.background).not.toBe(before);
+});
+
+test('images expand into a viewer that zooms and closes with Escape', () => {
+  const thumb = container.querySelector('button[aria-label^="Expand image"]');
+  act(() => { thumb.click(); });
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog).not.toBeNull();
+  const zoom = dialog.querySelector('button[aria-label="Zoom in"]');
+  act(() => { zoom.click(); });
+  expect(dialog.querySelector('button[aria-label="Zoom out"]')).not.toBeNull();
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('the occlusion card expands with its masks and its own reveal control', () => {
+  act(() => { container.querySelector('button[aria-label="Expand the occlusion card"]').click(); });
+  const dialog = document.querySelector('[role="dialog"]');
+  const reveal = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === 'Reveal labels');
+  act(() => { reveal.click(); });
+  expect(container.querySelector('button[aria-label="Hide labels again"]')).not.toBeNull();
+  act(() => { dialog.querySelector('button[aria-label="Close"]').click(); });
+});
+
+test('install: each device has its own steps, and any step can be opened', () => {
+  const sec = container.querySelector('#mb-land-install');
+  const tab = (label) => Array.from(sec.querySelectorAll('.mb-inst-tab')).find(b => b.textContent.startsWith(label));
+  act(() => { tab('Mac · Safari').click(); });
+  expect(tab('Mac · Safari').getAttribute('aria-pressed')).toBe('true');
+  expect(sec.textContent).toContain('Choose File › Add to Dock…');
+  act(() => { tab('Android').click(); });
+  expect(sec.textContent).toContain('Open the menu ⋮.');
+  const steps = sec.querySelectorAll('.mb-inst-step');
+  expect(steps).toHaveLength(4);
+  act(() => { steps[2].click(); });
+  expect(steps[2].getAttribute('aria-current')).toBe('step');
+  expect(sec.textContent).toContain('Play the steps');
+});
+
+test('install: the visitor\'s own device is detected', () => {
+  const { detectPlatform } = require('../components/landing/InstallShowcase');
+  expect(detectPlatform({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1' })).toBe('ios');
+  expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 })).toBe('ios');
+  expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36' })).toBe('android');
+  expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.0 Safari/605.1.15' })).toBe('mac');
+  expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0 Safari/537.36' })).toBe('desktop');
+  expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 Edg/130.0' })).toBe('desktop');
 });
