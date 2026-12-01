@@ -378,3 +378,43 @@ export function IconDevices({ size=16, style, className }) {
     <rect x="18" y="8" width="5" height="12" rx="1.2" />
   </Svg>;
 }
+
+// --- Landing page: image viewer + install walkthrough ------------------------
+
+// Magnifier with a minus in the lens: the counterpart of IconZoom.
+export function IconZoomOut({ size=16, style, className }) {
+  return <Svg size={size} style={style} className={className}>
+    <circle cx="11" cy="11" r="7" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    <line x1="8" y1="11" x2="14" y2="11" />
+  </Svg>;
+}
+
+// Safari's Share glyph: a box with an arrow leaving through the top.
+export function IconShareIos({ size=16, style, className }) {
+  return <Svg size={size} style={style} className={className}>
+    <path d="M8 9H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2" />
+    <polyline points="8 6 12 2 16 6" />
+    <line x1="12" y1="2" x2="12" y2="14" />
+  </Svg>;
+}
+
+// Chrome's overflow menu: three vertical dots.
+export function IconMoreVertical({ size=16, style, className }) {
+  return <Svg size={size} style={style} className={className}>
+    <circle cx="12" cy="5" r="1" />
+    <circle cx="12" cy="12" r="1" />
+    <circle cx="12" cy="19" r="1" />
+  </Svg>;
+}
+
+// The "install app" glyph Chrome and Edge show in the address bar: a screen
+// with a downward arrow.
+export function IconInstallApp({ size=16, style, className }) {
+  return <Svg size={size} style={style} className={className}>
+    <rect x="2" y="4" width="20" height="13" rx="2" />
+    <line x1="8" y1="21" x2="16" y2="21" />
+    <polyline points="9 9 12 12 15 9" />
+    <line x1="12" y1="6" x2="12" y2="12" />
+  </Svg>;
+}
