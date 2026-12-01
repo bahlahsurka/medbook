@@ -33,8 +33,8 @@
 // Nothing new here changes that.
 
 import { createClient } from '@supabase/supabase-js';
-import * as GroqService from '../src/services/ai/GroqService.js';
-import { VisualizationValidationError } from '../src/services/ai/VisualizationValidator.js';
+import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
+import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
 import { normalizeGraphDiagram, checkDiagramQuality } from '../src/services/ai/diagramQuality.js';
 import { findUncoveredStatements, SOURCE_COVERAGE_DISCLAIMER } from '../src/services/ai/sourceCoverage.js';
@@ -45,25 +45,6 @@ import { unwrapGraphData, toVisualizationResponseShape } from '../src/services/a
 // (entry.notes) — a Review too short to meaningfully analyze is equally
 // too short to meaningfully diagram.
 const MIN_NOTES_LENGTH = 40;
-
-// Every visualization type's output (a graph or grid with per-node/per-cell
-// explanations/sourceRefs) is structurally more verbose than the flat
-// six-section analysis, but a SHORT review genuinely needs far less
-// reasoning+output budget than a long, dense one — see this file's own
-// reliability-fix history (from the Mind Map-only era, equally true for
-// all six types): a generous FLAT budget for every request was pure waste
-// on simple entries (slower than it needed to be) without actually helping
-// complex ones any more than a scaled budget does. Tiers, not a formula,
-// because the exact relationship between notes length and tokens needed
-// isn't something to over-fit a formula to without real measurements —
-// these are deliberately coarse and easy to retune once real latency/usage
-// numbers (now captured — see GroqService.getLastUsage()) come back from
-// production.
-function tokenBudgetFor(notesLength) {
-  if (notesLength < 400) return 8192;
-  if (notesLength < 1200) return 16384;
-  return 24576; // still below the 32768 the six-section analysis task uses for its own, separate reasons
-}
 
 // Reusable "someone else is already generating this" response — kept as
 // one function since it's returned from two different call sites below
@@ -82,7 +63,10 @@ function inProgressResponse(res) {
 // token-budget changes, short enough that a genuinely abandoned claim
 // doesn't block retries for long. Shared across all six types — none of
 // them have a reason to need a different value.
-const CLAIM_STALE_MS = 45_000;
+// 65 s: longer than the whole provider chain may take (aiRouter.js stops at
+// 55 s inside the 60 s function limit), so a live claim is never mistaken
+// for an abandoned one.
+const CLAIM_STALE_MS = 65_000;
 
 // Maps a transport/validation-level failure to an HTTP status the client
 // can react to sensibly — same vocabulary api/analyze.mjs's statusForKind
@@ -94,6 +78,7 @@ function statusForKind(kind) {
     case 'not_found': return 404;
     case 'in_progress': return 409;
     case 'quota': return 429;
+    case 'rate_tpm': return 429;
     case 'auth': return 401;
     case 'config': return 500;
     case 'overloaded': return 503;
@@ -110,12 +95,10 @@ function statusForKind(kind) {
 // identifier string from Groq's internals beyond MODEL (already public
 // via activeModel()), or any part of a raw provider response body.
 const USER_MESSAGE_FOR_KIND = {
-  invalid_output: 'The AI had trouble structuring this diagram — this happens occasionally with gpt-oss on more complex reviews. Try again, or try Regenerate.',
-  invalid_diagram: 'The generated diagram didn’t pass our structural checks, so nothing was saved. Try again — this is usually a one-off.',
-  overloaded: 'Groq is temporarily overloaded. Try again in a moment.',
-  quota: 'Groq’s shared daily limit has been reached for now. Try again later.',
-  truncated: 'The response was cut short before finishing. Try again, or try a shorter Review.',
-  network: 'Network error reaching the Visual Learning service. Check your connection and try again.',
+  // Never a provider's own error text — aiRouter.js logs that server-side.
+  invalid_output: 'The AI had trouble structuring this diagram. Please try again.',
+  api: 'Something went wrong generating this diagram. Please try again.',
+  config: 'Visual Learning isn’t set up yet.',
   in_progress: 'This visualization is already being generated for this entry — please wait a few seconds and try again.',
 };
 function userMessageFor(kind, fallback) {
@@ -179,7 +162,7 @@ export default async function handler(req, res) {
   // not just implicit in a policy defined elsewhere. ----
   const { data: entry, error: entryErr } = await userClient
     .from('entries')
-    .select('id, user_id, notes')
+    .select('id, user_id, notes, highlights')
     .eq('id', entryId)
     .maybeSingle();
 
@@ -215,7 +198,8 @@ export default async function handler(req, res) {
     .maybeSingle();
 
   if (existingErr) {
-    return res.status(502).json({ error: `Could not check for an existing diagram: ${existingErr.message}`, kind: 'api' });
+    console.error(`[visualize] existing-diagram lookup failed: ${existingErr.message}`);
+    return res.status(502).json({ error: 'Something went wrong. Please try again.', kind: 'api' });
   }
 
   // Phase 4: `existing.graph_data` may be the empty claim sentinel, a raw
@@ -276,7 +260,8 @@ export default async function handler(req, res) {
       // 23505 = unique_violation — a concurrent request claimed this
       // exact slot in the gap between our SELECT above and this INSERT.
       if (claimErr.code === '23505') return inProgressResponse(res);
-      return res.status(502).json({ error: `Could not start generation: ${claimErr.message}`, kind: 'api' });
+      console.error(`[visualize] claim insert failed: ${claimErr.message}`);
+      return res.status(502).json({ error: 'Something went wrong. Please try again.', kind: 'api' });
     }
   } else if (!existingIsReal) {
     claimed = true;
@@ -294,66 +279,48 @@ export default async function handler(req, res) {
     } catch { /* best effort — the stale-claim timeout still self-heals */ }
   };
 
-  // ---- Generate. Groq only in this phase — see this file's header
-  // comment and the audit: a second provider can be added later by
-  // branching here exactly the way api/analyze.mjs branches to Gemini,
-  // without touching anything above or below this block. ----
-  if (!GroqService.isConfigured()) {
-    await releaseClaim();
-    return res.status(500).json({
-      error: 'No visualization provider is configured (set GROQ_API_KEY in Vercel).',
-      kind: 'config',
-    });
-  }
-
-  const prompt = vizDef.buildPrompt(notes, trimmedExtraContext);
-  const requestsBefore = GroqService.getRequestCount();
+  // ---- Generate through the shared provider chain (Groq → Gemini →
+  // Mistral, routed by request size — see aiRouter.js). The AI gets the
+  // compressed notes (headings/bullets/bold kept, highlights as ==…==);
+  // validation and the quality checks still use the stored notes. A diagram
+  // that fails validation on one provider is retried on the next. ----
+  const aiNotes = compressNotesForAI(entry.notes, entry.highlights);
   const generationStartedAt = Date.now();
-  let rawText;
+  let diagram;
+  let provider;
   let model;
   try {
-    rawText = await GroqService.generate(prompt, {
-      systemInstruction: vizDef.systemInstruction,
-      responseSchema: vizDef.schema,
-      schemaName: vizDef.schemaName,
-      maxCompletionTokens: tokenBudgetFor(notes.length),
-      // 'high' (the six-section analysis task's own tuning) measurably
-      // increases both latency and the chance of exhausting the shared
-      // reasoning+output budget before finishing a structurally nested
-      // diagram — see GroqService.js's own comment on this task's
-      // reasoningEffort. 'medium' is the deliberate fix for both the
-      // speed complaint and a real contributor to the "did not match the
-      // required structure" failures, and applies equally to all six
-      // types — none of them are flatter than Mind Map was.
-      reasoningEffort: 'medium',
+    const result = await runAI({
+      feature: 'diagram',
+      label: `diagram/${vizType}`,
+      longNote: notes.length > LONG_NOTE_CHARS,
+      task: {
+        systemInstruction: vizDef.systemInstruction,
+        prompt: withHighlightInstruction(vizDef.buildPrompt(aiNotes, trimmedExtraContext), aiNotes),
+        responseSchema: vizDef.schema,
+        schemaName: vizDef.schemaName,
+      },
+      parse: (raw) => {
+        const validated = vizDef.validate(raw, { allowAiContext: !!trimmedExtraContext });
+        // Mechanical repairs before saving (readable labels, merged duplicate
+        // concepts, restored hedges/qualifiers) — see diagramQuality.js.
+        return normalizeGraphDiagram(validated, vizType, { notes });
+      },
     });
-    model = GroqService.activeModel();
+    diagram = result.value;
+    provider = result.provider;
+    model = result.model;
   } catch (e) {
     await releaseClaim();
-    return res.status(statusForKind(e.kind)).json({
-      error: userMessageFor(e.kind, e.message), kind: e.kind || 'api', provider: 'groq', model: GroqService.activeModel(),
-      timing: { totalMs: Date.now() - generationStartedAt, retries: GroqService.getRequestCount() - requestsBefore - 1 },
-    });
-  }
-  const totalGenerationMs = Date.now() - generationStartedAt;
-  const retries = GroqService.getRequestCount() - requestsBefore - 1;
-
-  let diagram;
-  try {
-    diagram = vizDef.validate(rawText, { allowAiContext: !!trimmedExtraContext });
-    // Mechanical repairs before saving (readable labels, merged duplicate
-    // concepts, restored hedges/qualifiers) — see diagramQuality.js.
-    diagram = normalizeGraphDiagram(diagram, vizType, { notes });
-  } catch (e) {
-    if (e instanceof VisualizationValidationError) {
-      await releaseClaim();
-      return res.status(statusForKind(e.kind)).json({
-        error: userMessageFor(e.kind, e.message), kind: e.kind, provider: 'groq', model,
-        timing: { totalMs: totalGenerationMs, retries },
+    if (e instanceof AIRouteError) {
+      return res.status(statusForRouteKind(e.kind)).json({
+        error: userMessageFor(e.kind, e.message), kind: e.kind,
+        timing: { totalMs: Date.now() - generationStartedAt },
       });
     }
     throw e;
   }
+  const totalGenerationMs = Date.now() - generationStartedAt;
 
   // ---- Persist. upsert on (entry_id, viz_type) — a regenerate REPLACES
   // this entry+type's one cached row in place rather than accumulating
@@ -370,7 +337,7 @@ export default async function handler(req, res) {
       source_content_hash: contentHash,
       extra_context: trimmedExtraContext || null,
       graph_data: diagram,
-      ai_provider: 'groq',
+      ai_provider: provider,
       ai_model: model,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'entry_id,viz_type' })
@@ -381,7 +348,7 @@ export default async function handler(req, res) {
     await releaseClaim();
     return res.status(502).json({
       error: 'The diagram was generated but could not be saved. Try again.', kind: 'api',
-      timing: { totalMs: totalGenerationMs, retries },
+      timing: { totalMs: totalGenerationMs },
     });
   }
 
@@ -390,8 +357,8 @@ export default async function handler(req, res) {
     visualization: toVisualizationResponseShape(saved),
     disclaimer: STRUCTURAL_VALIDATION_DISCLAIMER,
     coverage: coverageResponse(notes, diagram, vizDef, vizType),
-    timing: { totalMs: totalGenerationMs, retries },
-    usage: GroqService.getLastUsage(),
+    timing: { totalMs: totalGenerationMs },
+    provider,
   });
 }
 

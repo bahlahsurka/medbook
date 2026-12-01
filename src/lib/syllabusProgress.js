@@ -243,8 +243,8 @@ export async function fetchDailyActivity(userId) {
 
   const { data, error } = await fetchAllRows((from, to) =>
     supabase.from('review_log').select('reviewed_at')
-      .eq('user_id', userId).gte('reviewed_at', todayStartIso)
-      .order('reviewed_at', { ascending: true }).range(from, to)
+      .eq('user_id', userId).gte('reviewed_at', todayStartIso).is('undone_at', null)
+      .order('reviewed_at', { ascending: true }).order('id', { ascending: true }).range(from, to)
   );
   if (error) return { reviewedActionsToday: null, timeSpentTodaySeconds: null };
 

@@ -8,9 +8,11 @@ import { useHighlight } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
 import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconListBullet } from '../lib/icons';
 import HLToolbar from './HLToolbar';
+import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
 import { handleBulletKeyDown, toggleBulletLines, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
+import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
 
 const DRAFT_KEY = 'medbook_draft_v2';
 const loadDraft = sys => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)||'{}')[sys]||null; } catch { return null; } };
@@ -42,7 +44,6 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   const [saveStatus,setSS]      = useState('');
   const [err,       setErr]     = useState('');
   const [sysOpen,   setSysOpen] = useState(false);
-  const [dragOver,  setDrag]    = useState(false);
   const [hlMode,    setHlMode]  = useState(false);
   const [plainPaste,setPP]      = useState(false);
 
@@ -81,13 +82,16 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   const toggleSys = n => setSystems(p => p.includes(n) ? p.filter(s=>s!==n) : [...p,n]);
 
   const loadFiles = useCallback(files => {
-    Array.from(files).forEach(f => {
-      if (!f.type.startsWith('image/')) return;
+    Array.from(files || []).map(asImageFile).filter(Boolean).forEach(f => {
       const r = new FileReader();
       r.onload = e => setImages(p=>[...p,{preview:e.target.result,file:f}]);
       r.readAsDataURL(f);
     });
   }, []);
+
+  // Image files dropped anywhere on this screen become attachments (see
+  // lib/imageInput.js for why the old drop box alone didn't work).
+  const drop = useImageDrop(loadFiles, { enabled: !saving });
 
   const uploadImg = async img => {
     // Downscale/compress BEFORE upload — see imageCompress.js's own header
@@ -150,7 +154,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
         // simply report it — notes are never at risk.
         setSS('Analyzing…');
         try {
-          const sections = await AIService.analyzeReview(cleanNotes);
+          const sections = await AIService.analyzeReview(cleanNotes, adjustedHighlights);
           const payload = {
             ai_sections: sections,
             ai_generated_at: new Date().toISOString(),
@@ -206,6 +210,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   return (
     <div className="mb-ae-fade" style={{maxWidth:720,margin:'0 auto',fontFamily:'Inter,sans-serif'}}>
       <style>{localCss}</style>
+      <ImageDropOverlay show={drop.dragging} color={color} />
 
       <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:SPACE.xl}}>
         <span style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
@@ -367,6 +372,9 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 suppressContentEditableWarning
                 dangerouslySetInnerHTML={{ __html: initialNotesHtml }}
                 onInput={() => {
+                  // Images never belong inside the text (they go to the
+                  // images section below), whatever route they came in by.
+                  stripEmbeddedMedia(taRef.current);
                   const next = inlineTextWithMarks(taRef.current);
                   hl.handleTextChange(notes, next);
                   setNotes(next);
@@ -375,7 +383,10 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 onKeyUp={hl.onSelChange}
                 onTouchEnd={hl.onSelChange}
                 onKeyDown={e => { handleBulletKeyDown(e); if (!e.defaultPrevented) hl.handleShortcut(e); }}
-                onPaste={e => plainPaste ? handlePlainPaste(e) : handleRichPaste(e, t.text)}
+                onPaste={e => {
+                  if (takePastedImages(e, loadFiles)) return; // a pasted image → images section
+                  plainPaste ? handlePlainPaste(e) : handleRichPaste(e, t.text);
+                }}
                 data-placeholder="Key concepts, mnemonics, clinical pearls…"
                 style={{
                   ...inp, minHeight:200, lineHeight:'1.7', marginTop:0,
@@ -392,15 +403,13 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
           <F label="SCREENSHOTS / IMAGES">
             <div style={{display:'flex',gap:10,marginTop:8,flexWrap:'wrap'}}>
-              <div className="mb-ae-drop" onDragOver={e=>{e.preventDefault();setDrag(true);}}
-                onDragLeave={()=>setDrag(false)}
-                onDrop={e=>{e.preventDefault();setDrag(false);loadFiles(e.dataTransfer.files);}}
+              <div className="mb-ae-drop" data-image-drop
                 onClick={()=>!saving&&fileRef.current?.click()}
-                style={{flex:1,minWidth:120,border:`2px dashed ${dragOver?color:t.borderStrong}`,
+                style={{flex:1,minWidth:120,border:`2px dashed ${drop.dragging?color:t.borderStrong}`,
                   borderRadius:RADIUS.xl,padding:'20px 14px',textAlign:'center',
-                  cursor:saving?'default':'pointer',background:dragOver?`${color}12`:t.surface2}}>
+                  cursor:saving?'default':'pointer',background:drop.dragging?`${color}12`:t.surface2}}>
                 <IconImages size={20} style={{color:t.text3,marginBottom:6}} />
-                <div style={{fontSize:FONT.size.sm,color:t.text3}}>Drag & Drop</div>
+                <div style={{fontSize:FONT.size.sm,color:t.text3}}>Drag & Drop or Paste</div>
               </div>
               <div className="mb-ae-drop" onClick={()=>!saving&&galRef.current?.click()}
                 style={{flex:1,minWidth:120,border:`2px dashed ${t.borderStrong}`,borderRadius:RADIUS.xl,
@@ -413,6 +422,9 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               onChange={e=>loadFiles(e.target.files)} />
             <input ref={galRef} type="file" accept="image/*" multiple style={{display:'none'}}
               onChange={e=>loadFiles(e.target.files)} />
+            {drop.notice && (
+              <div role="status" style={{fontSize:FONT.size.sm,color:t.text3,marginTop:8}}>{drop.notice}</div>
+            )}
             {images.length > 0 && (
               <div style={{display:'flex',flexWrap:'wrap',gap:10,marginTop:12}}>
                 {images.map((img,i) => (

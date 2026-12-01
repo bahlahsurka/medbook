@@ -360,3 +360,21 @@ export function IconNetwork({ size=14, style, className }) {
     <line x1="7.2" y1="17" x2="16.8" y2="17" />
   </Svg>;
 }
+
+// A stopwatch — "Study by the time you have" on the landing page.
+export function IconClock({ size=16, style, className }) {
+  return <Svg size={size} style={style} className={className}>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 9v4l2.5 2.5" />
+    <path d="M9 2h6" />
+  </Svg>;
+}
+
+// A laptop beside a phone — "On your phone, tablet and laptop".
+export function IconDevices({ size=16, style, className }) {
+  return <Svg size={size} style={style} className={className}>
+    <rect x="2" y="4" width="14" height="10" rx="1.5" />
+    <path d="M1 17h16" />
+    <rect x="18" y="8" width="5" height="12" rx="1.2" />
+  </Svg>;
+}

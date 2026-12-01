@@ -43,7 +43,14 @@ let lastModel = 'openai/gpt-oss-20b'; // sensible default label before any reque
 let lastRequestCount = 0;
 let lastFallback = false;
 
-async function callAnalyzeEndpoint(reviewText, sectionKey) {
+/** Plain wording when the server sent no message of its own (e.g. a timeout page). */
+export function friendlyHttpError(status) {
+  if (status === 504) return 'This took too long. Please try again.';
+  if (status === 429) return 'The AI is busy right now. Please try again in a minute.';
+  return 'Something went wrong. Please try again.';
+}
+
+async function callAnalyzeEndpoint(reviewText, sectionKey, highlights) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
     throw new AIServiceError('You need to be signed in to use Analyze.', 'auth');
@@ -54,7 +61,7 @@ async function callAnalyzeEndpoint(reviewText, sectionKey) {
     res = await fetch('/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ reviewText, sectionKey }),
+      body: JSON.stringify({ reviewText, sectionKey, highlights: Array.isArray(highlights) ? highlights : undefined }),
     });
   } catch {
     throw new AIServiceError('Network error reaching MedBook\'s AI endpoint. Check your connection.', 'network');
@@ -64,7 +71,7 @@ async function callAnalyzeEndpoint(reviewText, sectionKey) {
   try { body = await res.json(); } catch { /* non-JSON error body */ }
 
   if (!res.ok) {
-    const message = body?.error || `Analysis failed (HTTP ${res.status}).`;
+    const message = body?.error || friendlyHttpError(res.status);
     const kind = body?.kind || 'api';
     // A failed call still tells us which provider/model actually tried
     // (and, on a quota 429 or Groq's own output failing its schema, which
@@ -114,7 +121,7 @@ const AIService = {
    * Throws AIServiceError (transport/quota/config/auth) or ParseError (bad
    * output). Callers must treat a throw as "change nothing".
    */
-  async analyzeReview(reviewText) {
+  async analyzeReview(reviewText, highlights) {
     const text = String(reviewText || '').trim();
     if (!text) {
       throw new ParseError('There is nothing in the Review to analyse yet.');
@@ -122,7 +129,9 @@ const AIService = {
     if (text.length < 40) {
       throw new ParseError('The Review is too short to analyse meaningfully. Write a bit more first.');
     }
-    const { sections } = await callAnalyzeEndpoint(text);
+    // The untrimmed text goes up with the entry's highlights, whose offsets
+    // point into exactly that string.
+    const { sections } = await callAnalyzeEndpoint(String(reviewText), undefined, highlights);
     return sections;
   },
 
@@ -175,14 +184,14 @@ const AIService = {
     try { body = await res.json(); } catch { /* non-JSON error body */ }
 
     if (!res.ok) {
-      const message = body?.error || `Key Points generation failed (HTTP ${res.status}).`;
+      const message = body?.error || friendlyHttpError(res.status);
       if (body?.model) { lastProvider = body.provider || lastProvider; lastModel = body.model; }
       throw new AIServiceError(message, body?.kind || 'api');
     }
 
     lastProvider = body.provider;
     lastModel = body.model;
-    lastFallback = false; // Key Points has no Gemini fallback (Groq-only, same precedent as Visual Learning)
+    lastFallback = !!body.provider && body.provider !== 'groq';
     if (typeof body.requestCountToday === 'number') lastRequestCount = body.requestCountToday;
 
     return body;

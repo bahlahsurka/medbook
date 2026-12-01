@@ -649,9 +649,9 @@ export async function getImportedReviewStats(userId) {
   try {
     const since = new Date(Date.now() - 90 * 86400_000).toISOString();
     const [{ count, error: countErr }, { data: rows, error: rowsErr }] = await Promise.all([
-      supabase.from('imported_review_log').select('*', { count: 'exact', head: true }).eq('user_id', userId),
+      supabase.from('imported_review_log').select('*', { count: 'exact', head: true }).eq('user_id', userId).is('undone_at', null),
       fetchAllRows((from, to) => supabase.from('imported_review_log').select('rating, reviewed_at')
-        .eq('user_id', userId).gte('reviewed_at', since)
+        .eq('user_id', userId).gte('reviewed_at', since).is('undone_at', null)
         .order('reviewed_at', { ascending: true }).order('id', { ascending: true }).range(from, to)),
     ]);
     if (countErr || rowsErr) throw (countErr || rowsErr);

@@ -16,44 +16,28 @@
 // to Gemini's key, hence moving it here rather than leaving it client-side
 // "because it was already like that".
 //
-// Fallback discipline (per the actual incident GeminiService.js's own
-// retry logic was built to fix — getting this wrong once sent 8 requests
-// per click instead of 1):
-//   - Groq succeeds ................ use it, done. 1 Groq request.
-//   - Groq 429 (quota exhausted) .... exactly 1 Groq request, then try
-//                                     Gemini, reusing GeminiService's own
-//                                     unmodified retry/model-swap logic.
-//   - Groq not configured at all .... skip it silently, Gemini runs alone
-//                                     (not really a "fallback", just
-//                                     "only one provider is set up").
-//   - Groq fails any OTHER way ...... surfaced immediately, no Gemini
-//                                     attempt — an auth/config/malformed-
-//                                     request bug on Groq isn't fixed by
-//                                     asking a different provider the same
-//                                     broken question, and doing so would
-//                                     just burn Gemini's quota for nothing.
+// Provider choice (Groq → Gemini → Mistral, routed by request size, with
+// fallback on any provider failure) lives in services/ai/aiRouter.js, shared
+// with every other AI feature. Users only get plain messages; the real
+// provider errors and which provider served each request go to the logs.
 
 import { createClient } from '@supabase/supabase-js';
-import * as GroqService from '../src/services/ai/GroqService.js';
-import * as GeminiService from '../src/services/ai/GeminiService.js';
 import {
   buildAnalysisPrompt, buildSectionPrompt,
   buildGroqAnalysisPrompt, buildGroqSectionPrompt,
+  GROQ_SYSTEM_INSTRUCTION, GROQ_RESPONSE_SCHEMA, SYSTEM_INSTRUCTION, RESPONSE_SCHEMA,
   limitsFor,
 } from '../src/services/ai/PromptBuilder.js';
-import { parseAnalysis, ParseError } from '../src/services/ai/ResponseParser.js';
+import { parseAnalysis } from '../src/services/ai/ResponseParser.js';
+import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
+import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 
-// Maps a transport-level failure to an HTTP status the client can react to
-// sensibly (429 → "wait", 401/500 → "this is MedBook's problem, not yours").
-function statusForKind(kind) {
-  switch (kind) {
-    case 'quota': return 429;
-    case 'auth': return 401;
-    case 'config': return 500;
-    case 'overloaded': return 503;
-    default: return 502; // network / truncated / empty / api / malformed output
-  }
-}
+const USER_MESSAGE_FOR_KIND = {
+  // Never a provider's own error text — aiRouter.js logs that server-side.
+  invalid_output: 'The AI had trouble structuring this analysis. Please try again.',
+  api: 'Something went wrong analysing this Review. Please try again.',
+  config: 'AI analysis isn’t set up yet.',
+};
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -69,7 +53,7 @@ export default async function handler(req, res) {
   const { data: { user }, error: authErr } = await anonClient.auth.getUser(accessToken);
   if (authErr || !user) return res.status(401).json({ error: 'Invalid or expired session' });
 
-  const { reviewText, sectionKey } = req.body || {};
+  const { reviewText, sectionKey, highlights } = req.body || {};
   const text = String(reviewText || '').trim();
   if (!text) return res.status(400).json({ error: 'There is nothing in the Review to analyse yet.' });
   // Same 40-char floor services/ai/index.js enforced client-side before this
@@ -80,84 +64,40 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'The Review is too short to analyse meaningfully. Write a bit more first.' });
   }
 
-  // Groq (openai/gpt-oss-20b, much weaker than Gemini) gets its own richer,
-  // more explicit prompt — see PromptBuilder.js's own comment on why: this
-  // is specifically what was raised to fix generic, templated-sounding
-  // output that barely changed between unrelated reviews. Gemini keeps the
-  // original prompt unchanged; it was never the one reported as the
-  // problem.
-  const groqPrompt = sectionKey ? buildGroqSectionPrompt(text, sectionKey) : buildGroqAnalysisPrompt(text);
-  const geminiPrompt = sectionKey ? buildSectionPrompt(text, sectionKey) : buildAnalysisPrompt(text);
+  // The AI gets the compressed Review (headings/bullets/bold kept, the
+  // student's highlights as ==…==). `highlights` are offsets into the exact
+  // reviewText sent, as stored with the entry.
+  const aiText = compressNotesForAI(String(reviewText || ''), Array.isArray(highlights) ? highlights : []);
+  // Groq and Mistral get the richer, more explicit prompt; Gemini
+  // keeps its original prompt and its own schema dialect — see
+  // PromptBuilder.js.
+  const groqPrompt = sectionKey ? buildGroqSectionPrompt(aiText, sectionKey) : buildGroqAnalysisPrompt(aiText);
+  const geminiPrompt = sectionKey ? buildSectionPrompt(aiText, sectionKey) : buildAnalysisPrompt(aiText);
 
-  let provider = null;
-  let model = null;
-  let rawText = null;
-  let fallback = false;
-  let fallbackReason = null;
-  let lastError = null;
-
-  // ---- 1. Groq, unless it simply isn't configured ----
-  if (GroqService.isConfigured()) {
-    try {
-      rawText = await GroqService.generate(groqPrompt);
-      provider = 'groq';
-      model = GroqService.activeModel();
-    } catch (e) {
-      lastError = e;
-      // Quota exhaustion and "the model's own output failed Groq's strict
-      // schema validation after a resample retry" (GroqService.js's own
-      // comment on why this is noise worth falling back on, not a config
-      // bug) both fall through to Gemini. Anything else — auth/config/
-      // malformed-request-shaped — surfaces as-is: asking a different
-      // provider the same broken question wouldn't fix it.
-      if (e.kind !== 'quota' && e.kind !== 'invalid_output') {
-        // `model` included even on failure — the client's usage readout
-        // (DetailView.js) updates provider/model/fallback from whatever
-        // the LAST completed call actually was, success or failure, so a
-        // failed response missing `model` left it showing a stale model
-        // name (and fallback flag) left over from some earlier, unrelated
-        // successful call. See index.js's own header comment: this was
-        // always supposed to update "on failure past the auth/validation
-        // stage" too.
-        return res.status(statusForKind(e.kind)).json({ error: e.message, kind: e.kind, provider: 'groq', model: GroqService.activeModel() });
-      }
-      fallback = true;
-      fallbackReason = e.kind === 'invalid_output' ? 'groq_invalid_output' : 'groq_quota_exhausted';
-    }
-  } else {
-    fallback = true;
-    fallbackReason = 'groq_not_configured';
-  }
-
-  // ---- 2. Gemini — either because Groq's quota is exhausted today, or
-  //         because Groq was never configured in this environment ----
-  if (!provider) {
-    if (!GeminiService.isConfigured()) {
-      // Neither provider usable at all.
-      const message = lastError
-        ? `Groq is unavailable (${lastError.message}) and no Gemini fallback is configured.`
-        : 'No AI provider is configured (set GROQ_API_KEY and/or REACT_APP_GEMINI_API_KEY in Vercel).';
-      return res.status(500).json({ error: message, kind: 'config' });
-    }
-    try {
-      rawText = await GeminiService.generate(geminiPrompt);
-      provider = 'gemini';
-      model = GeminiService.activeModel();
-    } catch (e) {
-      // `model` on failure too — see the Groq error branch's own comment.
-      return res.status(statusForKind(e.kind)).json({
-        error: e.message, kind: e.kind, provider: 'gemini', model: GeminiService.activeModel(), fallbackReason,
-      });
-    }
-  }
-
-  // ---- 3. Parse + validate, exactly as strictly as the client used to ----
-  let sections;
+  let sections, provider, model, fallback, fallbackReason;
   try {
-    sections = parseAnalysis(rawText);
+    ({ value: sections, provider, model, fallback, fallbackReason } = await runAI({
+      feature: 'flashcards',
+      label: sectionKey ? `flashcards/${sectionKey}` : 'flashcards',
+      longNote: text.length > LONG_NOTE_CHARS,
+      task: {
+        systemInstruction: GROQ_SYSTEM_INSTRUCTION,
+        prompt: withHighlightInstruction(groqPrompt, aiText),
+        responseSchema: GROQ_RESPONSE_SCHEMA,
+        schemaName: 'medbook_review_analysis',
+      },
+      tasks: {
+        gemini: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          prompt: withHighlightInstruction(geminiPrompt, aiText),
+          geminiSchema: RESPONSE_SCHEMA,
+        },
+      },
+      parse: (raw) => parseAnalysis(raw),
+    }));
   } catch (e) {
-    if (e instanceof ParseError) {
-      return res.status(502).json({ error: e.message, kind: 'parse', provider });
+    if (e instanceof AIRouteError) {
+      return res.status(statusForRouteKind(e.kind)).json({ error: USER_MESSAGE_FOR_KIND[e.kind] || e.message, kind: e.kind });
     }
     throw e;
   }

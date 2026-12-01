@@ -23,48 +23,20 @@
 // responsibility api/analyze.mjs already has with DetailView.js.
 
 import { createClient } from '@supabase/supabase-js';
-import * as GroqService from '../src/services/ai/GroqService.js';
+import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
+import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 import { buildKeyPointsPrompt, KEY_POINTS_SYSTEM_INSTRUCTION, GROQ_KEY_POINTS_SCHEMA } from '../src/services/ai/KeyPointsPromptBuilder.js';
-import { validateKeyPoints, KeyPointsValidationError } from '../src/services/ai/KeyPointsValidator.js';
+import { validateKeyPoints } from '../src/services/ai/KeyPointsValidator.js';
 import { checkKeyPointsFidelity } from '../src/services/ai/keyPointsFidelity.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
 
 const MIN_NOTES_LENGTH = 40; // same floor api/analyze.mjs and api/visualize.mjs both already enforce on entry.notes
 
-// Key Points' output (a short list of headed sections, each a short list
-// of compact bullets) is deliberately far more COMPACT than the old six-
-// section schema's worst case (unlimited keyLearningPoints/highYield plus
-// flashcards) — these tiers are scaled down accordingly rather than reused
-// as-is. Same reasoning as api/visualize.mjs's own tokenBudgetFor: a short
-// review needs far less budget than a long, dense one, and these are
-// deliberately coarse starting points, easy to retune once real
-// usage numbers (captured below via GroqService.getLastUsage()) come in.
-function tokenBudgetFor(notesLength) {
-  if (notesLength < 400) return 4096;
-  if (notesLength < 1200) return 8192;
-  return 12288;
-}
-
-function statusForKind(kind) {
-  switch (kind) {
-    case 'validation': return 400;
-    case 'not_found': return 404;
-    case 'quota': return 429;
-    case 'auth': return 401;
-    case 'config': return 500;
-    case 'overloaded': return 503;
-    case 'invalid_key_points': return 502;
-    default: return 502; // network / truncated / empty / api / invalid_output
-  }
-}
-
 const USER_MESSAGE_FOR_KIND = {
-  invalid_output: 'The AI had trouble structuring Key Points — this happens occasionally on more complex reviews. Try again, or try Regenerate.',
-  invalid_key_points: 'The generated Key Points didn’t pass our structural checks, so nothing was saved. Try again — this is usually a one-off.',
-  overloaded: 'Groq is temporarily overloaded. Try again in a moment.',
-  quota: 'Groq’s shared daily limit has been reached for now. Try again later.',
-  truncated: 'The response was cut short before finishing. Try again, or try a shorter Review.',
-  network: 'Network error reaching the Key Points service. Check your connection and try again.',
+  // Never a provider's own error text — aiRouter.js logs that server-side.
+  invalid_output: 'The AI had trouble structuring Key Points. Please try again.',
+  api: 'Something went wrong generating Key Points. Please try again.',
+  config: 'Key Points isn’t set up yet.',
 };
 function userMessageFor(kind, fallback) {
   return USER_MESSAGE_FOR_KIND[kind] || fallback;
@@ -93,7 +65,7 @@ export default async function handler(req, res) {
 
   const { data: entry, error: entryErr } = await userClient
     .from('entries')
-    .select('id, user_id, notes')
+    .select('id, user_id, notes, highlights')
     .eq('id', entryId)
     .maybeSingle();
 
@@ -109,57 +81,36 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'The Review is too short to summarize meaningfully. Write a bit more first.', kind: 'validation' });
   }
 
-  if (!GroqService.isConfigured()) {
-    return res.status(500).json({ error: 'No Key Points provider is configured (set GROQ_API_KEY in Vercel).', kind: 'config' });
-  }
-
-  const requestsBefore = GroqService.getRequestCount();
+  // Shared provider chain (Groq → Gemini → Mistral, routed by size — see
+  // aiRouter.js) on the compressed notes; Key Points that fail validation on
+  // one provider are retried on the next. The fidelity check below still
+  // compares against the stored notes.
+  const aiNotes = compressNotesForAI(entry.notes, entry.highlights);
   const startedAt = Date.now();
-  let rawText;
-  let model;
+  let keyPoints, provider, model;
   try {
-    // The FULL, untruncated review text goes in every time — same
-    // discipline as api/analyze.mjs/api/visualize.mjs, confirmed by audit
-    // (Phase 5 investigation) to have no truncation anywhere upstream of
-    // this call either.
-    rawText = await GroqService.generate(buildKeyPointsPrompt(notes), {
-      systemInstruction: KEY_POINTS_SYSTEM_INSTRUCTION,
-      responseSchema: GROQ_KEY_POINTS_SCHEMA,
-      schemaName: 'medbook_key_points',
-      maxCompletionTokens: tokenBudgetFor(notes.length),
-      // 'medium', not the six-section task's own 'high' default — Key
-      // Points' schema is MORE nested (sections -> bullets -> {text,
-      // emphasis, sourceRef}) than that flat six-array schema, and Visual
-      // Learning's own reliability fix already established (documented in
-      // GroqService.js) that a more deeply-nested strict-mode schema does
-      // better with 'medium': less of the shared reasoning+output budget
-      // spent "thinking" before the model commits to JSON means less
-      // chance of exhausting that budget mid-structure. Chosen from that
-      // documented precedent, not a guess.
-      reasoningEffort: 'medium',
+    const result = await runAI({
+      feature: 'keyPoints',
+      label: 'keyPoints',
+      longNote: notes.length > LONG_NOTE_CHARS,
+      task: {
+        systemInstruction: KEY_POINTS_SYSTEM_INSTRUCTION,
+        prompt: withHighlightInstruction(buildKeyPointsPrompt(aiNotes), aiNotes),
+        responseSchema: GROQ_KEY_POINTS_SCHEMA,
+        schemaName: 'medbook_key_points',
+      },
+      parse: (raw) => validateKeyPoints(raw),
     });
-    model = GroqService.activeModel();
+    ({ value: keyPoints, provider, model } = result);
   } catch (e) {
-    return res.status(statusForKind(e.kind)).json({
-      error: userMessageFor(e.kind, e.message), kind: e.kind || 'api', provider: 'groq', model: GroqService.activeModel(),
-      timing: { totalMs: Date.now() - startedAt, retries: GroqService.getRequestCount() - requestsBefore - 1 },
-    });
-  }
-  const totalMs = Date.now() - startedAt;
-  const retries = GroqService.getRequestCount() - requestsBefore - 1;
-
-  let keyPoints;
-  try {
-    keyPoints = validateKeyPoints(rawText);
-  } catch (e) {
-    if (e instanceof KeyPointsValidationError) {
-      return res.status(statusForKind(e.kind)).json({
-        error: userMessageFor(e.kind, e.message), kind: e.kind, provider: 'groq', model,
-        timing: { totalMs, retries },
+    if (e instanceof AIRouteError) {
+      return res.status(statusForRouteKind(e.kind)).json({
+        error: userMessageFor(e.kind, e.message), kind: e.kind, timing: { totalMs: Date.now() - startedAt },
       });
     }
     throw e;
   }
+  const totalMs = Date.now() - startedAt;
 
   // Cheap, no-extra-Groq-call fidelity pass — see keyPointsFidelity.js's
   // own header for what this does and doesn't guarantee.
@@ -171,7 +122,7 @@ export default async function handler(req, res) {
   let requestCountToday = null;
   try {
     const db = createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY);
-    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: 'groq' });
+    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider });
     if (!error) requestCountToday = data;
   } catch {
     // Informational only — never fail a successful generation over this.
@@ -189,12 +140,11 @@ export default async function handler(req, res) {
     // that needs it, but isn't practical to compare from the browser
     // without re-implementing sha256 there for a soft UI hint.
     sourceNotesLength: notes.length,
-    provider: 'groq',
+    provider,
     model,
     generatedAt: new Date().toISOString(),
     fidelity,
-    timing: { totalMs, retries },
-    usage: GroqService.getLastUsage(),
+    timing: { totalMs },
     requestCountToday,
   });
 }

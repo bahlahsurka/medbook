@@ -165,10 +165,10 @@ export async function getOwnCardsReviewStats(userId) {
   try {
     const since = new Date(Date.now() - 90 * 86400_000).toISOString();
     const [{ count, error: countErr }, { data: rows, error: rowsErr }] = await Promise.all([
-      supabase.from('flashcard_review_log').select('*', { count: 'exact', head: true }).eq('user_id', userId),
+      supabase.from('flashcard_review_log').select('*', { count: 'exact', head: true }).eq('user_id', userId).is('undone_at', null),
       fetchAllRows((from, to) => supabase.from('flashcard_review_log')
         .select('rating, reviewed_at, flashcards!inner(review_count)')
-        .eq('user_id', userId).gte('reviewed_at', since)
+        .eq('user_id', userId).gte('reviewed_at', since).is('undone_at', null)
         .order('reviewed_at', { ascending: true }).order('id', { ascending: true }).range(from, to)),
     ]);
     if (countErr || rowsErr) throw (countErr || rowsErr);
@@ -199,7 +199,7 @@ export async function getWeakSpots(userId, minReviews) {
   try {
     const { data, error } = await fetchAllRows((from, to) => supabase.from('flashcard_review_log')
       .select('rating, flashcards!inner(system)')
-      .eq('user_id', userId).order('id', { ascending: true }).range(from, to));
+      .eq('user_id', userId).is('undone_at', null).order('id', { ascending: true }).range(from, to));
     if (error) throw error;
     const bySystem = {};
     (data || []).forEach(r => {

@@ -111,3 +111,20 @@ test('favorites load past 1000', async () => {
   const ids = await favorites.getFavoriteCardIds(U);
   expect(ids.size).toBe(1200);
 });
+
+test('undone ratings (Previous) are left out of stats', async () => {
+  const recent = new Date(Date.now() - 3600_000).toISOString();
+  mockTables.imported_review_log = [
+    { id: 1, user_id: U, rating: 'good', reviewed_at: recent, undone_at: null },
+    { id: 2, user_id: U, rating: 'again', reviewed_at: recent, undone_at: recent },
+  ];
+  const res = await imported.getImportedReviewStats(U);
+  expect(res.rows.map(r => r.rating)).toEqual(['good']);
+
+  mockTables.flashcard_review_log = [
+    ...many(20, i => ({ id: `k${i}`, user_id: U, rating: 'good', undone_at: null, flashcards: { system: 'Neuro' } })),
+    ...many(20, i => ({ id: `u${i}`, user_id: U, rating: 'again', undone_at: recent, flashcards: { system: 'Neuro' } })),
+  ];
+  const spots = await ownCards.getWeakSpots(U, 20);
+  expect(spots).toEqual([{ system: 'Neuro', total: 20, retentionPct: 100 }]);
+});

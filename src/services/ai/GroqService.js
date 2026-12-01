@@ -23,7 +23,7 @@ export class GroqError extends Error {
   constructor(message, kind) {
     super(message);
     this.name = 'GroqError';
-    this.kind = kind; // 'config' | 'quota' | 'auth' | 'network' | 'truncated' | 'empty' | 'api' | 'invalid_output'
+    this.kind = kind; // 'config' | 'quota' | 'rate_tpm' | 'auth' | 'network' | 'truncated' | 'empty' | 'api' | 'invalid_output'
   }
 }
 
@@ -182,15 +182,15 @@ async function attempt(userPrompt, signal, task = {}) {
     } catch { /* non-JSON error body */ }
 
     // Always-on (not DEV-gated) — Vercel captures stdout as runtime logs
-    // regardless of NODE_ENV, and the DEV-only logs above never fire in
-    // production, which is exactly why a real production failure couldn't
-    // be diagnosed from logs before this. Deliberately logs ONLY transport
-    // metadata — http status, Groq's own short machine code/type, schema
-    // name, elapsed time — never `message` (can echo back model output
-    // derived from the student's medical notes) and never the request body,
-    // API key, or Groq's `error.failed_generation` field.
+    // regardless of NODE_ENV. Logs transport metadata — http status, Groq's
+    // machine code/type, schema name, elapsed time — and never the request
+    // body, API key, or Groq's `error.failed_generation` field.
     // eslint-disable-next-line no-console
-    console.error(`[Groq] FAILED schema=${schemaName} model=${MODEL} attempt=#${n} http=${res.status} code=${code || 'none'} type=${type || 'none'} elapsedMs=${elapsedMs}`);
+    // Groq's own short error text is included too (server logs only — users
+    // never see it), except for json_validate_failed, whose text can quote
+    // the model's output.
+    const detail = code === 'json_validate_failed' ? '' : ` detail=${JSON.stringify(String(message).slice(0, 300))}`;
+    console.error(`[Groq] FAILED schema=${schemaName} model=${MODEL} attempt=#${n} http=${res.status} code=${code || 'none'} type=${type || 'none'} elapsedMs=${elapsedMs}${detail}`);
 
     // Groq's strict json_schema mode can fail the MODEL's own output
     // against the schema (HTTP 400, error.code 'json_validate_failed',
@@ -205,6 +205,24 @@ async function attempt(userPrompt, signal, task = {}) {
     // working fallback provider is sitting right there would be wrong.
     if (res.status === 400 && (code === 'json_validate_failed' || /failed to (generate|validate) json/i.test(message))) {
       throw new GroqError('Groq produced output that did not match the required structure.', 'invalid_output');
+    }
+
+    // Per-minute TOKEN limit (TPM). The free tier allows ~8000 tokens per
+    // minute for the whole organization, and one diagram/analysis request
+    // can use more than that on its own: Groq answers either 413
+    // "Request too large … on tokens per minute" (code rate_limit_exceeded,
+    // type tokens) or 429 with no tokens left. Both clear within a minute,
+    // so generate() waits and retries once. The raw message (it names the
+    // Groq organization and a billing link) is never shown to users.
+    const retryAfterSec = parseFloat(res.headers.get('retry-after') || '');
+    const isTpm = res.status === 413
+      || (code === 'rate_limit_exceeded' && type === 'tokens')
+      || (res.status === 429 && res.headers.get('x-ratelimit-remaining-requests') !== '0'
+          && (res.headers.get('x-ratelimit-remaining-tokens') === '0' || type === 'tokens'));
+    if (isTpm) {
+      const err = new GroqError('The AI is busy right now. Please try again in a minute.', 'rate_tpm');
+      err.retryAfterMs = Number.isFinite(retryAfterSec) ? retryAfterSec * 1000 : null;
+      throw err;
     }
 
     if (res.status === 429) {
@@ -289,6 +307,10 @@ async function attempt(userPrompt, signal, task = {}) {
   return text;
 }
 
+const TPM_MAX_RETRIES = 1;
+const TPM_MIN_WAIT_MS = 3000;
+const TPM_DEFAULT_WAIT_MS = 15000;
+const TPM_MAX_WAIT_MS = 20000;
 const INVALID_OUTPUT_MAX_RETRIES = 1; // one immediate resample — see attempt()'s own comment on why this is noise, not a capacity issue
 
 /**
@@ -319,13 +341,17 @@ const INVALID_OUTPUT_MAX_RETRIES = 1; // one immediate resample — see attempt(
  * passes its own values; everything else below (retry/backoff/error
  * mapping) applies identically regardless of which task this is.
  */
-export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort } = {}) {
+// `waitOnBusy: false` (used when a backup provider is lined up) skips the
+// per-minute-token wait-and-retry and the invalid-output resample: both
+// spend the same tight per-minute budget, and the backup answers sooner.
+export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort, waitOnBusy = true } = {}) {
   if (!isConfigured()) {
     throw new GroqError('No Groq API key found. Set GROQ_API_KEY in Vercel (server-side only, no REACT_APP_ prefix).', 'config');
   }
   const task = { systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort };
 
   let invalidOutputRetries = 0;
+  let tpmRetries = 0;
   for (let i = 0; ; i++) {
     try {
       return await attempt(userPrompt, signal, task);
@@ -335,8 +361,17 @@ export async function generate(userPrompt, { signal, systemInstruction, response
         await sleep(OVERLOAD_RETRY_DELAYS_MS[i]);
         continue;
       }
-      if (e.kind === 'invalid_output' && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
+      if (e.kind === 'invalid_output' && waitOnBusy && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
         invalidOutputRetries++;
+        continue;
+      }
+      // Per-minute token limit: wait for the window to free up, then one
+      // more try (bounded so the whole call stays well inside the
+      // function's time limit).
+      if (e.kind === 'rate_tpm' && waitOnBusy && tpmRetries < TPM_MAX_RETRIES) {
+        tpmRetries++;
+        const waitMs = Math.min(TPM_MAX_WAIT_MS, Math.max(TPM_MIN_WAIT_MS, e.retryAfterMs ?? TPM_DEFAULT_WAIT_MS));
+        await sleep(waitMs);
         continue;
       }
       throw e;

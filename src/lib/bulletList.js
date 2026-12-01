@@ -605,7 +605,15 @@ export function handleRichPaste(e, textColor) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const lines = [];
     collectLines(doc.body, 0, lines);
-    if (lines.length === 0) return;
+    if (lines.length === 0) {
+      // No text in the HTML (e.g. only an <img>): never let the browser's
+      // default paste drop the raw HTML/image into the editor. Insert the
+      // plain-text flavour, if any, instead.
+      e.preventDefault();
+      const plain = e.clipboardData.getData('text/plain');
+      if (plain && document.execCommand) document.execCommand('insertText', false, plain);
+      return;
+    }
     block = lines.join('\n');
   } else {
     const plain = e.clipboardData && e.clipboardData.getData('text/plain');
@@ -644,8 +652,8 @@ export function handleRichPaste(e, textColor) {
 // leaving the user to format/bullet it manually afterward if they want to.
 export function handlePlainPaste(e) {
   const plain = e.clipboardData && e.clipboardData.getData('text/plain');
+  e.preventDefault(); // plain paste never inserts anything but text (no images/HTML)
   if (!plain) return;
-  e.preventDefault();
   document.execCommand && document.execCommand('insertText', false, plain);
 }
 

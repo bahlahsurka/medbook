@@ -24,6 +24,8 @@ import AIService, { normalizeSections, isAllEmpty } from '../services/ai';
 import { limitsFor } from '../services/ai/PromptBuilder';
 import { handleBulletKeyDown, toggleBulletLines, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
+import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
+import ImageDropOverlay from './ImageDropOverlay';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import { enqueueRating, newRatingId } from '../lib/ratingOutbox';
 
@@ -633,7 +635,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setAiErr(''); setAiNote(''); setAiBusy(true);
     try {
       // Only the Review text is sent — no question, images, system or metadata.
-      const sections = await AIService.analyzeReview(entry.notes);
+      const sections = await AIService.analyzeReview(entry.notes, entry.highlights);
 
       // Spread the CURRENT Key Points value back in — this old pipeline's
       // write must never erase keyPoints, which lives in the same
@@ -910,13 +912,15 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   };
 
   const loadNewImgs = files => {
-    Array.from(files).forEach(f => {
-      if (!f.type.startsWith('image/')) return;
+    Array.from(files || []).map(asImageFile).filter(Boolean).forEach(f => {
       const r = new FileReader();
       r.onload = e => setNI(p=>[...p,{preview:e.target.result,file:f}]);
       r.readAsDataURL(f);
     });
   };
+  // While editing, image files dropped anywhere on the screen are added
+  // (see lib/imageInput.js).
+  const editDrop = useImageDrop(loadNewImgs, { enabled: editing && !saving });
 
   const uploadImg = async img => {
     // Downscale/compress BEFORE upload — see imageCompress.js's own header
@@ -1093,6 +1097,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   if (editing) return (
     <div className="mb-detail-shell-narrow" style={{fontFamily:'Inter,sans-serif'}}>
       <style>{editLocalCss}</style>
+      <ImageDropOverlay show={editDrop.dragging} color={color} />
       <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:SPACE.lg+2}}>
         <IconEdit size={15} style={{color:t.text3,flexShrink:0}} />
         <div style={{fontSize:FONT.size.md,fontWeight:FONT.weight.bold,color:t.text}}>
@@ -1179,13 +1184,19 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 contentEditable suppressContentEditableWarning
                 dangerouslySetInnerHTML={{ __html: editInitialHtml }}
                 onInput={() => {
+                  // Images never belong inside the text (they go to the
+                  // images section below), whatever route they came in by.
+                  stripEmbeddedMedia(editTaRef.current);
                   const next = inlineTextWithMarks(editTaRef.current);
                   editHl.handleTextChange(editNotes, next);
                   setEN(next);
                 }}
                 onMouseUp={editHl.onSelChange} onKeyUp={editHl.onSelChange} onTouchEnd={editHl.onSelChange}
                 onKeyDown={e => { handleBulletKeyDown(e); if (!e.defaultPrevented) editHl.handleShortcut(e); }}
-                onPaste={e => plainPaste ? handlePlainPaste(e) : handleRichPaste(e, t.text)}
+                onPaste={e => {
+                  if (takePastedImages(e, loadNewImgs)) return; // a pasted image → images section
+                  plainPaste ? handlePlainPaste(e) : handleRichPaste(e, t.text);
+                }}
                 className="mb-dv-input"
                 style={{...inp, minHeight:200, lineHeight:'1.7',
                   marginTop:0, borderRadius:RADIUS.xl,
@@ -1214,14 +1225,18 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             </F>
           )}
           <F label="ADD MORE IMAGES">
-            <label style={{display:'inline-block',marginTop:8,background:t.surface2,
+            <label data-image-drop style={{display:'inline-block',marginTop:8,background:t.surface2,
               border:'none',borderRadius:RADIUS.pill,padding:'8px 16px',
               fontSize:FONT.size.base,cursor:'pointer',fontWeight:FONT.weight.medium,color:t.text2,fontFamily:'Inter,sans-serif',
               display:'inline-flex',alignItems:'center',gap:7}}>
               <IconImages size={13} /> Choose images
+              <span style={{fontWeight:FONT.weight.regular,color:t.text4}}>· or drop / paste</span>
               <input type="file" accept="image/*" multiple style={{display:'none'}}
                 onChange={e=>loadNewImgs(e.target.files)} />
             </label>
+            {editDrop.notice && (
+              <div role="status" style={{fontSize:FONT.size.sm,color:t.text3,marginTop:8}}>{editDrop.notice}</div>
+            )}
             {newImgs.length>0 && (
               <div style={{display:'flex',flexWrap:'wrap',gap:10,marginTop:10}}>
                 {newImgs.map((img,i)=>(
@@ -1540,7 +1555,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               <span>
                 ~{usageInfo.count} request{usageInfo.count!==1?'s':''} today via{' '}
                 <strong style={{color:t.text3}}>
-                  {usageInfo.provider === 'gemini' ? 'Gemini' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
+                  {usageInfo.provider === 'gemini' ? 'Gemini' : usageInfo.provider === 'mistral' ? 'Mistral' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
                 </strong>
                 {' '}· <strong style={{color:t.text3}}>{usageInfo.model}</strong>
                 {usageInfo.limits.rpd && (
