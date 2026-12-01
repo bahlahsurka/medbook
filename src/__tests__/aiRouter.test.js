@@ -1,8 +1,8 @@
-// Provider chain for every AI feature (aiRouter.js): Groq → Gemini → Cerebras.
+// Provider chain for every AI feature (aiRouter.js): Groq → Gemini → Mistral.
 // Mocks only: every provider is a simulated HTTP response — no real network.
 process.env.GROQ_API_KEY = 'groq-test-key';
 process.env.REACT_APP_GEMINI_API_KEY = 'gemini-test-key';
-delete process.env.CEREBRAS_API_KEY;
+delete process.env.MISTRAL_API_KEY;
 
 const { createClient } = require('@supabase/supabase-js');
 const {
@@ -21,19 +21,19 @@ const R = {
   groq429Tpm: () => ({ ok: false, status: 429, headers: headers({ 'x-ratelimit-remaining-requests': '900', 'x-ratelimit-remaining-tokens': '0', 'retry-after': '12' }), json: async () => ({ error: { message: 'Rate limit reached for model in organization org_secret on tokens per minute (TPM)', type: 'tokens', code: 'rate_limit_exceeded' } }) }),
   geminiOk: (text) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 } }) }),
   gemini429: () => ({ ok: false, status: 429, json: async () => ({ error: { message: 'Resource has been exhausted (e.g. check quota).', details: [] } }) }),
-  cerebrasOk: (text) => ({ ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: text } }], usage: {} }) }),
+  mistralOk: (text) => ({ ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: text } }], usage: {} }) }),
 };
 
 let calls, queue;
 function providerOf(url) {
   if (url.includes('api.groq.com')) return 'groq';
   if (url.includes('generativelanguage.googleapis.com')) return 'gemini';
-  if (url.includes('api.cerebras.ai')) return 'cerebras';
+  if (url.includes('api.mistral.ai')) return 'mistral';
   throw new Error(`unexpected URL ${url}`);
 }
 let logs;
 beforeEach(() => {
-  calls = []; queue = { groq: [], gemini: [], cerebras: [] }; logs = [];
+  calls = []; queue = { groq: [], gemini: [], mistral: [] }; logs = [];
   global.fetch = jest.fn(async (url, init) => {
     const p = providerOf(url);
     calls.push({ provider: p, body: JSON.parse(init.body), headers: init.headers, url });
@@ -43,7 +43,7 @@ beforeEach(() => {
   });
   jest.spyOn(console, 'log').mockImplementation((...a) => logs.push(a.join(' ')));
   jest.spyOn(console, 'error').mockImplementation((...a) => logs.push(a.join(' ')));
-  delete process.env.CEREBRAS_API_KEY;
+  delete process.env.MISTRAL_API_KEY;
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -149,40 +149,65 @@ describe('Gemini request', () => {
   });
 });
 
-describe('Cerebras, the third provider', () => {
-  test('inactive until CEREBRAS_API_KEY is set: never called, and users get a plain message', async () => {
+describe('Mistral, the third provider', () => {
+  test('without MISTRAL_API_KEY it is skipped, and users get a plain message', async () => {
     queue.groq.push(R.groq413); queue.gemini.push(R.gemini429);
     const e = await runAI({ feature: 'diagram', task: SMALL }).catch(x => x);
     expect(e).toBeInstanceOf(AIRouteError);
     expect(e.kind).toBe('busy');
     expect(e.message).toBe(FRIENDLY_MESSAGES.busy);
     expect(providersCalled()).toEqual(['groq', 'gemini']);
-    expect(logs.find(l => l.includes('served_by=none'))).toContain('route=groq:rate_tpm,gemini:quota,cerebras:skipped:not_configured');
+    expect(logs.find(l => l.includes('served_by=none'))).toContain('route=groq:rate_tpm,gemini:quota,mistral:skipped:not_configured');
   });
 
-  test('with a key: Groq and Gemini busy → Cerebras answers (OpenAI-compatible, strict JSON schema, key server-side)', async () => {
-    process.env.CEREBRAS_API_KEY = 'cerebras-test-key';
-    queue.groq.push(R.groq413); queue.gemini.push(R.gemini429); queue.cerebras.push(() => R.cerebrasOk(OK));
+  test('with the key: Groq and Gemini busy → Mistral answers (strict JSON schema, key server-side)', async () => {
+    process.env.MISTRAL_API_KEY = 'mistral-test-key';
+    queue.groq.push(R.groq413); queue.gemini.push(R.gemini429); queue.mistral.push(() => R.mistralOk(OK));
     const out = await runAI({ feature: 'keyPoints', task: SMALL });
-    expect(out).toMatchObject({ provider: 'cerebras', model: 'gpt-oss-120b', fallback: true });
+    expect(out).toMatchObject({ provider: 'mistral', model: 'mistral-small-latest', fallback: true });
     const c = calls[2];
-    expect(c.url).toBe('https://api.cerebras.ai/v1/chat/completions');
-    expect(c.headers.Authorization).toBe('Bearer cerebras-test-key');
-    expect(c.body).toMatchObject({
-      model: 'gpt-oss-120b', reasoning_effort: 'low', max_completion_tokens: 3000 + 4096,
+    expect(c.url).toBe('https://api.mistral.ai/v1/chat/completions');
+    expect(c.headers.Authorization).toBe('Bearer mistral-test-key');
+    expect(c.body).toEqual({
+      model: 'mistral-small-latest', temperature: 0.2, max_tokens: 3000 + 4096,
       response_format: { type: 'json_schema', json_schema: { name: 'medbook_test', strict: true, schema: SMALL.responseSchema } },
       messages: [{ role: 'system', content: SMALL.systemInstruction }, { role: 'user', content: SMALL.prompt }],
     });
-    expect(summaryLog()).toContain('served_by=cerebras model=gpt-oss-120b');
-    expect(summaryLog()).toContain('route=groq:rate_tpm,gemini:quota,cerebras:ok');
+    expect(summaryLog()).toContain('served_by=mistral model=mistral-small-latest');
+    expect(summaryLog()).toContain('route=groq:rate_tpm,gemini:quota,mistral:ok');
   });
 
-  test('a long request skips Groq and can still land on Cerebras', async () => {
-    process.env.CEREBRAS_API_KEY = 'cerebras-test-key';
-    queue.gemini.push(R.gemini429); queue.cerebras.push(() => R.cerebrasOk(OK));
+  test('MISTRAL_MODEL overrides the model', async () => {
+    process.env.MISTRAL_API_KEY = 'mistral-test-key';
+    process.env.MISTRAL_MODEL = 'mistral-medium-latest';
+    queue.gemini.push(R.gemini429); queue.mistral.push(() => R.mistralOk(OK));
     const out = await runAI({ feature: 'diagram', task: BIG });
-    expect(out.provider).toBe('cerebras');
-    expect(providersCalled()).toEqual(['gemini', 'cerebras']);
+    expect(out.model).toBe('mistral-medium-latest');
+    expect(calls[1].body.model).toBe('mistral-medium-latest');
+    delete process.env.MISTRAL_MODEL;
+  });
+
+  test('a long request skips Groq and can still land on Mistral', async () => {
+    process.env.MISTRAL_API_KEY = 'mistral-test-key';
+    queue.gemini.push(R.gemini429); queue.mistral.push(() => R.mistralOk(OK));
+    const out = await runAI({ feature: 'diagram', task: BIG });
+    expect(out.provider).toBe('mistral');
+    expect(providersCalled()).toEqual(['gemini', 'mistral']);
+  });
+
+  test('Mistral errors (429, cut-off) stay out of what users see', async () => {
+    process.env.MISTRAL_API_KEY = 'mistral-test-key';
+    queue.gemini.push(R.gemini429);
+    queue.mistral.push(() => ({ ok: false, status: 429, json: async () => ({ message: 'Requests rate limit exceeded', type: 'rate_limited' }) }));
+    const e = await runAI({ feature: 'diagram', task: BIG, longNote: true }).catch(x => x);
+    expect(e.message).toBe(FRIENDLY_MESSAGES.busy_long);
+    expect(logs.some(l => l.startsWith('[Mistral] FAILED') && l.includes('http=429'))).toBe(true);
+
+    queue.gemini.push(R.gemini429);
+    queue.mistral.push(() => ({ ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'length', message: { content: '{"ok":' } }] }) }));
+    const e2 = await runAI({ feature: 'diagram', task: BIG }).catch(x => x);
+    expect(e2).toBeInstanceOf(AIRouteError);
+    expect(e2.message).not.toMatch(/Mistral|Gemini|cut short/);
   });
 });
 

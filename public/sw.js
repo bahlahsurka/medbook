@@ -1,4 +1,4 @@
-// __PWA_ASSET_VERSION__ is replaced at build time (scripts/stamp-pwa-assets.js)
+// The version below is replaced at build time (scripts/stamp-pwa-assets.js)
 // with a hash of the icons + manifest: when either changes, this file
 // changes, the browser installs the new worker, and the old cache is deleted.
 const CACHE = 'medbook-__PWA_ASSET_VERSION__';

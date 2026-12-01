@@ -4,7 +4,7 @@
 // AI feature (diagrams, Key Points, flashcards/analysis, format recommend).
 // Server-side only.
 //
-// Order: Groq → Gemini → Cerebras.
+// Order: Groq → Gemini → Mistral.
 //   - Route by size: Groq's free tier allows ~8,000 tokens per minute for the
 //     whole organization, counting the prompt AND the answer (its reasoning
 //     included). A request estimated above GROQ_MAX_REQUEST_TOKENS skips Groq
@@ -13,13 +13,13 @@
 //     tokens, daily quota, overload, cut-off or malformed output, output that
 //     fails our own validation, timeouts) moves on to the next provider.
 //   - A provider that isn't configured (no key) is skipped silently, so
-//     Cerebras stays inactive until CEREBRAS_API_KEY is set.
+//     Mistral stays inactive until MISTRAL_API_KEY is set.
 //   - Users only ever get the short plain messages below; the real provider
 //     errors go to the server log with which provider served each request.
 
 import * as GroqService from './GroqService.js';
 import * as GeminiService from './GeminiService.js';
-import * as CerebrasService from './CerebrasService.js';
+import * as MistralService from './MistralService.js';
 import { stripHighlightMarks } from './noteCompression.js';
 
 // Conservative chars→tokens ratio for English medical prose + JSON schema
@@ -33,8 +33,8 @@ export const LONG_NOTE_CHARS = 2000;
 
 // Max answer length per feature. For Groq this is the whole completion budget
 // (its reasoning counts against it), so reasoning stays 'low' to leave room
-// for the JSON. Gemini/Cerebras have far larger per-minute allowances and get
-// extra room for their own hidden thinking on top.
+// for the JSON. Gemini and Mistral have far larger per-minute allowances and
+// get extra room on top (Gemini for its hidden thinking).
 export const FEATURE_LIMITS = {
   diagram:    { maxOutputTokens: 4000, reasoningEffort: 'low' },
   keyPoints:  { maxOutputTokens: 3000, reasoningEffort: 'low' },
@@ -79,7 +79,7 @@ export class AIRouteError extends Error {
 const PROVIDERS = [
   { name: 'groq', svc: GroqService },
   { name: 'gemini', svc: GeminiService },
-  { name: 'cerebras', svc: CerebrasService },
+  { name: 'mistral', svc: MistralService },
 ];
 
 const BUSY_KINDS = new Set(['rate_tpm', 'quota', 'quota_daily', 'overloaded']);
@@ -94,14 +94,23 @@ function callProvider(name, svc, task, limits, signal, hasBackup) {
       label: task.schemaName,
     });
   }
+  if (name === 'mistral') {
+    return svc.generate(task.prompt, {
+      signal,
+      systemInstruction: task.systemInstruction,
+      responseSchema: task.responseSchema,
+      schemaName: task.schemaName,
+      maxTokens: limits.maxOutputTokens + THINKING_HEADROOM_TOKENS,
+    });
+  }
   return svc.generate(task.prompt, {
     signal,
     systemInstruction: task.systemInstruction,
     responseSchema: task.responseSchema,
     schemaName: task.schemaName,
     reasoningEffort: limits.reasoningEffort,
-    maxCompletionTokens: name === 'groq' ? limits.maxOutputTokens : limits.maxOutputTokens + THINKING_HEADROOM_TOKENS,
-    ...(name === 'groq' ? { waitOnBusy: !hasBackup } : {}),
+    maxCompletionTokens: limits.maxOutputTokens,
+    waitOnBusy: !hasBackup,
   });
 }
 
@@ -114,7 +123,7 @@ const logDetail = (e) => JSON.stringify(String(e?.message || e || '').slice(0, 3
  * @param {string} opts.feature   'diagram' | 'keyPoints' | 'flashcards' | 'recommend'
  * @param {string} [opts.label]   log label, e.g. 'diagram/mind_map'
  * @param {object} opts.task      {systemInstruction, prompt, responseSchema, schemaName} (JSON Schema, strict)
- * @param {object} [opts.tasks]   per-provider overrides: {gemini: {...task, geminiSchema}, cerebras: {...}}
+ * @param {object} [opts.tasks]   per-provider overrides: {gemini: {...task, geminiSchema}, mistral: {...}}
  * @param {(raw:string, provider:string) => any} [opts.parse] validates/parses the output; a throw = try the next provider
  * @param {boolean} [opts.longNote] the note itself is long (picks the friendlier "Long note…" wording)
  * @returns {Promise<{value:any, rawText:string, provider:string, model:string, fallback:boolean, fallbackReason:string|null, estTokens:number, route:Array}>}

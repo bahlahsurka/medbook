@@ -1555,7 +1555,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               <span>
                 ~{usageInfo.count} request{usageInfo.count!==1?'s':''} today via{' '}
                 <strong style={{color:t.text3}}>
-                  {usageInfo.provider === 'gemini' ? 'Gemini' : usageInfo.provider === 'cerebras' ? 'Cerebras' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
+                  {usageInfo.provider === 'gemini' ? 'Gemini' : usageInfo.provider === 'mistral' ? 'Mistral' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
                 </strong>
                 {' '}· <strong style={{color:t.text3}}>{usageInfo.model}</strong>
                 {usageInfo.limits.rpd && (

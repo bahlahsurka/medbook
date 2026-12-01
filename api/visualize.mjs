@@ -280,7 +280,7 @@ export default async function handler(req, res) {
   };
 
   // ---- Generate through the shared provider chain (Groq → Gemini →
-  // Cerebras, routed by request size — see aiRouter.js). The AI gets the
+  // Mistral, routed by request size — see aiRouter.js). The AI gets the
   // compressed notes (headings/bullets/bold kept, highlights as ==…==);
   // validation and the quality checks still use the stored notes. A diagram
   // that fails validation on one provider is retried on the next. ----

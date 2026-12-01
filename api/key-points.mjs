@@ -81,7 +81,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'The Review is too short to summarize meaningfully. Write a bit more first.', kind: 'validation' });
   }
 
-  // Shared provider chain (Groq → Gemini → Cerebras, routed by size — see
+  // Shared provider chain (Groq → Gemini → Mistral, routed by size — see
   // aiRouter.js) on the compressed notes; Key Points that fail validation on
   // one provider are retried on the next. The fidelity check below still
   // compares against the stored notes.

@@ -16,7 +16,7 @@
 // to Gemini's key, hence moving it here rather than leaving it client-side
 // "because it was already like that".
 //
-// Provider choice (Groq → Gemini → Cerebras, routed by request size, with
+// Provider choice (Groq → Gemini → Mistral, routed by request size, with
 // fallback on any provider failure) lives in services/ai/aiRouter.js, shared
 // with every other AI feature. Users only get plain messages; the real
 // provider errors and which provider served each request go to the logs.
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
   // student's highlights as ==…==). `highlights` are offsets into the exact
   // reviewText sent, as stored with the entry.
   const aiText = compressNotesForAI(String(reviewText || ''), Array.isArray(highlights) ? highlights : []);
-  // Groq/Cerebras (gpt-oss) get the richer, more explicit prompt; Gemini
+  // Groq and Mistral get the richer, more explicit prompt; Gemini
   // keeps its original prompt and its own schema dialect — see
   // PromptBuilder.js.
   const groqPrompt = sectionKey ? buildGroqSectionPrompt(aiText, sectionKey) : buildGroqAnalysisPrompt(aiText);
