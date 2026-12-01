@@ -4,16 +4,20 @@
 // AI feature (diagrams, Key Points, flashcards/analysis, format recommend).
 // Server-side only.
 //
-// Order: Groq → Gemini → Mistral.
-//   - Route by size: Groq's free tier allows ~8,000 tokens per minute for the
-//     whole organization, counting the prompt AND the answer (its reasoning
-//     included). A request estimated above GROQ_MAX_REQUEST_TOKENS skips Groq
-//     and goes straight to Gemini.
+// Order: Groq → Mistral → Gemini.
+//   - Groq always answers first, for every request and every note length
+//     (no size-based skipping: that sent most diagrams straight to Gemini,
+//     which was slow and ran out of quota). Groq gets the same per-feature
+//     settings it had before this router existed (GROQ_SETTINGS below).
 //   - Fallback: any provider failure (413 "request too large", 429 per-minute
 //     tokens, daily quota, overload, cut-off or malformed output, output that
 //     fails our own validation, timeouts) moves on to the next provider.
-//   - A provider that isn't configured (no key) is skipped silently, so
-//     Mistral stays inactive until MISTRAL_API_KEY is set.
+//     Mistral is fast and comes next; Gemini, the slowest, is the last resort.
+//   - Load on Groq is kept down: notes are compressed before sending
+//     (noteCompression.js), a 413 is never retried (it can't succeed), and
+//     on a 429 Groq is only waited for when it says the minute frees up
+//     within GROQ_MAX_WAIT_WITH_BACKUP_MS; otherwise Mistral answers at once.
+//   - A provider that isn't configured (no key) is skipped silently.
 //   - Users only ever get the short plain messages below; the real provider
 //     errors go to the server log with which provider served each request.
 
@@ -22,29 +26,43 @@ import * as GeminiService from './GeminiService.js';
 import * as MistralService from './MistralService.js';
 import { stripHighlightMarks } from './noteCompression.js';
 
-// Conservative chars→tokens ratio for English medical prose + JSON schema
-// (real tokenizers give ~4 chars/token on this text; 3.5 over-estimates a
-// little, which errs on the side of skipping Groq rather than hitting 413).
+// Rough chars→tokens ratio for English medical prose + JSON schema, used
+// only for the estTokens figure in the server log.
 export const CHARS_PER_TOKEN = 3.5;
 const MESSAGE_OVERHEAD_TOKENS = 20;
-export const GROQ_MAX_REQUEST_TOKENS = 6500;
 // Notes longer than this get the "Long note…" wording when every provider is busy.
 export const LONG_NOTE_CHARS = 2000;
 
-// Max answer length per feature. For Groq this is the whole completion budget
-// (its reasoning counts against it), so reasoning stays 'low' to leave room
-// for the JSON. Gemini and Mistral have far larger per-minute allowances and
-// get extra room on top (Gemini for its hidden thinking).
+// Groq's settings per feature: exactly what each endpoint used before this
+// router (the fast, reliable setup). max_completion_tokens is Groq's whole
+// budget (reasoning + answer); it is a ceiling, not what gets used, and too
+// low a ceiling cuts the JSON short. Diagrams keep 'low' reasoning (at
+// 'medium' one diagram used ~10k tokens, more than Groq's 8k per minute).
+const byNoteLength = (short, medium, long) => (chars) => (chars < 400 ? short : chars < 1200 ? medium : long);
+export const GROQ_SETTINGS = {
+  diagram:    { reasoningEffort: 'low',    maxCompletionTokens: byNoteLength(8192, 16384, 24576) },
+  keyPoints:  { reasoningEffort: 'medium', maxCompletionTokens: byNoteLength(4096, 8192, 12288) },
+  flashcards: { reasoningEffort: 'high',   maxCompletionTokens: () => 32768 },
+  recommend:  { reasoningEffort: 'low',    maxCompletionTokens: () => 2048 },
+};
+// With a backup lined up, a 429 from Groq is only waited out when Groq says
+// its minute frees up this soon; otherwise the backup answers straight away.
+export const GROQ_MAX_WAIT_WITH_BACKUP_MS = 10_000;
+
+// Max answer length per feature for the backups (Mistral, Gemini), plus
+// extra room for their own thinking.
 export const FEATURE_LIMITS = {
-  diagram:    { maxOutputTokens: 4000, reasoningEffort: 'low' },
-  keyPoints:  { maxOutputTokens: 3000, reasoningEffort: 'low' },
-  flashcards: { maxOutputTokens: 3000, reasoningEffort: 'low' },
-  recommend:  { maxOutputTokens: 2048, reasoningEffort: 'low' },
+  diagram:    { maxOutputTokens: 4000 },
+  keyPoints:  { maxOutputTokens: 3000 },
+  flashcards: { maxOutputTokens: 3000 },
+  recommend:  { maxOutputTokens: 2048 },
 };
 const THINKING_HEADROOM_TOKENS = 4096;
 
 const DEADLINE_MS = 55_000;        // functions are allowed 60 s (vercel.json)
-const RESERVE_FOR_NEXT_MS = 10_000; // time kept back for the next provider
+// Time kept back for the providers after this one: Groq leaves room for a
+// full Mistral answer; Mistral leaves a little for Gemini.
+const RESERVE_AFTER_MS = { groq: 15_000, mistral: 8_000, gemini: 8_000 };
 const MIN_ATTEMPT_MS = 4_000;
 
 export const FRIENDLY_MESSAGES = {
@@ -60,7 +78,7 @@ export function estimateTokens(text) {
   return Math.ceil(String(text || '').length / CHARS_PER_TOKEN);
 }
 
-/** Prompt + system instruction + schema + the answer budget, in tokens. */
+/** Prompt + system instruction + schema (+ an answer budget), in tokens. For the log only. */
 export function estimateRequestTokens({ systemInstruction, prompt, responseSchema }, maxOutputTokens) {
   return estimateTokens(systemInstruction) + estimateTokens(prompt)
     + (responseSchema ? estimateTokens(JSON.stringify(responseSchema)) : 0)
@@ -78,13 +96,13 @@ export class AIRouteError extends Error {
 
 const PROVIDERS = [
   { name: 'groq', svc: GroqService },
-  { name: 'gemini', svc: GeminiService },
   { name: 'mistral', svc: MistralService },
+  { name: 'gemini', svc: GeminiService },
 ];
 
-const BUSY_KINDS = new Set(['rate_tpm', 'quota', 'quota_daily', 'overloaded']);
+const BUSY_KINDS = new Set(['rate_tpm', 'too_large', 'quota', 'quota_daily', 'overloaded']);
 
-function callProvider(name, svc, task, limits, signal, hasBackup) {
+function callProvider(name, svc, task, limits, signal, hasBackup, groq) {
   if (name === 'gemini') {
     return svc.generate(task.prompt, {
       signal,
@@ -108,9 +126,11 @@ function callProvider(name, svc, task, limits, signal, hasBackup) {
     systemInstruction: task.systemInstruction,
     responseSchema: task.responseSchema,
     schemaName: task.schemaName,
-    reasoningEffort: limits.reasoningEffort,
-    maxCompletionTokens: limits.maxOutputTokens,
-    waitOnBusy: !hasBackup,
+    reasoningEffort: groq.reasoningEffort,
+    maxCompletionTokens: groq.maxCompletionTokens,
+    // No backup: wait up to Groq's own 20 s as before. With a backup: only
+    // wait when Groq says the minute frees up soon.
+    ...(hasBackup ? { maxTpmWaitMs: GROQ_MAX_WAIT_WITH_BACKUP_MS } : {}),
   });
 }
 
@@ -126,15 +146,18 @@ const logDetail = (e) => JSON.stringify(String(e?.message || e || '').slice(0, 3
  * @param {object} [opts.tasks]   per-provider overrides: {gemini: {...task, geminiSchema}, mistral: {...}}
  * @param {(raw:string, provider:string) => any} [opts.parse] validates/parses the output; a throw = try the next provider
  * @param {boolean} [opts.longNote] the note itself is long (picks the friendlier "Long note…" wording)
+ * @param {number}  [opts.noteChars] length of the student's note (picks Groq's answer budget, as before)
  * @returns {Promise<{value:any, rawText:string, provider:string, model:string, fallback:boolean, fallbackReason:string|null, estTokens:number, route:Array}>}
  */
-export async function runAI({ feature, label, task, tasks = {}, parse, longNote = false, deadlineMs = DEADLINE_MS }) {
+export async function runAI({ feature, label, task, tasks = {}, parse, longNote = false, noteChars = 0, deadlineMs = DEADLINE_MS }) {
   const limits = FEATURE_LIMITS[feature];
   if (!limits) throw new Error(`Unknown AI feature "${feature}".`);
+  const groqSettings = GROQ_SETTINGS[feature];
+  const groq = { reasoningEffort: groqSettings.reasoningEffort, maxCompletionTokens: groqSettings.maxCompletionTokens(noteChars) };
   const tag = label || feature;
   const startedAt = Date.now();
   const deadline = startedAt + deadlineMs;
-  const estTokens = estimateRequestTokens(task, limits.maxOutputTokens);
+  const estTokens = estimateRequestTokens(task, 0); // input only
   const route = [];
   let sawInvalid = false, sawTimeout = false, sawOther = false, sawBusy = false;
 
@@ -143,15 +166,9 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
     if (!svc.isConfigured()) { route.push({ provider: name, outcome: 'skipped:not_configured' }); continue; }
     const later = configured.slice(configured.findIndex(p => p.name === name) + 1);
     const hasBackup = later.length > 0;
-    // Too big for Groq's per-minute token allowance: go straight to the
-    // backup (when there is none, Groq still gets its chance).
-    if (name === 'groq' && estTokens > GROQ_MAX_REQUEST_TOKENS && hasBackup) {
-      route.push({ provider: name, outcome: 'skipped:too_large' });
-      continue;
-    }
     const remaining = deadline - Date.now();
     if (remaining < MIN_ATTEMPT_MS) { route.push({ provider: name, outcome: 'skipped:no_time' }); continue; }
-    const budgetMs = hasBackup ? Math.max(MIN_ATTEMPT_MS, remaining - RESERVE_FOR_NEXT_MS) : remaining;
+    const budgetMs = hasBackup ? Math.max(MIN_ATTEMPT_MS, remaining - RESERVE_AFTER_MS[name]) : remaining;
 
     const controller = new AbortController();
     let timedOut = false;
@@ -159,7 +176,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
     const providerTask = { ...task, ...(tasks[name] || {}) };
     let rawText;
     try {
-      rawText = await callProvider(name, svc, providerTask, limits, controller.signal, hasBackup);
+      rawText = await callProvider(name, svc, providerTask, limits, controller.signal, hasBackup, groq);
     } catch (e) {
       clearTimeout(timer);
       const kind = timedOut ? 'timeout' : (e?.kind || (e?.name === 'AbortError' ? 'aborted' : 'api'));
@@ -195,7 +212,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
     const fallbackReason = fallback && first && first.provider === 'groq'
       ? `groq_${first.outcome.replace(/^skipped:/, '')}` : null;
     // eslint-disable-next-line no-console
-    console.log(`[AI] feature=${tag} served_by=${name} model=${model} estTokens=${estTokens} groqLimit=${GROQ_MAX_REQUEST_TOKENS} ` +
+    console.log(`[AI] feature=${tag} served_by=${name} model=${model} estTokens=${estTokens} ` +
       `route=${route.map(r => `${r.provider}:${r.outcome}`).join(',')} elapsedMs=${Date.now() - startedAt}`);
     return { value, rawText: cleaned, provider: name, model, fallback, fallbackReason, estTokens, route };
   }
@@ -208,7 +225,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
   else if (sawBusy) kind = 'busy';
   else kind = 'api';
   // eslint-disable-next-line no-console
-  console.error(`[AI] feature=${tag} served_by=none kind=${kind} estTokens=${estTokens} groqLimit=${GROQ_MAX_REQUEST_TOKENS} ` +
+  console.error(`[AI] feature=${tag} served_by=none kind=${kind} estTokens=${estTokens} ` +
     `route=${route.map(r => `${r.provider}:${r.outcome}`).join(',')} elapsedMs=${Date.now() - startedAt}`);
   const message = kind === 'busy' && longNote ? FRIENDLY_MESSAGES.busy_long : FRIENDLY_MESSAGES[kind];
   throw new AIRouteError(message, kind, route);

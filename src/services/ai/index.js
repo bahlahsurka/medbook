@@ -102,7 +102,7 @@ const AIService = {
   /** Which provider+model actually answered the last request (shown in the UI footer for transparency). */
   activeModel() { return lastModel; },
   activeProvider() { return lastProvider; },
-  /** Did the last successful call have to fall through to Gemini (Groq's quota exhausted)? */
+  /** Did the last successful call have to fall through to a backup provider (Mistral or Gemini)? */
   wasFallback() { return lastFallback; },
 
   /**

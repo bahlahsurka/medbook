@@ -257,7 +257,7 @@ describe('api/visualize.mjs — caching', () => {
     expect(payload.timing.totalMs).toBeGreaterThanOrEqual(0);
   });
 
-  test('generation uses low reasoning effort and the diagram answer cap (fits Groq\'s free per-minute token limit)', async () => {
+  test('generation uses Groq\'s own diagram settings: low reasoning, answer room by note length', async () => {
     const notes = 'A review long enough to pass the 40-character minimum length floor.';
     GroqService.isConfigured.mockReturnValue(true);
     GroqService.generate.mockResolvedValue(VALID_DIAGRAM_JSON);
@@ -274,7 +274,7 @@ describe('api/visualize.mjs — caching', () => {
 
     expect(GroqService.generate).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
       reasoningEffort: 'low',
-      maxCompletionTokens: 4000, // the diagram answer cap (aiRouter.js FEATURE_LIMITS)
+      maxCompletionTokens: 8192, // a short note (aiRouter.js GROQ_SETTINGS)
     }));
   });
 });
