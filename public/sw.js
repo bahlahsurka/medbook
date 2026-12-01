@@ -1,11 +1,17 @@
-const CACHE = 'medbook-v3';
+// __PWA_ASSET_VERSION__ is replaced at build time (scripts/stamp-pwa-assets.js)
+// with a hash of the icons + manifest: when either changes, this file
+// changes, the browser installs the new worker, and the old cache is deleted.
+const CACHE = 'medbook-__PWA_ASSET_VERSION__';
 const SHELL = [
   '/',
   '/index.html',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png',
 ];
+
+// The manifest and app icons always come from the network (normal HTTP
+// caching), never from this worker's cache: a cached copy is what kept
+// installed apps on the old icon.
+const isAppIdentityAsset = (path) =>
+  path === '/manifest.json' || /^\/(icon-\d+|apple-touch-icon)\.png$/.test(path);
 
 // Install: cache app shell
 self.addEventListener('install', e => {
@@ -30,6 +36,7 @@ self.addEventListener('fetch', e => {
 
   // Don't intercept Supabase API calls
   if (url.hostname.includes('supabase.co')) return;
+  if (url.origin === self.location.origin && isAppIdentityAsset(url.pathname)) return;
 
   // For navigation requests (HTML pages) — network first, cache fallback
   if (e.request.mode === 'navigate') {
