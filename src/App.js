@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { supabase } from './lib/supabase';
 import { fetchAllEntries } from './lib/entriesApi';
 import { loadSystems, saveSystems, DEFAULT_SYSTEMS } from './lib/systems';
@@ -13,7 +13,6 @@ import { IconMenu, IconX, IconChevronLeft, IconPlus, IconInbox, IconSearch } fro
 import Auth from './components/Auth';
 import ZoomControl from './components/ZoomControl';
 import { syncZoomFromUser } from './lib/uiZoom';
-import LandingPage from './components/LandingPage';
 import Sidebar from './components/Sidebar';
 import EntryCard from './components/EntryCard';
 import AddEntry from './components/AddEntry';
@@ -28,6 +27,10 @@ import QuickAdd from './components/QuickAdd';
 import SystemReview from './components/SystemReview';
 import SystemHome from './components/SystemHome';
 import FilterChips from './components/FilterChips';
+
+// The public landing page (and its animation library) is its own chunk:
+// signed-in users never download it.
+const LandingPage = lazy(() => import('./components/LandingPage'));
 import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
@@ -649,10 +652,14 @@ export default function App() {
     // skip the delay entirely (see goToApp) and never see this opacity dip.
     if (pathname === '/') return (
       // The landing page keeps its own type sizes: the in-app zoom doesn't apply.
+      // No transform at rest: any transform here would become the containing
+      // block for position:fixed, breaking the landing page's pinned scenes.
       <div style={{ '--mb-fs': 'var(--mb-fs-base)', opacity: leavingLanding ? 0 : 1,
-        transform: leavingLanding ? 'translateY(-10px)' : 'translateY(0)',
+        transform: leavingLanding ? 'translateY(-10px)' : 'none',
         transition: `opacity 220ms ${MOTION.ease}, transform 220ms ${MOTION.ease}` }}>
-        <LandingPage onGetStarted={goToApp} />
+        <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
+          <LandingPage onGetStarted={goToApp} />
+        </Suspense>
       </div>
     );
     return <Auth />;

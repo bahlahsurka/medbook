@@ -88,6 +88,18 @@
 // required brand lines, mobile overflow at 320-1400px — held up against the
 // spec with nothing else warranting a change.
 //
+// Landing transformation: the approved Problem + Features design was added
+// (components/landing/: ProblemScene, LibraryShowcase, FeatureBento) between
+// the hero and the chapters above, and the page moved to one motion engine,
+// GSAP + ScrollTrigger (components/landing/gsap.js): an editorial hero whose
+// product window rises from a tilt, a pinned problem scene whose scattered
+// notes converge into one MedBook note, a live library and bento of
+// interactive previews, and scroll entrances for every chapter. Pinned and
+// scrubbed scenes run only on laptop widths without reduced motion; phones
+// and reduced motion get the same content composed statically. Every
+// approved line is unchanged (see __tests__/landingPage.test.js). App.js
+// loads this page lazily, so none of it reaches signed-in users.
+//
 // THEME: deliberately just useTheme(), the same hook every authenticated
 // screen uses — no separate CSS-variable/media-query system. theme.js's
 // readInitial() now falls back to prefers-color-scheme when no explicit
@@ -103,7 +115,7 @@
 // a plain popstate listener; "Get Started"/"Sign In" push "/app" and let
 // the existing session-gated render take over from there. See App.js.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, BREAKPOINT, elevation } from '../lib/theme';
 import { IconPulse, IconSearch, IconRepeat, IconCards, IconChart, IconEdit,
   IconCheck, IconChevronRight, IconLayers, IconPin, IconImages, IconSparkle,
@@ -112,6 +124,11 @@ import { SYS_COLOR } from '../lib/constants';
 import { HL_COLORS, resolveHL } from '../lib/highlights';
 import { LANDING_IMAGES } from '../lib/landingImages';
 import EntryCard from './EntryCard';
+import ProblemScene from './landing/ProblemScene';
+import LibraryShowcase from './landing/LibraryShowcase';
+import FeatureBento from './landing/FeatureBento';
+import { gsap, ScrollTrigger, useGSAP, CINEMATIC, MOTION_OK } from './landing/gsap';
+import { DISPLAY_FONT, landingPalette, markStyle, useLandingFonts } from './landing/landingTheme';
 
 // Realistic, generic textbook-style study content — same voice as the
 // app's own real placeholder text (AddEntry.js's title field placeholder
@@ -169,25 +186,29 @@ function BrandMark({ t, size = 30, iconSize = 16 }) {
 // on the page); "How it works" reuses the exact same target the Hero's own
 // "See how it works" button has always scrolled to.
 const NAV_LINKS = [
-  { id:'mb-land-knowledge', label:'Product' },
+  { id:'mb-land-features',  label:'Product' },
   { id:'mb-land-narrative', label:'How it works' },
   { id:'mb-land-creator',   label:'About' },
   { id:'mb-land-install',   label:'Install' },
 ];
 
-function Nav({ t, onGetStarted }) {
+function Nav({ t, P, onGetStarted }) {
   const [open, setOpen] = useState(false);
   const goTo = (id) => { setOpen(false); scrollToId(id); };
 
   return (
     <header className="mb-land-nav" style={{ position:'sticky', top:0, zIndex:100,
-      background:t.surface, borderBottom:`1px solid ${t.border}` }}>
+      background:`${P.page}e6`, backdropFilter:'saturate(1.4) blur(14px)', WebkitBackdropFilter:'saturate(1.4) blur(14px)',
+      borderBottom:`1px solid ${P.lineSoft}` }}>
+      {/* Reading progress: fills as the page scrolls (see LandingPage's motion). */}
+      <div className="mb-land-progress" aria-hidden="true" style={{ position:'absolute', left:0, right:0, bottom:-1,
+        height:2, background:P.accent, transform:'scaleX(0)', transformOrigin:'0 50%' }} />
       <div className="mb-land-nav-inner" style={{ maxWidth:1160, margin:'0 auto',
         padding:`${SPACE.md}px ${SPACE.lg}px`, display:'flex', alignItems:'center',
         justifyContent:'space-between', gap:SPACE.md }}>
         <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm+2 }}>
           <BrandMark t={t} />
-          <span style={{ fontSize:FONT.size.md, fontWeight:FONT.weight.bold, color:t.text }}>MedBook</span>
+          <span style={{ fontFamily:DISPLAY_FONT, fontSize:FONT.size.lg, fontWeight:800, letterSpacing:'-0.3px', color:t.text }}>MedBook</span>
         </div>
 
         {/* Section links — only shown inline once there's room (see the
@@ -337,49 +358,80 @@ function ProductPreview({ t }) {
 }
 
 // ── Hero ─────────────────────────────────────────────────────────────────
-function Hero({ t, onGetStarted, reducedMotion }) {
-  const anim = (delay) => reducedMotion ? {} :
-    { animation: `medbook-fade-in 560ms ${MOTION.ease} backwards`, animationDelay: `${delay}ms` };
+// Editorial split on laptops: the three-line headline large on the left, the
+// promise and the actions on the right, then the real product window rising
+// from a tilt into place as you scroll (see LandingPage's motion), with three
+// of its own details (due count, a highlighted phrase, a flashcard) floating
+// at different depths around it. Phones get one calm column, window flat.
+function HeroSatellites({ t, isDark }) {
+  const y = resolveHL(HL_COLORS[0], isDark);
+  const tile = { position:'absolute', background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.lg,
+    boxShadow:elevation(t,'lg'), padding:'10px 14px', zIndex:2 };
   return (
-    <section className="mb-land-hero" style={{ padding:`${SPACE.xl4}px ${SPACE.lg}px ${SPACE.xl3}px` }}>
-      <div style={{ maxWidth:720, margin:'0 auto', textAlign:'center' }}>
-        <h1 className="mb-land-h1" style={{ ...anim(0), color:t.text, fontWeight:FONT.weight.bold,
-          lineHeight:1.14, letterSpacing:'-0.02em', margin:`0 0 ${SPACE.lg}px` }}>
-          <span className="mb-land-h1-line">Learn medicine.</span>
-          <span className="mb-land-h1-line">Remember more.</span>
-          <span className="mb-land-h1-line">Study better.</span>
-        </h1>
-
-        <p style={{ ...anim(90), fontSize:FONT.size.lg, color:t.text3, lineHeight:FONT.leading.relaxed,
-          maxWidth:540, margin:`0 auto ${SPACE.xl2}px` }}>
-          MedBook brings your medical knowledge, notes, reviews, flashcards and
-          AI-assisted learning into one focused workspace.
-        </p>
-
-        <div style={{ ...anim(160), display:'flex', gap:SPACE.md, justifyContent:'center',
-          flexWrap:'wrap', marginBottom:SPACE.lg }}>
-          <button className="mb-land-btn mb-land-btn-primary mb-land-btn-lg" onClick={onGetStarted} style={{
-            background:t.accent, color:'#fff', border:'none', borderRadius:RADIUS.md,
-            padding:'13px 28px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
-            cursor:'pointer', fontFamily:'Inter,sans-serif', display:'inline-flex',
-            alignItems:'center', gap:7 }}>
-            Get Started <IconChevronRight size={14} />
-          </button>
-          <button className="mb-land-btn mb-land-btn-ghost mb-land-btn-lg" onClick={()=>scrollToId('mb-land-narrative')}
-            style={{ background:'transparent', color:t.text2, border:`1px solid ${t.borderStrong}`,
-            borderRadius:RADIUS.md, padding:'13px 24px', fontSize:FONT.size.base,
-            fontWeight:FONT.weight.semibold, cursor:'pointer', fontFamily:'Inter,sans-serif' }}>
-            See how it works
-          </button>
-        </div>
-
-        <div style={{ ...anim(220), fontSize:FONT.size.xs, color:t.text4 }}>
-          Built by Dr. Bahlah Surka for the way medical students actually study.
-        </div>
+    <div className="mb-hero-sats" aria-hidden="true">
+      <div className="mb-hero-sat" data-depth="1.4" style={{ ...tile, left:-84, top:'46%', borderTop:`2px solid ${t.accent}` }}>
+        <div style={{ fontSize:FONT.size.micro, color:t.text4, letterSpacing:.6, fontWeight:FONT.weight.semibold,
+          textTransform:'uppercase', marginBottom:2 }}>Due Today</div>
+        <div style={{ fontSize:26, fontWeight:FONT.weight.bold, color:t.accent, lineHeight:1.1 }}>12</div>
       </div>
+      <div className="mb-hero-sat" data-depth="0.9" style={{ ...tile, right:-64, top:'-3%', fontSize:FONT.size.sm, color:t.text2 }}>
+        <span style={markStyle(y.bg, y.text)}>Scooped ST depression</span>
+      </div>
+      <div className="mb-hero-sat" data-depth="1.8" style={{ ...tile, right:-88, bottom:'22%', display:'flex', alignItems:'center', gap:8 }}>
+        <IconCards size={14} style={{ color:t.accent }} />
+        <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, color:t.text2 }}>Beta-lactam MOA</span>
+      </div>
+    </div>
+  );
+}
 
-      <div className="mb-land-preview-wrap" style={{ ...anim(260), maxWidth:1080, margin:`${SPACE.xl4}px auto 0` }}>
-        <ProductPreview t={t} />
+function Hero({ t, P, isDark, onGetStarted }) {
+  const y = resolveHL(HL_COLORS[0], isDark);
+  return (
+    <section className="mb-land-hero" style={{ padding:`clamp(56px, 8vw, 104px) ${SPACE.lg}px clamp(48px, 6vw, 80px)`,
+      background:P.page, overflow:'hidden' }}>
+      <div style={{ maxWidth:1200, margin:'0 auto' }}>
+        <div className="mb-hero-grid">
+          <h1 className="mb-hero-h1" style={{ fontFamily:DISPLAY_FONT, color:P.ink, fontWeight:800, margin:0 }}>
+            <span className="mb-hero-line"><span className="mb-hero-line-in">Learn medicine.</span></span>
+            <span className="mb-hero-line"><span className="mb-hero-line-in">
+              <span className="mb-hero-hl" style={markStyle(y.bg, y.text, { pad:'0 .12em', radius:8 })}>Remember more.</span>
+            </span></span>
+            <span className="mb-hero-line"><span className="mb-hero-line-in">Study better.</span></span>
+          </h1>
+
+          <div className="mb-hero-side">
+            <p style={{ fontSize:'clamp(17px, 1.5vw, 20px)', color:P.muted, lineHeight:1.6, margin:`0 0 ${SPACE.xl}px` }}>
+              MedBook brings your medical knowledge, notes, reviews, flashcards and
+              AI-assisted learning into one focused workspace.
+            </p>
+            <div style={{ display:'flex', gap:SPACE.md, flexWrap:'wrap', marginBottom:SPACE.lg }}>
+              <button className="mb-land-btn mb-land-btn-primary mb-land-btn-lg" onClick={onGetStarted} style={{
+                background:t.accent, color:'#fff', border:'none', borderRadius:RADIUS.md,
+                padding:'14px 28px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
+                cursor:'pointer', fontFamily:'Inter,sans-serif', display:'inline-flex',
+                alignItems:'center', gap:7, boxShadow:`0 10px 24px -10px ${t.accent}` }}>
+                Get Started <IconChevronRight size={14} />
+              </button>
+              <button className="mb-land-btn mb-land-btn-ghost mb-land-btn-lg" onClick={()=>scrollToId('mb-land-narrative')}
+                style={{ background:'transparent', color:t.text2, border:`1px solid ${t.borderStrong}`,
+                borderRadius:RADIUS.md, padding:'14px 24px', fontSize:FONT.size.base,
+                fontWeight:FONT.weight.semibold, cursor:'pointer', fontFamily:'Inter,sans-serif' }}>
+                See how it works
+              </button>
+            </div>
+            <div style={{ fontSize:FONT.size.sm, color:P.faint }}>
+              Built by Dr. Bahlah Surka for the way medical students actually study.
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-hero-stage">
+          <div className="mb-hero-window">
+            <ProductPreview t={t} />
+          </div>
+          <HeroSatellites t={t} isDark={isDark} />
+        </div>
       </div>
     </section>
   );
@@ -533,15 +585,14 @@ function FlowDiagram({ t }) {
 
 function ProductNarrative({ t, reducedMotion }) {
   return (
-    <section id="mb-land-narrative" style={{ padding:`${SPACE.xl4}px ${SPACE.lg}px`,
-      borderTop:`1px solid ${t.border}` }}>
+    <section id="mb-land-narrative" className="mb-chapter mb-band" style={{ padding:`clamp(80px, 9vw, 128px) ${SPACE.lg}px` }}>
       <div style={{ maxWidth:1100, margin:'0 auto' }}>
-        <div style={{ textAlign:'center', maxWidth:560, margin:`0 auto ${SPACE.xl3}px` }}>
-          <h2 style={{ fontSize:'clamp(24px, 3.2vw, 32px)', fontWeight:FONT.weight.bold,
-            color:t.text, lineHeight:1.2, margin:`0 0 ${SPACE.sm+2}px` }}>
+        <div data-reveal style={{ textAlign:'center', maxWidth:560, margin:`0 auto ${SPACE.xl3}px` }}>
+          <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px',
+            color:t.text, lineHeight:1.06, margin:`0 0 ${SPACE.md}px` }}>
             A better way to learn medicine.
           </h2>
-          <p style={{ fontSize:FONT.size.md, color:t.text3, lineHeight:FONT.leading.relaxed, margin:0 }}>
+          <p style={{ fontSize:'clamp(17px, 1.5vw, 19px)', color:t.text3, lineHeight:1.6, margin:0 }}>
             MedBook connects learning, review and memory into one study workflow.
           </p>
         </div>
@@ -557,9 +608,9 @@ function ProductNarrative({ t, reducedMotion }) {
         </div>
       </div>
 
-      <div style={{ maxWidth:560, margin:`${SPACE.xl4}px auto 0`, textAlign:'center' }}>
-        <p style={{ fontSize:'clamp(17px, 2vw, 20px)', fontWeight:FONT.weight.semibold,
-          color:t.text2, lineHeight:1.4, margin:0 }}>
+      <div style={{ maxWidth:760, margin:`${SPACE.xl4}px auto 0`, textAlign:'center' }}>
+        <p data-reveal style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(24px, 3vw, 38px)', fontWeight:600, letterSpacing:'-0.8px',
+          color:t.text, lineHeight:1.2, margin:0 }}>
           Your medical knowledge, built to stay with you.
         </p>
       </div>
@@ -577,19 +628,34 @@ function ProductNarrative({ t, reducedMotion }) {
 // collage.
 const CAPABILITIES = ['Review Entries', 'Systems', 'Search', 'Review Queue', 'Dashboard'];
 
-function CapabilityPills({ t }) {
+// Each pill is live: hovering, focusing or tapping it lights up the panel
+// below that it names (Review Entries / Search → the reading pane, Systems →
+// the systems list, Review Queue / Dashboard → the stats panel).
+function CapabilityPills({ t, active, onHover, onToggle }) {
   return (
     <div style={{ display:'flex', flexWrap:'wrap', gap:8, justifyContent:'center' }}>
-      {CAPABILITIES.map(label => (
-        <span key={label} style={{ fontSize:FONT.size.xs, fontWeight:FONT.weight.medium, color:t.text3,
-          background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.pill,
-          padding:'5px 12px' }}>
-          {label}
-        </span>
-      ))}
+      {CAPABILITIES.map(label => {
+        const on = active === label;
+        return (
+          <button key={label} type="button" aria-pressed={on}
+            onMouseEnter={()=>onHover(label)} onMouseLeave={()=>onHover(null)}
+            onFocus={()=>onHover(label)} onBlur={()=>onHover(null)} onClick={()=>onToggle(label)}
+            style={{ fontFamily:'inherit', fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, cursor:'pointer',
+              color: on ? t.accent : t.text3, background: on ? t.navActiveBg : t.surface,
+              border:`1px solid ${on ? t.accent : t.border}`, borderRadius:RADIUS.pill, padding:'7px 14px',
+              transition:`background-color ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}` }}>
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }
+
+const litStyle = (t, on) => ({
+  transition:`box-shadow 260ms ${MOTION.ease}, transform 260ms ${MOTION.ease}`,
+  ...(on ? { boxShadow:`0 0 0 2px ${t.accent}, 0 0 0 8px ${t.accent}22, ${elevation(t,'xl')}`, transform:'translateY(-3px)' } : {}),
+});
 
 // The primary showcase: the real app's own toolbar chrome (system breadcrumb
 // + global search, exactly as App.js renders it for the 'list'/'detail'
@@ -597,14 +663,15 @@ function CapabilityPills({ t }) {
 // system tag, title, meta + action icons, a divider, and Review Notes
 // rendered with real highlight colours (lib/highlights.js's own palette,
 // resolved the same isDark-aware way DetailView itself does).
-function EntryReadingPane({ t, isDark }) {
+function EntryReadingPane({ t, isDark, lit }) {
   const c = SYS_COLOR.Cardiology;
   const yellow = resolveHL(HL_COLORS[0], isDark);
   const green = resolveHL(HL_COLORS[1], isDark);
 
   return (
     <div className="mb-land-window mb-land-showcase-primary" aria-hidden="true" style={{ background:t.surface,
-      border:`1px solid ${t.border}`, borderRadius:RADIUS.xl2, boxShadow:elevation(t,'xl'), overflow:'hidden' }}>
+      border:`1px solid ${t.border}`, borderRadius:RADIUS.xl2, boxShadow:elevation(t,'xl'), overflow:'hidden',
+      ...litStyle(t, lit === 'Review Entries') }}>
       <div style={{ display:'flex', alignItems:'center', gap:7, padding:'12px 16px',
         borderBottom:`1px solid ${t.border}`, background:t.surface2 }}>
         <span style={{ width:10, height:10, borderRadius:RADIUS.circle, background:'#ff5f57' }} />
@@ -622,7 +689,8 @@ function EntryReadingPane({ t, isDark }) {
         <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.bold, color:t.text }}>Cardiology</span>
         <div style={{ flex:1 }} />
         <span className="mb-land-showcase-search" style={{ background:t.surface2, border:`1px solid ${t.border}`,
-          borderRadius:RADIUS.sm+1, color:t.text4, padding:'6px 12px', fontSize:FONT.size.xs }}>
+          borderRadius:RADIUS.sm+1, color:t.text4, padding:'6px 12px', fontSize:FONT.size.xs,
+          ...litStyle(t, lit === 'Search') }}>
           Search notes…
         </span>
       </div>
@@ -677,10 +745,10 @@ const MINI_SYSTEMS = [
   { name:'Pharmacology', color:SYS_COLOR.Pharmacology, due:0, count:34, pct:91 },
 ];
 
-function SystemsPanel({ t }) {
+function SystemsPanel({ t, lit }) {
   return (
     <div className="mb-land-showcase-panel" style={{ background:t.surface, border:`1px solid ${t.border}`,
-      borderRadius:RADIUS.xl, boxShadow:elevation(t,'md'), padding:SPACE.lg }}>
+      borderRadius:RADIUS.xl, boxShadow:elevation(t,'md'), padding:SPACE.lg, ...litStyle(t, lit === 'Systems') }}>
       <div style={{ fontSize:FONT.size.micro, color:t.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
         textTransform:'uppercase', marginBottom:SPACE.md }}>
         Systems
@@ -716,7 +784,7 @@ function SystemsPanel({ t }) {
 // Secondary panel B — Dashboard + Review Queue, sharing one compact stat
 // strip (same numbers as the hero's own preview, kept consistent site-wide)
 // rather than a fourth separate box.
-function SurfacePanel({ t }) {
+function SurfacePanel({ t, lit }) {
   const stats = [
     { label:'Due Today', value:'12', accent:true },
     { label:'Reviewed', value:'76%' },
@@ -724,7 +792,8 @@ function SurfacePanel({ t }) {
   ];
   return (
     <div className="mb-land-showcase-panel" style={{ background:t.surface, border:`1px solid ${t.border}`,
-      borderRadius:RADIUS.xl, boxShadow:elevation(t,'md'), padding:SPACE.lg }}>
+      borderRadius:RADIUS.xl, boxShadow:elevation(t,'md'), padding:SPACE.lg,
+      ...litStyle(t, lit === 'Review Queue' || lit === 'Dashboard') }}>
       <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:SPACE.md }}>
         <IconChart size={12} style={{ color:t.text4 }} />
         <span style={{ fontSize:FONT.size.micro, color:t.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
@@ -758,26 +827,29 @@ function SurfacePanel({ t }) {
 }
 
 function KnowledgeWorkspace({ t, isDark }) {
+  const [hovered, setHovered] = useState(null);
+  const [pinned, setPinned] = useState(null); // a tap keeps it lit (touch screens)
+  const lit = hovered || pinned;
   return (
-    <section id="mb-land-knowledge" style={{ padding:`${SPACE.xl4}px ${SPACE.lg}px`,
-      borderTop:`1px solid ${t.border}` }}>
+    <section id="mb-land-knowledge" className="mb-chapter" style={{ padding:`clamp(80px, 9vw, 128px) ${SPACE.lg}px` }}>
       <div style={{ maxWidth:1100, margin:'0 auto' }}>
-        <div style={{ textAlign:'center', maxWidth:560, margin:`0 auto ${SPACE.xl2}px` }}>
-          <h2 style={{ fontSize:'clamp(24px, 3.2vw, 32px)', fontWeight:FONT.weight.bold,
-            color:t.text, lineHeight:1.2, margin:`0 0 ${SPACE.sm+2}px` }}>
+        <div data-reveal style={{ textAlign:'center', maxWidth:560, margin:`0 auto ${SPACE.xl2}px` }}>
+          <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px',
+            color:t.text, lineHeight:1.06, margin:`0 0 ${SPACE.md}px` }}>
             Your knowledge, connected.
           </h2>
           <p style={{ fontSize:FONT.size.md, color:t.text3, lineHeight:FONT.leading.relaxed,
             margin:`0 0 ${SPACE.lg}px` }}>
             Capture what you learn. Organize it by system. Return to it when it matters.
           </p>
-          <CapabilityPills t={t} />
+          <CapabilityPills t={t} active={lit} onHover={setHovered}
+            onToggle={(label) => setPinned(p => (p === label ? null : label))} />
         </div>
 
         <div className="mb-land-showcase-grid">
-          <EntryReadingPane t={t} isDark={isDark} />
-          <SystemsPanel t={t} />
-          <SurfacePanel t={t} />
+          <EntryReadingPane t={t} isDark={isDark} lit={lit} />
+          <SystemsPanel t={t} lit={lit} />
+          <SurfacePanel t={t} lit={lit} />
         </div>
       </div>
     </section>
@@ -808,7 +880,7 @@ function NarrativeArrow({ t, caption }) {
   return (
     <div aria-hidden="true" style={{ display:'flex', flexDirection:'column', alignItems:'center',
       gap:4, padding:`${SPACE.md}px 0` }}>
-      <div style={{ width:1, height:22, background:t.borderStrong }} />
+      <div className="mb-narr-line" style={{ width:1, height:34, background:t.borderStrong, transformOrigin:'50% 0' }} />
       <IconChevronRight size={14} style={{ color:t.text4, transform:'rotate(90deg)' }} />
       {caption && (
         <span style={{ fontSize:FONT.size.xs, color:t.text4, fontWeight:FONT.weight.medium }}>
@@ -901,7 +973,7 @@ function KeepStep({ t }) {
 
 function ReviewBeat({ t }) {
   return (
-    <div style={{ textAlign:'center', maxWidth:460, margin:'0 auto' }}>
+    <div data-reveal style={{ textAlign:'center', maxWidth:460, margin:'0 auto' }}>
       <FlowLabel t={t}>Review</FlowLabel>
       <p style={{ fontSize:FONT.size.md, color:t.text3, lineHeight:FONT.leading.relaxed,
         margin:`0 0 ${SPACE.sm}px` }}>
@@ -1041,7 +1113,7 @@ const VARIETY_IMAGES = [
 function VisualVarietyStrip({ t }) {
   return (
     <div>
-      <div style={{ textAlign:'center', maxWidth:520, margin:`0 auto ${SPACE.lg}px` }}>
+      <div data-reveal style={{ textAlign:'center', maxWidth:520, margin:`0 auto ${SPACE.lg}px` }}>
         <p style={{ fontSize:FONT.size.sm, color:t.text3, lineHeight:FONT.leading.relaxed, margin:0 }}>
           Anatomy, pathways, pharmacology, pathology: whatever the source, it stays with the
           knowledge it belongs to.
@@ -1069,15 +1141,14 @@ function VisualVarietyStrip({ t }) {
 
 function VisualLearning({ t, reducedMotion }) {
   return (
-    <section id="mb-land-visual" style={{ padding:`${SPACE.xl4}px ${SPACE.lg}px`,
-      borderTop:`1px solid ${t.border}` }}>
+    <section id="mb-land-visual" className="mb-chapter mb-band" style={{ padding:`clamp(80px, 9vw, 128px) ${SPACE.lg}px` }}>
       <div style={{ maxWidth:1100, margin:'0 auto' }}>
-        <div style={{ textAlign:'center', maxWidth:620, margin:`0 auto ${SPACE.xl3}px` }}>
-          <h2 style={{ fontSize:'clamp(24px, 3.2vw, 32px)', fontWeight:FONT.weight.bold,
-            color:t.text, lineHeight:1.2, margin:`0 0 ${SPACE.sm+2}px` }}>
+        <div data-reveal style={{ textAlign:'center', maxWidth:620, margin:`0 auto ${SPACE.xl3}px` }}>
+          <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px',
+            color:t.text, lineHeight:1.06, margin:`0 0 ${SPACE.md}px` }}>
             Medicine is visual. MedBook remembers that.
           </h2>
-          <p style={{ fontSize:FONT.size.md, color:t.text3, lineHeight:FONT.leading.relaxed, margin:0 }}>
+          <p style={{ fontSize:'clamp(17px, 1.5vw, 19px)', color:t.text3, lineHeight:1.6, margin:0 }}>
             Diagrams, algorithms, flowcharts, clinical pathways and images are part of how
             medicine is learned. Keep them alongside your knowledge instead of leaving them
             scattered across screenshots, files and folders.
@@ -1097,9 +1168,9 @@ function VisualLearning({ t, reducedMotion }) {
         <VisualVarietyStrip t={t} />
       </div>
 
-      <div style={{ maxWidth:560, margin:`${SPACE.xl4}px auto 0`, textAlign:'center' }}>
-        <p style={{ fontSize:'clamp(17px, 2vw, 20px)', fontWeight:FONT.weight.semibold,
-          color:t.text2, lineHeight:1.4, margin:0 }}>
+      <div style={{ maxWidth:760, margin:`${SPACE.xl4}px auto 0`, textAlign:'center' }}>
+        <p data-reveal style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(24px, 3vw, 38px)', fontWeight:600, letterSpacing:'-0.8px',
+          color:t.text, lineHeight:1.2, margin:0 }}>
           Some things shouldn't just be looked at. They should be remembered.
         </p>
       </div>
@@ -1162,7 +1233,7 @@ function AIFlowCard({ t }) {
         <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8,
           margin:`0 0 ${SPACE.lg}px` }}>
           <div style={{ height:1, flex:1, background:t.border }} />
-          <span style={{ display:'inline-flex', alignItems:'center', gap:6,
+          <span className="mb-ai-analyze" style={{ display:'inline-flex', alignItems:'center', gap:6,
             background:t.navActiveBg, color:t.accent, borderRadius:RADIUS.pill,
             padding:'5px 12px', fontSize:FONT.size.xs, fontWeight:FONT.weight.semibold }}>
             <IconSparkle size={11} /> Analyze
@@ -1184,7 +1255,7 @@ function AIFlowCard({ t }) {
 
         <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
           {AI_SECTION_PREVIEW.map(sec => (
-            <div key={sec.key} style={{ background:t.surface, border:`1px solid ${t.border}`,
+            <div key={sec.key} className="mb-ai-sec" style={{ background:t.surface, border:`1px solid ${t.border}`,
               borderLeft:`3px solid ${sec.accent}`, borderRadius:RADIUS.md, padding:'10px 12px' }}>
               <div style={{ display:'flex', alignItems:'center', gap:8 }}>
                 <span style={{ fontSize:13 }} aria-hidden="true">{sec.icon}</span>
@@ -1215,28 +1286,30 @@ function AIFlowCard({ t }) {
 
 function AIAssistance({ t }) {
   return (
-    <section id="mb-land-ai" style={{ padding:`${SPACE.xl3}px ${SPACE.lg}px`,
-      borderTop:`1px solid ${t.border}` }}>
-      <div style={{ maxWidth:760, margin:'0 auto' }}>
-        <div style={{ textAlign:'center', maxWidth:560, margin:`0 auto ${SPACE.xl2}px` }}>
-          <h2 style={{ fontSize:'clamp(22px, 3vw, 30px)', fontWeight:FONT.weight.bold,
-            color:t.text, lineHeight:1.2, margin:`0 0 ${SPACE.sm+2}px` }}>
+    <section id="mb-land-ai" className="mb-chapter" style={{ padding:`clamp(80px, 9vw, 128px) ${SPACE.lg}px` }}>
+      {/* Laptop: the promise on the left, the real Analyze flow on the right
+          (the card scrolls past a sticky text column). Phones: one column. */}
+      <div className="mb-ai-split">
+        <div className="mb-ai-copy" data-reveal>
+          <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px',
+            color:t.text, lineHeight:1.06, margin:`0 0 ${SPACE.md}px` }}>
             When you need another layer of understanding.
           </h2>
-          <p style={{ fontSize:FONT.size.md, color:t.text3, lineHeight:FONT.leading.relaxed, margin:0 }}>
+          <p style={{ fontSize:'clamp(17px, 1.5vw, 19px)', color:t.text3, lineHeight:1.6, margin:0 }}>
             MedBook's AI Analysis reads your own Review Notes and organizes them into Key
             Learning Points, High Yield facts, Clinical Pearls and more, another way to look
             at material you've already written.
           </p>
+          <p style={{ fontSize:FONT.size.sm, color:t.text4, maxWidth:460,
+            margin:`${SPACE.xl}px 0 0`, lineHeight:FONT.leading.relaxed, paddingLeft:SPACE.md,
+            borderLeft:`2px solid ${t.border}` }}>
+            It only reorganizes what you've already written. Your notes, and your judgment,
+            stay yours.
+          </p>
         </div>
-
-        <AIFlowCard t={t} />
-
-        <p style={{ fontSize:FONT.size.xs, color:t.text4, textAlign:'center', maxWidth:460,
-          margin:`${SPACE.lg}px auto 0`, lineHeight:FONT.leading.relaxed }}>
-          It only reorganizes what you've already written. Your notes, and your judgment,
-          stay yours.
-        </p>
+        <div className="mb-ai-card">
+          <AIFlowCard t={t} />
+        </div>
       </div>
     </section>
   );
@@ -1253,17 +1326,16 @@ function AIAssistance({ t }) {
 // career history, awards or testimonials, none of which exist to draw on.
 function CreatorSection({ t }) {
   return (
-    <section id="mb-land-creator" style={{ padding:`${SPACE.xl5}px ${SPACE.lg}px`,
-      borderTop:`1px solid ${t.border}` }}>
-      <div style={{ maxWidth:600, margin:'0 auto', textAlign:'center' }}>
+    <section id="mb-land-creator" className="mb-chapter mb-band" style={{ padding:`clamp(96px, 11vw, 160px) ${SPACE.lg}px` }}>
+      <div style={{ maxWidth:720, margin:'0 auto', textAlign:'center' }}>
         <div style={{ width:36, height:36, borderRadius:RADIUS.md, background:t.accent,
           display:'flex', alignItems:'center', justifyContent:'center', color:'#fff',
           margin:`0 auto ${SPACE.xl2}px` }} aria-hidden="true">
           <IconPulse size={18} />
         </div>
 
-        <h2 style={{ fontSize:'clamp(26px, 3.6vw, 36px)', fontWeight:FONT.weight.bold,
-          color:t.text, lineHeight:1.2, margin:`0 0 ${SPACE.md}px` }}>
+        <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px',
+          color:t.text, lineHeight:1.06, margin:`0 0 ${SPACE.md}px` }}>
           Built by a doctor.
         </h2>
 
@@ -1276,7 +1348,7 @@ function CreatorSection({ t }) {
           An app for medical students, made by a doctor.
         </div>
 
-        <p style={{ fontSize:FONT.size.md, color:t.text2, lineHeight:FONT.leading.relaxed,
+        <p style={{ fontSize:'clamp(18px, 1.6vw, 21px)', color:t.text2, lineHeight:1.7,
           margin:0 }}>
           Medical study is demanding, fragmented, and deeply personal: dense material spread
           across notes, slides, images, and flashcards that rarely talk to each other. MedBook
@@ -1397,20 +1469,19 @@ function InstallCard({ t, platform }) {
 
 function InstallSection({ t }) {
   return (
-    <section id="mb-land-install" style={{ padding:`${SPACE.xl4}px ${SPACE.lg}px`,
-      borderTop:`1px solid ${t.border}` }}>
+    <section id="mb-land-install" className="mb-chapter" style={{ padding:`clamp(80px, 9vw, 128px) ${SPACE.lg}px` }}>
       <div style={{ maxWidth:900, margin:'0 auto' }}>
-        <div style={{ textAlign:'center', maxWidth:520, margin:`0 auto ${SPACE.xl2}px` }}>
+        <div data-reveal style={{ textAlign:'center', maxWidth:520, margin:`0 auto ${SPACE.xl2}px` }}>
           <div style={{ display:'inline-flex', alignItems:'center', justifyContent:'center',
             width:36, height:36, borderRadius:RADIUS.md, background:t.navActiveBg, color:t.accent,
             marginBottom:SPACE.md }} aria-hidden="true">
             <IconDownload size={16} />
           </div>
-          <h2 style={{ fontSize:'clamp(22px, 3vw, 30px)', fontWeight:FONT.weight.bold,
-            color:t.text, lineHeight:1.2, margin:`0 0 ${SPACE.sm+2}px` }}>
+          <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px',
+            color:t.text, lineHeight:1.06, margin:`0 0 ${SPACE.md}px` }}>
             Use MedBook wherever you study.
           </h2>
-          <p style={{ fontSize:FONT.size.md, color:t.text3, lineHeight:FONT.leading.relaxed, margin:0 }}>
+          <p style={{ fontSize:'clamp(17px, 1.5vw, 19px)', color:t.text3, lineHeight:1.6, margin:0 }}>
             MedBook installs straight from your browser, no app store required.
           </p>
         </div>
@@ -1429,7 +1500,7 @@ function InstallSection({ t }) {
 // separate gradient banner.
 function FinalCTA({ t, onGetStarted }) {
   return (
-    <section style={{ padding:`${SPACE.xl4}px ${SPACE.lg}px`, borderTop:`1px solid ${t.border}`,
+    <section className="mb-chapter mb-band mb-final" style={{ padding:`clamp(96px, 11vw, 150px) ${SPACE.lg}px`,
       textAlign:'center' }}>
       {/* text-align:center on the section only centers inline content —
           BrandMark is a block div, so it needs its own centering here
@@ -1437,8 +1508,8 @@ function FinalCTA({ t, onGetStarted }) {
       <div style={{ display:'flex', justifyContent:'center' }}>
         <BrandMark t={t} size={40} iconSize={20} />
       </div>
-      <h2 style={{ fontSize:'clamp(24px, 3.4vw, 34px)', fontWeight:FONT.weight.bold, color:t.text,
-        lineHeight:1.2, margin:`${SPACE.lg}px 0 ${SPACE.sm+2}px` }}>
+      <h2 style={{ fontFamily:DISPLAY_FONT, fontSize:'clamp(32px, 4.4vw, 56px)', fontWeight:700, letterSpacing:'-1.4px', color:t.text,
+        lineHeight:1.06, margin:`${SPACE.lg}px 0 ${SPACE.md}px` }}>
         Your next study session starts here.
       </h2>
       <p style={{ fontSize:FONT.size.md, color:t.text3, lineHeight:FONT.leading.relaxed,
@@ -1471,7 +1542,7 @@ function FinalCTA({ t, onGetStarted }) {
 // than invented.
 const FOOTER_COLUMNS = [
   { title:'Product', links:[
-    { label:'Features / Product', id:'mb-land-knowledge' },
+    { label:'Features / Product', id:'mb-land-features' },
     { label:'Flashcards', id:'mb-land-visual' },
     { label:'How it works', id:'mb-land-narrative' },
   ] },
@@ -1487,7 +1558,7 @@ const FOOTER_COLUMNS = [
 function Footer({ t, onGetStarted }) {
   const year = new Date().getFullYear();
   return (
-    <footer style={{ borderTop:`1px solid ${t.border}`, padding:`${SPACE.xl3}px ${SPACE.lg}px ${SPACE.lg}px` }}>
+    <footer style={{ borderTop:`1px solid ${t.border}`, background:'var(--mb-page)', padding:`${SPACE.xl3}px ${SPACE.lg}px ${SPACE.lg}px` }}>
       <div style={{ maxWidth:1100, margin:'0 auto' }}>
         <div className="mb-land-footer-grid">
           <div style={{ maxWidth:260 }}>
@@ -1555,31 +1626,102 @@ export default function LandingPage({ onGetStarted }) {
     return () => { document.title = 'MedBook: Medical Notebook'; };
   }, []);
 
-  // A soft, continuous ambient gradient behind the WHOLE page (not a
-  // per-section fill) — three large, very low-opacity accent-tinted glows
-  // positioned at different depths down the page, sitting over the flat
-  // base colour. Percentage positions are relative to the full scrollable
-  // height of .mb-landing, not the viewport, so the glows stay distributed
-  // as more sections get added in later batches rather than being pinned
-  // to today's page length. Individual sections no longer paint their own
-  // flat surface2 band over this — cards keep their own solid surface
-  // background, but the space around them now shares one gradient canvas.
-  // Alpha is a plain hex suffix on t.accent (same idiom EntryCard's Tag
-  // already uses for tinted backgrounds), tuned separately per theme since
-  // a glow that reads as "premium, barely-there" in light mode disappears
-  // entirely against dark's near-black surface at the same alpha.
-  const glow = isDark ? { a:'33', b:'26', c:'2b' } : { a:'26', b:'19', c:'20' };
-  const landingBg = [
-    `radial-gradient(1000px 620px at 18% 0%, ${t.accent}${glow.a}, transparent 55%)`,
-    `radial-gradient(900px 700px at 88% 40%, ${t.accent}${glow.b}, transparent 55%)`,
-    `radial-gradient(1000px 650px at 12% 82%, ${t.accent}${glow.c}, transparent 55%)`,
-    t.appBg,
-  ].join(', ');
+  useLandingFonts();
+  const P = landingPalette(t, isDark);
+  const root = useRef(null);
+
+  // ── Page-level motion ──────────────────────────────────────────────────
+  // Sections with their own scenes (ProblemScene, LibraryShowcase,
+  // FeatureBento) run their own timelines; this covers the hero, the
+  // reading-progress line, and the entrances of the chapters below them.
+  // Everything here is skipped for reduced motion: the page is complete
+  // and readable at rest.
+  useGSAP(() => {
+    const q = gsap.utils.selector(root);
+    const mm = gsap.matchMedia();
+
+    mm.add(MOTION_OK, () => {
+      // Hero: the headline rises line by line out of its own mask, the
+      // highlighter draws across "Remember more.", the rest follows.
+      const intro = gsap.timeline({ defaults: { ease: 'power3.out' } });
+      intro.from(q('.mb-hero-line-in'), { yPercent: 108, duration: 0.95, stagger: 0.11 })
+        .fromTo(q('.mb-hero-hl'), { backgroundSize: '0% 100%' }, { backgroundSize: '100% 100%', duration: 0.7, ease: 'power2.inOut' }, 0.55)
+        .from(q('.mb-hero-side > *'), { y: 22, opacity: 0, duration: 0.7, stagger: 0.08 }, 0.35)
+        .from(q('.mb-hero-stage'), { y: 60, opacity: 0, duration: 1.1 }, 0.5)
+        .from(q('.mb-hero-sat'), { scale: 0.6, opacity: 0, duration: 0.6, stagger: 0.12, ease: 'back.out(1.6)' }, 1.0);
+
+      // Reading progress along the bottom edge of the nav.
+      gsap.to(q('.mb-land-progress'), { scaleX: 1, ease: 'none',
+        scrollTrigger: { trigger: root.current, start: 'top top', end: 'bottom bottom', scrub: 0.3 } });
+
+      // Chapter entrances: headers, panels and cards rise into place.
+      const reveal = q('[data-reveal], .mb-land-flow-panel, .mb-land-showcase-grid > *, .mb-land-remember-grid > *, '
+        + '.mb-land-variety-item, .mb-land-install-grid > *, #mb-land-visual figure, #mb-land-visual .mb-land-window, '
+        + '.mb-ai-card, #mb-land-creator h2, #mb-land-creator h2 ~ *, .mb-final > *');
+      gsap.set(reveal, { opacity: 0, y: 40 });
+      ScrollTrigger.batch(reveal, {
+        start: 'top 88%', once: true,
+        onEnter: (els) => gsap.to(els, { opacity: 1, y: 0, duration: 0.85, ease: 'power3.out', stagger: 0.1, overwrite: true }),
+      });
+
+      // How it works: the loop assembles chip by chip, then the three stages.
+      gsap.from(q('.mb-land-flow-diagram > *'), { opacity: 0, x: -14, scale: 0.9, duration: 0.5, ease: 'power2.out', stagger: 0.08,
+        scrollTrigger: { trigger: q('.mb-land-flow-panel')[0], start: 'top 75%', once: true } });
+      gsap.from(q('.mb-land-stage'), { opacity: 0, y: 30, duration: 0.7, ease: 'power3.out', stagger: 0.14,
+        scrollTrigger: { trigger: q('.mb-land-stage-row')[0], start: 'top 80%', once: true } });
+
+      // Medicine is visual: each connector draws itself as you pass it.
+      q('.mb-narr-line').forEach((line) => {
+        gsap.fromTo(line, { scaleY: 0 }, { scaleY: 1, ease: 'none',
+          scrollTrigger: { trigger: line, start: 'top 85%', end: 'top 55%', scrub: true } });
+      });
+
+      // AI: the Analyze step pulses, then the sections arrive one by one.
+      const ai = gsap.timeline({ scrollTrigger: { trigger: q('.mb-ai-card')[0], start: 'top 65%', once: true } });
+      ai.fromTo(q('.mb-ai-analyze'), { scale: 1 }, { scale: 1.12, duration: 0.25, yoyo: true, repeat: 1, ease: 'power1.inOut' })
+        .from(q('.mb-ai-sec'), { opacity: 0, y: 18, duration: 0.5, ease: 'power2.out', stagger: 0.12 }, '-=0.1');
+    });
+
+    // Laptop and up: the product window rises from a tilt into place as it
+    // scrolls up, with its floating details settling at different speeds.
+    mm.add(CINEMATIC, () => {
+      gsap.fromTo(q('.mb-hero-window'), { rotationX: 22, scale: 0.92, transformPerspective: 1600, transformOrigin: '50% 0%' },
+        { rotationX: 0, scale: 1, ease: 'none',
+          scrollTrigger: { trigger: q('.mb-hero-stage')[0], start: 'top 95%', end: 'top 25%', scrub: 0.6 } });
+      q('.mb-hero-sat').forEach((el) => {
+        const depth = parseFloat(el.dataset.depth || '1');
+        gsap.to(el, { y: -60 * depth, ease: 'none',
+          scrollTrigger: { trigger: q('.mb-hero-stage')[0], start: 'top bottom', end: 'bottom top', scrub: 0.6 } });
+      });
+    });
+  }, { scope: root });
 
   return (
-    <div className="mb-landing" style={{ background:landingBg, minHeight:'100vh', fontFamily:'Inter,sans-serif' }}>
+    <div ref={root} className="mb-landing" style={{ background:P.page, minHeight:'100vh', fontFamily:'Inter,sans-serif',
+      '--mb-page':P.page }}>
       <style>{`
-        .mb-landing h1, .mb-landing h2, .mb-landing h3 { font-family: Inter, sans-serif; }
+        .mb-band { background:${P.band}; }
+        .mb-chapter:not(.mb-band) { background:${P.page}; }
+
+        /* Hero: editorial split on laptops, one column on phones. */
+        .mb-hero-grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:${SPACE.xl2}px; align-items:end; }
+        .mb-hero-h1 { font-size:clamp(44px, 6vw, 86px); line-height:.98; letter-spacing:-0.045em; }
+        .mb-hero-line { display:block; overflow:hidden; padding:0 .04em .06em; margin:0 -.04em; }
+        .mb-hero-line-in { display:inline-block; }
+        .mb-hero-stage { position:relative; max-width:1080px; margin:clamp(48px, 6vw, 88px) auto 0; }
+        .mb-hero-sats { display:none; }
+        @media (min-width: 1024px) {
+          .mb-hero-grid { grid-template-columns:minmax(0, 1.65fr) minmax(0, 1fr); gap:${SPACE.xl3}px; }
+          .mb-hero-side { padding-bottom:12px; }
+        }
+        @media (min-width: 1180px) { .mb-hero-sats { display:block; } }
+
+        /* AI: two columns from laptop width, the copy staying in view. */
+        .mb-ai-split { max-width:1160px; margin:0 auto; display:grid; grid-template-columns:minmax(0, 1fr); gap:${SPACE.xl3}px; }
+        @media (min-width: 1024px) {
+          .mb-ai-split { grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr); align-items:start; gap:${SPACE.xl4}px; }
+          .mb-ai-copy { position:sticky; top:120px; }
+        }
         .mb-land-btn { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
         .mb-land-btn:hover { filter: brightness(1.05); }
         .mb-land-btn-ghost:hover { background: ${t.surface2}; border-color: ${t.text4}; }
@@ -1619,8 +1761,6 @@ export default function LandingPage({ onGetStarted }) {
             left:100%; bottom:50%; transform:translate(-50%, 50%) rotate(0deg);
           }
         }
-
-        .mb-land-h1-line { display:block; font-size:clamp(30px, 6.4vw, 54px); }
 
         /* Nav: section links + hamburger only trade places once there's
            room for the links to sit inline without crowding Log in/Get
@@ -1712,9 +1852,12 @@ export default function LandingPage({ onGetStarted }) {
         }
       `}</style>
 
-      <Nav t={t} onGetStarted={onGetStarted} />
+      <Nav t={t} P={P} onGetStarted={onGetStarted} />
       <main>
-        <Hero t={t} onGetStarted={onGetStarted} reducedMotion={reducedMotion} />
+        <Hero t={t} P={P} isDark={isDark} onGetStarted={onGetStarted} />
+        <ProblemScene />
+        <LibraryShowcase />
+        <FeatureBento />
         <ProductNarrative t={t} reducedMotion={reducedMotion} />
         <KnowledgeWorkspace t={t} isDark={isDark} />
         <VisualLearning t={t} reducedMotion={reducedMotion} />
