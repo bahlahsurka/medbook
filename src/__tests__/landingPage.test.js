@@ -61,27 +61,16 @@ const NEW_LINES = [
   'Install it from your browser and it opens like any other app, with dark mode and adjustable text size for long nights.',
 ];
 
-// The page's existing approved copy, unchanged.
+// The page's existing approved copy that stays after the trim, unchanged.
 const EXISTING_LINES = [
   'Learn medicine.', 'Remember more.', 'Study better.',
   'MedBook brings your medical knowledge, notes, reviews, flashcards and AI-assisted learning into one focused workspace.',
   'See how it works', 'Built by Dr. Bahlah Surka for the way medical students actually study.',
-  'A better way to learn medicine.', 'MedBook connects learning, review and memory into one study workflow.',
-  'Your medical knowledge, built to stay with you.',
-  'Your knowledge, connected.', 'Capture what you learn. Organize it by system. Return to it when it matters.',
-  "Review Queue resurfaces what's due, automatically.",
   'Medicine is visual. MedBook remembers that.',
   'Diagrams, algorithms, flowcharts, clinical pathways and images are part of how medicine is learned. Keep them alongside your knowledge instead of leaving them scattered across screenshots, files and folders.',
-  'This entry resurfaces in Review Queue like any other: the diagram comes back with it, not as a separate file to go dig up.',
-  'Two real ways this becomes active recall, not just something you looked at once.',
-  'Anatomy, pathways, pharmacology, pathology: whatever the source, it stays with the knowledge it belongs to.',
   "Some things shouldn't just be looked at. They should be remembered.",
-  'When you need another layer of understanding.',
-  "MedBook's AI Analysis reads your own Review Notes and organizes them into Key Learning Points, High Yield facts, Clinical Pearls and more, another way to look at material you've already written.",
-  "It only reorganizes what you've already written. Your notes, and your judgment, stay yours.",
   'Built by a doctor.', 'Dr. Bahlah Surka', 'An app for medical students, made by a doctor.',
   'Medical study is demanding, fragmented, and deeply personal: dense material spread across notes, slides, images, and flashcards that rarely talk to each other. MedBook was built by a doctor who wanted one place to actually learn and retain it, not just store it.',
-  'Use MedBook wherever you study.', 'MedBook installs straight from your browser, no app store required.',
   'Your next study session starts here.',
   'Bring your notes, images, and flashcards into one place built for how you actually study.',
   'A connected place for medical notes, review, flashcards, and the images that go with them.',
@@ -95,13 +84,22 @@ test.each(EXISTING_LINES)('existing line unchanged: %s', (line) => {
   expect(text()).toContain(line);
 });
 
-test('the story runs in order: hero → problem → library → features → existing chapters', () => {
+test('the story runs in order: hero → problem → library → features → visual → creator', () => {
   const ids = Array.from(container.querySelectorAll('main > section')).map(s => s.id).filter(Boolean);
-  const order = ['mb-land-problem', 'mb-land-features', 'mb-land-narrative', 'mb-land-knowledge', 'mb-land-visual', 'mb-land-ai', 'mb-land-creator', 'mb-land-install'];
-  const positions = order.map(id => ids.indexOf(id));
-  expect(positions.every(p => p >= 0)).toBe(true);
-  expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  expect(ids).toEqual(['mb-land-problem', 'mb-land-features', 'mb-land-bento', 'mb-land-visual', 'mb-land-creator']);
   expect(container.querySelector('h1').textContent).toBe('Learn medicine.Remember more.Study better.');
+});
+
+test('the sections that repeated the feature tiles are gone', () => {
+  ['A better way to learn medicine.', 'Your knowledge, connected.', 'When you need another layer of understanding.',
+    'Use MedBook wherever you study.', 'Two real ways this becomes active recall, not just something you looked at once.']
+    .forEach(line => expect(text()).not.toContain(line));
+});
+
+test('every nav and footer link points at a section that exists', () => {
+  const targets = Array.from(container.querySelectorAll('a[href^="#"]')).map(a => a.getAttribute('href').slice(1));
+  expect(targets.length).toBeGreaterThan(0);
+  targets.forEach(id => expect(container.querySelector(`#${id}`)).not.toBeNull());
 });
 
 const button = (label) => Array.from(container.querySelectorAll('button')).find(b => b.textContent.trim() === label);
@@ -142,11 +140,14 @@ test('the diagram type chips switch the diagram', () => {
   expect(button('Mind Map').getAttribute('aria-pressed')).toBe('false');
 });
 
-test('feature chips and capability pills are real, toggleable buttons', () => {
+test('feature chips are real, toggleable buttons', () => {
   const pin = button('Pin what matters most');
   act(() => { pin.click(); });
   expect(pin.getAttribute('aria-pressed')).toBe('true');
-  const systems = button('Systems');
-  act(() => { systems.click(); });
-  expect(systems.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('the image occlusion card reveals and hides its labels', () => {
+  const io = container.querySelector('button[aria-label="Reveal hidden labels"]');
+  act(() => { io.click(); });
+  expect(io.getAttribute('aria-pressed')).toBe('true');
 });

@@ -363,7 +363,7 @@ export default function FeatureBento() {
   }, { scope: root });
 
   return (
-    <section ref={root} style={{ padding: '72px 24px clamp(96px, 10vw, 130px)', background: P.page }}>
+    <section id="mb-land-bento" ref={root} style={{ padding: '72px 24px clamp(96px, 10vw, 130px)', background: P.page }}>
       <style>{`
         .mb-bento { max-width:1200px; margin:0 auto; display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:20px; }
         .mb-b-diagrams { grid-column:span 8; } .mb-b-keypoints { grid-column:span 4; }
