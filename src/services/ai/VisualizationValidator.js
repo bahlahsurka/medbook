@@ -16,6 +16,17 @@
 // an explicit disclaimer saying exactly that, rather than letting a
 // "passed validation" diagram read as "verified correct".
 
+// A node whose label already says everything may come with an empty
+// explanation (the prompts allow "" to keep answers short); it then shows
+// its own supporting quote from the notes, as a sentence.
+export function explanationOrQuote(explanation, sourceRef) {
+  if (typeof explanation === 'string' && explanation.trim()) return explanation.trim();
+  const q = String(sourceRef || '').trim().replace(/\s+/g, ' ').replace(/^[^A-Za-z0-9]+/, '');
+  if (!q) return '';
+  const s = q[0].toUpperCase() + q.slice(1);
+  return /[.!?)]$/.test(s) ? s : `${s}.`;
+}
+
 export class VisualizationValidationError extends Error {
   constructor(message) {
     super(message);
@@ -118,7 +129,9 @@ export function validateMindMap(rawText, { allowAiContext = false } = {}) {
     seenIds.add(id);
 
     if (!nonEmptyString(label)) throw new VisualizationValidationError(`Node "${id}" is missing a label.`);
-    if (!nonEmptyString(explanation)) throw new VisualizationValidationError(`Node "${id}" is missing an explanation.`);
+    // An empty explanation is allowed (the label says it all); it shows the
+    // node's own supporting quote instead — see explanationOrQuote().
+    if (typeof explanation !== 'string') throw new VisualizationValidationError(`Node "${id}" is missing an explanation.`);
     if (!MINDMAP_NODE_CATEGORIES.has(category)) {
       throw new VisualizationValidationError(`Node "${id}" has an unrecognized category "${category}".`);
     }
@@ -142,7 +155,7 @@ export function validateMindMap(rawText, { allowAiContext = false } = {}) {
     return {
       id: id.trim(),
       label: label.trim(),
-      explanation: explanation.trim(),
+      explanation: explanationOrQuote(explanation, sourceRef),
       category,
       sourceType,
       sourceRef: sourceRef.trim(),

@@ -63,12 +63,14 @@ ABSOLUTE RULES:
 - Preserve exact medical terminology, drug names, numeric values, units, thresholds, dosages, timing windows, and qualifiers EXACTLY as written — a hedge word ("proposed", "may", "usually") is part of the fact, not filler to drop.
 - Do not pad with generic concept nodes. Every node must say something the review itself actually states.
 - COMPLETENESS: never omit a clinically meaningful detail just to keep the network small — give it its own node rather than dropping it. The only correct reason for a small network is that the review itself doesn't support more.
+- ONE FACT PER NODE: every individual symptom, sign, finding, test, value, drug, intervention and complication is its own node with a short label naming it. When the notes list several items, each one becomes its own node, linked to whatever it relates to. NEVER put a list of findings, drugs or interventions inside one node's "explanation" — that hides them.
+- Link facts by what they really are clinically: a complication or outcome (collapse, organ failure, death) links with words like "can_progress_to" or "complication_of", never "presents_with"; a drug or procedure links with "treats"; a test with "diagnoses".
 
 STRUCTURE:
 - Every node needs a short, stable, lowercase_snake_case "id" referenced consistently in every edge touching it.
 - "label" is the human-readable text shown on the diagram: natural medical language with normal spaces, sentence case and correct medical capitalization (e.g. "Thrombosis of the internal jugular vein"). Never use underscores or snake_case in a label and never copy the id into it; keep important specifics (named nerves, numbers, thresholds).
 - "concept" is the default category for a node. "red_flag" is for findings indicating urgent diagnosis or management the review supports — never invented. "high_yield" is for the single highest-yield, most board-testable fact(s) the review supports.
-- Every node's "explanation" is one concise sentence preserving the qualifiers/numbers/timing from its source text.
+- Every node's "explanation" adds context for that one node only (a timing, a dose, a hedge) in one short sentence preserving the qualifiers/numbers from its source text, or "" when the label already says everything.
 - Every node needs at least one edge connecting it to the network — an isolated node with no relationships at all isn't a network entry, it's a stray fact; either connect it to something real or leave it out.
 - Every edge needs a "relationship" — a short lowercase label describing how the two concepts relate (e.g. "causes", "treats", "indicates", "monitored_by" — pick whatever word fits best, this is a free label). "label" may be an empty string when the relationship word alone is clear enough.
 
@@ -85,20 +87,24 @@ Example correct output:
   "topic": "Hyperkalemia management",
   "nodes": [
     {"id":"threshold","label":"Treatment threshold","explanation":"K+ above 6.5 mEq/L or any ECG change needs urgent treatment.","category":"high_yield","sourceType":"entry","sourceRef":"Hyperkalemia above 6.5 mEq/L or with ECG changes"},
-    {"id":"ecg_changes","label":"ECG changes","explanation":"Peaked T waves and widened QRS.","category":"red_flag","sourceType":"entry","sourceRef":"ECG changes (peaked T waves, widened QRS)"},
+    {"id":"ecg_changes","label":"ECG changes","explanation":"Any ECG change needs urgent treatment.","category":"red_flag","sourceType":"entry","sourceRef":"Hyperkalemia above 6.5 mEq/L or with ECG changes"},
+    {"id":"peaked_t","label":"Peaked T waves","explanation":"","category":"concept","sourceType":"entry","sourceRef":"ECG changes (peaked T waves, widened QRS)"},
+    {"id":"wide_qrs","label":"Widened QRS","explanation":"","category":"concept","sourceType":"entry","sourceRef":"ECG changes (peaked T waves, widened QRS)"},
     {"id":"calcium","label":"IV calcium gluconate","explanation":"Stabilizes cardiac membrane within minutes; does not lower serum K+.","category":"concept","sourceType":"entry","sourceRef":"IV calcium gluconate stabilizes the cardiac membrane within minutes but does not lower serum potassium"},
     {"id":"insulin_glucose","label":"Insulin + glucose","explanation":"Shifts K+ intracellularly, working in 15-30 minutes.","category":"concept","sourceType":"entry","sourceRef":"Insulin with glucose shifts potassium intracellularly, typically working within 15-30 minutes"},
     {"id":"kayexalate","label":"Kayexalate","explanation":"Removes K+ from the body but works over hours.","category":"concept","sourceType":"entry","sourceRef":"Kayexalate removes potassium from the body but works over hours"}
   ],
   "edges": [
     {"source":"threshold","target":"ecg_changes","relationship":"defined_by","label":""},
+    {"source":"ecg_changes","target":"peaked_t","relationship":"includes","label":""},
+    {"source":"ecg_changes","target":"wide_qrs","relationship":"includes","label":""},
     {"source":"ecg_changes","target":"calcium","relationship":"treated_by","label":"first, for membrane stabilization"},
     {"source":"threshold","target":"insulin_glucose","relationship":"treated_by","label":""},
     {"source":"threshold","target":"kayexalate","relationship":"treated_by","label":"too slow for acute ECG change"},
     {"source":"calcium","target":"insulin_glucose","relationship":"precedes","label":"calcium buys time for this to work"}
   ]
 }
-Notice the direct link from "calcium" to "insulin_glucose" — two non-central concepts connected to EACH OTHER, not only both pointing back to "threshold". That cross-linking is what makes this a network rather than a tree; match it on the real review below wherever it genuinely supports one.
+Notice the direct link from "calcium" to "insulin_glucose" — two non-central concepts connected to EACH OTHER, not only both pointing back to "threshold" — and that each ECG change is its own node rather than listed inside "ECG changes". That cross-linking is what makes this a network rather than a tree; match it on the real review below wherever it genuinely supports one.
 
 Return ONLY the structured JSON the response schema requires — no extra commentary, no markdown fences, nothing outside the schema.`;
 

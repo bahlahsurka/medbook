@@ -15,6 +15,7 @@
 // re-exported from VisualizationValidator.js (Mind Map's file, where it
 // was first defined) rather than moved, again to touch nothing there.
 export { VisualizationValidationError } from './VisualizationValidator.js';
+import { explanationOrQuote } from './VisualizationValidator.js';
 
 export function stripToJson(raw) {
   let s = String(raw || '').trim();
@@ -53,7 +54,7 @@ export function validateCommonNodes(rawNodes, { categories, allowAiContext, Erro
     if (seenIds.has(id)) throw new ErrorCtor(`Duplicate node id "${id}" — every node must have a unique id.`);
     seenIds.add(id);
     if (!nonEmptyString(label)) throw new ErrorCtor(`Node "${id}" is missing a label.`);
-    if (!nonEmptyString(explanation)) throw new ErrorCtor(`Node "${id}" is missing an explanation.`);
+    if (typeof explanation !== 'string') throw new ErrorCtor(`Node "${id}" is missing an explanation.`);
     if (!categories.has(category)) throw new ErrorCtor(`Node "${id}" has an unrecognized category "${category}".`);
     // 'user_added' (Phase 4) is never something Groq produces, but this
     // same validator re-validates a user's edited diagram before saving
@@ -66,7 +67,7 @@ export function validateCommonNodes(rawNodes, { categories, allowAiContext, Erro
     if (sourceType === 'ai_context' && !allowAiContext) {
       throw new ErrorCtor(`Node "${id}" is marked as additional AI context, but no additional context was requested for this generation.`);
     }
-    return { id: id.trim(), label: label.trim(), explanation: explanation.trim(), category, sourceType, sourceRef: sourceRef.trim() };
+    return { id: id.trim(), label: label.trim(), explanation: explanationOrQuote(explanation, sourceRef), category, sourceType, sourceRef: sourceRef.trim() };
   });
   return { nodes, idSet: seenIds };
 }

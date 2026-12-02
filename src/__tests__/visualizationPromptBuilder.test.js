@@ -50,3 +50,44 @@ describe('SUPPORTED_VIZ_TYPES', () => {
     expect(SUPPORTED_VIZ_TYPES).toEqual(['mind_map']);
   });
 });
+
+describe('MINDMAP_SYSTEM_INSTRUCTION — one visible node per fact, filed by clinical category', () => {
+  const { MINDMAP_SYSTEM_INSTRUCTION } = require('../services/ai/VisualizationPromptBuilder');
+  const { findHiddenDetails } = require('../services/ai/diagramQuality');
+  const example = JSON.parse(MINDMAP_SYSTEM_INSTRUCTION.match(/Example correct output:\n([\s\S]*?)\nNotice:/)[1]);
+
+  test('never tells the model to fold details into an explanation', () => {
+    expect(MINDMAP_SYSTEM_INSTRUCTION).not.toMatch(/fold the extra detail/i);
+    expect(MINDMAP_SYSTEM_INSTRUCTION).toMatch(/NEVER put a list of findings, symptoms, drugs or interventions inside one node's "explanation"/);
+  });
+
+  test('files complications apart from clinical features, phases as sub-branches, no duplicates', () => {
+    expect(MINDMAP_SYSTEM_INSTRUCTION).toMatch(/death and other serious consequences → Complications \(or Prognosis\), never under Clinical features or Presentation/);
+    expect(MINDMAP_SYSTEM_INSTRUCTION).toMatch(/make each phase a sub-branch/);
+    expect(MINDMAP_SYSTEM_INSTRUCTION).toMatch(/Each concept appears exactly once/);
+  });
+
+  test('the worked example is a valid tree with every fact as its own node', () => {
+    const ids = new Set(example.nodes.map(n => n.id));
+    expect(example.edges.every(e => ids.has(e.source) && ids.has(e.target))).toBe(true);
+    const parents = {};
+    example.edges.forEach(e => { parents[e.target] = (parents[e.target] || 0) + 1; });
+    example.nodes.filter(n => n.category !== 'central_topic').forEach(n => expect(parents[n.id]).toBe(1));
+    expect(findHiddenDetails(example)).toEqual([]);
+    const branches = example.nodes.filter(n => n.category === 'branch').map(n => n.label);
+    expect(branches).toEqual(expect.arrayContaining(['Clinical features', 'Management', 'Complications']));
+    // complications hang off the Complications branch, not Clinical features
+    const under = (branchLabel) => {
+      const b = example.nodes.find(n => n.label === branchLabel).id;
+      return example.edges.filter(e => e.source === b).map(e => example.nodes.find(n => n.id === e.target).label);
+    };
+    expect(under('Complications')).toEqual(['Necrotizing pancreatitis', 'ARDS']);
+    expect(under('Clinical features')).toEqual(['Epigastric pain radiating to the back', 'Nausea', 'Vomiting']);
+  });
+
+  test('the worked example passes the real validator (empty explanations allowed)', () => {
+    const { validateMindMap } = require('../services/ai/VisualizationValidator');
+    const v = validateMindMap(JSON.stringify(example), { allowAiContext: false });
+    expect(v.nodes.find(n => n.id === 'nausea').explanation).toBe('Nausea and vomiting.');
+  });
+});

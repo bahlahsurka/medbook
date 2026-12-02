@@ -376,6 +376,47 @@ describe('api/visualize.mjs — invalid Groq output never gets persisted', () =>
     expect(res.json.mock.calls[0][0].error).toBe('The AI had trouble structuring this diagram. Please try again.');
   });
 
+  test('a Mind Map that hides facts in an explanation is rejected, never saved', async () => {
+    const notes = 'Nicotine poisoning in children. Early phase: agitation, vomiting, tachycardia and seizures.';
+    GroqService.isConfigured.mockReturnValue(true);
+    GroqService.activeModel.mockReturnValue('openai/gpt-oss-20b');
+    GroqService.generate.mockResolvedValue(JSON.stringify({
+      centralTopic: 'Nicotine poisoning',
+      nodes: [
+        { id: 'central', label: 'Nicotine poisoning in children', explanation: '', category: 'central_topic', sourceType: 'entry', sourceRef: 'Nicotine poisoning in children' },
+        { id: 'early', label: 'Early phase', explanation: 'Agitation, vomiting, tachycardia and seizures.', category: 'branch', sourceType: 'entry', sourceRef: 'Early phase: agitation, vomiting, tachycardia and seizures' },
+      ],
+      edges: [{ source: 'central', target: 'early', relationship: 'has_phase', label: '' }],
+    }));
+    let upsertCalled = false;
+    createClient.mockReturnValue({
+      auth: { getUser: async () => ({ data: { user: { id: USER_ID } }, error: null }) },
+      from: (table) => {
+        if (table === 'entries') return makeQueryChain({ selectResult: { data: { id: ENTRY_ID, user_id: USER_ID, notes }, error: null } });
+        if (table === 'entry_visualizations') {
+          return {
+            select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+            insert: async () => ({ error: null }),
+            delete: () => ({ eq: () => ({ eq: () => ({ eq: async () => ({ error: null }), is: async () => ({ error: null }) }) }) }),
+            upsert: () => { upsertCalled = true; return { select: () => ({ single: async () => ({ data: null, error: null }) }) }; },
+          };
+        }
+        throw new Error('unexpected table');
+      },
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'mind_map' } });
+    await handler(req, res);
+    expect(upsertCalled).toBe(false);
+    expect(res.status).toHaveBeenCalledWith(502);
+    expect(res.json.mock.calls[0][0].kind).toBe('invalid_output');
+    // The server log says why, with counts only (no note text).
+    const logged = console.error.mock.calls.map(c => c.join(' ')).find(l => l.includes('hidden_details'));
+    expect(logged).toMatch(/4 facts hidden inside 1 node explanation/);
+    expect(logged).not.toMatch(/tachycardia/i);
+    console.error.mockRestore();
+  });
+
   test('Groq quota exhaustion maps to 429', async () => {
     const notes = 'A review long enough to pass the 40-character minimum length floor.';
     GroqService.isConfigured.mockReturnValue(true);
