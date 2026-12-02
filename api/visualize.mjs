@@ -279,8 +279,8 @@ export default async function handler(req, res) {
     } catch { /* best effort — the stale-claim timeout still self-heals */ }
   };
 
-  // ---- Generate through the shared provider chain (Groq → Gemini →
-  // Mistral, routed by request size — see aiRouter.js). The AI gets the
+  // ---- Generate through the shared provider chain (Groq first, then
+  // Mistral, then Gemini — see aiRouter.js). The AI gets the
   // compressed notes (headings/bullets/bold kept, highlights as ==…==);
   // validation and the quality checks still use the stored notes. A diagram
   // that fails validation on one provider is retried on the next. ----
@@ -294,6 +294,7 @@ export default async function handler(req, res) {
       feature: 'diagram',
       label: `diagram/${vizType}`,
       longNote: notes.length > LONG_NOTE_CHARS,
+      noteChars: notes.length,
       task: {
         systemInstruction: vizDef.systemInstruction,
         prompt: withHighlightInstruction(vizDef.buildPrompt(aiNotes, trimmedExtraContext), aiNotes),

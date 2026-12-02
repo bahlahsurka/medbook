@@ -122,7 +122,7 @@ describe('api/key-points.mjs — generation', () => {
     expect(res.json.mock.calls[0][0]).toMatchObject({ provider: 'groq', sourceNotesLength: notes.length });
   });
 
-  test('sends the FULL, untruncated review text, low reasoning effort and the Key Points answer cap', async () => {
+  test('sends the FULL, untruncated review text with Groq\'s own Key Points settings (medium reasoning, 4096 for a short note)', async () => {
     GroqService.isConfigured.mockReturnValue(true);
     GroqService.generate.mockResolvedValue(VALID_KEY_POINTS_JSON);
     GroqService.activeModel.mockReturnValue('openai/gpt-oss-20b');
@@ -133,7 +133,7 @@ describe('api/key-points.mjs — generation', () => {
 
     expect(GroqService.generate).toHaveBeenCalledWith(
       expect.stringContaining(NOTES),
-      expect.objectContaining({ reasoningEffort: 'low', maxCompletionTokens: 3000, schemaName: 'medbook_key_points' })
+      expect.objectContaining({ reasoningEffort: 'medium', maxCompletionTokens: 4096, schemaName: 'medbook_key_points' })
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

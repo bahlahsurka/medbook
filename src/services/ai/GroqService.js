@@ -208,15 +208,20 @@ async function attempt(userPrompt, signal, task = {}) {
     }
 
     // Per-minute TOKEN limit (TPM). The free tier allows ~8000 tokens per
-    // minute for the whole organization, and one diagram/analysis request
-    // can use more than that on its own: Groq answers either 413
-    // "Request too large … on tokens per minute" (code rate_limit_exceeded,
-    // type tokens) or 429 with no tokens left. Both clear within a minute,
-    // so generate() waits and retries once. The raw message (it names the
-    // Groq organization and a billing link) is never shown to users.
+    // minute for the whole organization.
+    //   - 413 "Request too large … on tokens per minute": this ONE request is
+    //     bigger than the whole per-minute allowance. Waiting can never make
+    //     it fit, so it is never retried: 'too_large', and the router moves
+    //     straight on to the next provider.
+    //   - 429 with no tokens left: earlier requests used up this minute. It
+    //     clears within the minute, so generate() may wait and retry once.
+    // The raw message (it names the Groq organization and a billing link) is
+    // never shown to users.
+    if (res.status === 413) {
+      throw new GroqError('The AI is busy right now. Please try again in a minute.', 'too_large');
+    }
     const retryAfterSec = parseFloat(res.headers.get('retry-after') || '');
-    const isTpm = res.status === 413
-      || (code === 'rate_limit_exceeded' && type === 'tokens')
+    const isTpm = (code === 'rate_limit_exceeded' && type === 'tokens')
       || (res.status === 429 && res.headers.get('x-ratelimit-remaining-requests') !== '0'
           && (res.headers.get('x-ratelimit-remaining-tokens') === '0' || type === 'tokens'));
     if (isTpm) {
@@ -341,10 +346,11 @@ const INVALID_OUTPUT_MAX_RETRIES = 1; // one immediate resample — see attempt(
  * passes its own values; everything else below (retry/backoff/error
  * mapping) applies identically regardless of which task this is.
  */
-// `waitOnBusy: false` (used when a backup provider is lined up) skips the
-// per-minute-token wait-and-retry and the invalid-output resample: both
-// spend the same tight per-minute budget, and the backup answers sooner.
-export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort, waitOnBusy = true } = {}) {
+// `maxTpmWaitMs` caps the per-minute-token wait: with a backup provider
+// lined up (aiRouter.js) Groq is only waited for when it says its minute
+// frees up within that time; otherwise the error goes straight back so the
+// backup can answer. Without a backup it is Groq's usual 3–20 s wait.
+export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort, maxTpmWaitMs = TPM_MAX_WAIT_MS } = {}) {
   if (!isConfigured()) {
     throw new GroqError('No Groq API key found. Set GROQ_API_KEY in Vercel (server-side only, no REACT_APP_ prefix).', 'config');
   }
@@ -361,17 +367,18 @@ export async function generate(userPrompt, { signal, systemInstruction, response
         await sleep(OVERLOAD_RETRY_DELAYS_MS[i]);
         continue;
       }
-      if (e.kind === 'invalid_output' && waitOnBusy && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
+      if (e.kind === 'invalid_output' && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
         invalidOutputRetries++;
         continue;
       }
       // Per-minute token limit: wait for the window to free up, then one
       // more try (bounded so the whole call stays well inside the
       // function's time limit).
-      if (e.kind === 'rate_tpm' && waitOnBusy && tpmRetries < TPM_MAX_RETRIES) {
+      if (e.kind === 'rate_tpm' && tpmRetries < TPM_MAX_RETRIES) {
+        const wantMs = Math.max(TPM_MIN_WAIT_MS, e.retryAfterMs ?? TPM_DEFAULT_WAIT_MS);
+        if (maxTpmWaitMs < TPM_MAX_WAIT_MS && wantMs > maxTpmWaitMs) throw e; // backup answers sooner
         tpmRetries++;
-        const waitMs = Math.min(TPM_MAX_WAIT_MS, Math.max(TPM_MIN_WAIT_MS, e.retryAfterMs ?? TPM_DEFAULT_WAIT_MS));
-        await sleep(waitMs);
+        await sleep(Math.min(TPM_MAX_WAIT_MS, wantMs));
         continue;
       }
       throw e;
