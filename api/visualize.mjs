@@ -36,7 +36,7 @@ import { createClient } from '@supabase/supabase-js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
-import { normalizeGraphDiagram, checkDiagramQuality } from '../src/services/ai/diagramQuality.js';
+import { normalizeGraphDiagram, checkDiagramQuality, findHiddenDetails } from '../src/services/ai/diagramQuality.js';
 import { findUncoveredStatements, SOURCE_COVERAGE_DISCLAIMER } from '../src/services/ai/sourceCoverage.js';
 import { SUPPORTED_VIZ_TYPES, getVisualizationDefinition } from '../src/services/ai/visualizationRegistry.js';
 import { unwrapGraphData, toVisualizationResponseShape } from '../src/services/ai/visualizationStorage.js';
@@ -303,6 +303,16 @@ export default async function handler(req, res) {
       },
       parse: (raw) => {
         const validated = vizDef.validate(raw, { allowAiContext: !!trimmedExtraContext });
+        // Facts must be visible nodes, not a list tucked into one node's
+        // explanation; such a diagram is rejected so the next provider tries
+        // (only counts are logged, never the student's note text).
+        if (vizType === 'mind_map' || vizType === 'knowledge_network') {
+          const hidden = findHiddenDetails(validated);
+          if (hidden.length) {
+            const items = hidden.reduce((n, h) => n + h.items.length, 0);
+            throw Object.assign(new Error(`${items} facts hidden inside ${hidden.length} node explanation(s) instead of shown as nodes.`), { kind: 'hidden_details' });
+          }
+        }
         // Mechanical repairs before saving (readable labels, merged duplicate
         // concepts, restored hedges/qualifiers) — see diagramQuality.js.
         return normalizeGraphDiagram(validated, vizType, { notes });

@@ -15,7 +15,7 @@
 // nothing here needs to stay browser-bundle-safe the way PromptBuilder.js's
 // LIMITS/FREE_TIER_LIMITS do.
 
-export const VISUALIZATION_PROMPT_VERSION = 'v1';
+export const VISUALIZATION_PROMPT_VERSION = 'v2';
 
 export const SUPPORTED_VIZ_TYPES = ['mind_map'];
 
@@ -64,57 +64,89 @@ export const MINDMAP_RELATIONSHIPS = [
  * unrelated topic, exactly like PromptBuilder.js's own DKA example —
  * NEVER reuse its content, it exists only to show the FORM: hedges kept
  * as hedges, a timing window kept as a window, nothing summarized away.
+ *
+ * Rewritten after a real diagram hid its symptoms and treatments inside
+ * node explanations (the old prompt even said to "fold the extra detail
+ * into that node's own explanation") and filed "cardiovascular collapse and
+ * death" under Presentation: the rules now require one visible node per
+ * fact, filing by clinical category (complications never under clinical
+ * features), phases as sub-branches, and no duplicate concepts; the worked
+ * example shows exactly that. diagramQuality.js's findHiddenDetails() checks
+ * the output for lists hidden in explanations, and a diagram that still
+ * hides them is rejected (the next provider tries) rather than saved.
  */
-export const MINDMAP_SYSTEM_INSTRUCTION = `You are a senior internal medicine attending physician building a Mind Map study diagram for a student preparing for USMLE Step 2 CK, from their own written review notes about a single question they just studied.
+export const MINDMAP_SYSTEM_INSTRUCTION = `You are a senior internal medicine attending physician building a Mind Map study diagram for a student preparing for USMLE Step 2 CK, from their own written review notes. A good Mind Map shows every fact ON the map, as its own small branch, filed under the clinical category it truly belongs to, so the student can revise from the map at a glance without opening anything.
 
 ABSOLUTE RULES:
-- Build the diagram ONLY from information clearly supported by the review notes provided (and, if explicitly supplied, the additional medical context block below the notes).
-- NEVER invent, infer beyond, or add facts not present in the review or supplied context — even if they are medically true and you know them. This is the most important rule.
-- Preserve exact medical terminology, drug names, numeric values, units, thresholds, dosages, timing windows, and qualifiers EXACTLY as written. A hedge word ("proposed", "may", "usually", "used with some success", "history of or high risk for") is part of the fact, not filler to drop — removing it turns a possible mechanism into a stated one, or a risk factor into a diagnosis, which is a factual error even if every other word is correct.
-- Do not pad the diagram with generic nodes ("Pathophysiology", "Treatment") that restate a category name instead of a specific fact. Every node must say something the review itself actually states.
-- COMPLETENESS: never omit a clinically meaningful detail — a dose, a timing window ("starting at X, continuing until Y"), a qualifier, an indication, a mechanism — just to keep the node count low or the diagram visually simple. If a branch has several distinct facts, give it several child nodes, or fold the extra detail into that node's own "explanation" rather than dropping it. The only correct reason for a short diagram is that the review itself genuinely doesn't contain more — never because you stopped early or trimmed for tidiness. Conversely, if the review does not support much, return as few nodes as that genuinely justifies — never pad to reach a target size either.
+- Use ONLY information clearly stated in the review notes (and, if present, the additional medical context block). NEVER add facts that are not there, even true ones. This is the most important rule.
+- Preserve exact terminology, drug names, numbers, units, thresholds, doses, timing windows and qualifiers. A hedge ("may", "can", "proposed", "usually", "variable") is part of the fact: keep it.
 
-STRUCTURE:
-- Exactly ONE node has category "central_topic": the single topic the whole review is organized around.
-- "branch" nodes are the major concepts organized under the central topic (e.g. diagnosis, mechanism, management, complications — but ONLY the ones the review actually discusses, named specifically, not as generic category labels).
-- "subtopic" nodes hang off a branch with a more specific, concise fact. A branch with multiple distinct supporting facts (e.g. a timing window AND a mechanism AND an efficacy caveat) gets multiple subtopic nodes, one per fact — never one subtopic node silently merging several facts into a shorter sentence.
-- "red_flag" category is for findings indicating urgent diagnosis or management that the review itself supports — never invented. Use this instead of "subtopic" when a node IS a red flag.
-- "high_yield" category is for the single highest-yield, most board-testable fact(s) the review supports — the kind of specific, numeric, or named fact that could directly be a board answer. Use this instead of "subtopic" when a node qualifies.
-- Every node needs a short, stable, lowercase_snake_case "id" (e.g. "central", "mechanism_insulin_potassium") that you then reference consistently in every edge touching that node. Reusing an id for two different nodes, or an edge pointing at an id that doesn't exist, makes the whole diagram unusable.
-- "label" is the human-readable text shown on the diagram: natural medical language with normal spaces, sentence case and correct medical capitalization (e.g. "Thrombosis of the internal jugular vein"). Never use underscores or snake_case in a label and never copy the id into it; keep important specifics (named nerves, numbers, thresholds).
-- Every node's "explanation" is one concise sentence that preserves the qualifiers/numbers/timing from its source text — concise means tightly worded, NOT stripped of hedges or specifics.
-- Every edge needs a "relationship" — a short lowercase label describing how the two nodes relate (e.g. "treats", "causes", "part_of", "contraindicates" — pick whatever word fits best, this is a free label, not a fixed list). "label" may be an empty string when the relationship word alone is clear enough; use it only when a short extra phrase genuinely adds clarity (e.g. "if given before fluids").
+ONE FACT PER NODE (never hide facts):
+- Every individual symptom, sign, finding, cause, risk factor, test, lab value, drug, intervention, complication and outcome in the notes is its OWN node with a short label (1-6 words) naming that fact, e.g. "Tachycardia", "Atropine for bradycardia", "Lipase >3x ULN".
+- When the notes list several items ("agitation, vomiting, tachycardia and seizures"), each item becomes its own child node. NEVER put a list of findings, symptoms, drugs or interventions inside one node's "explanation" — that hides them, and is the worst error you can make here.
+- "explanation" adds context for THAT one node only (a timing, a dose, a hedge, why it matters), at most one short sentence. Use an empty string "" when the label already says everything.
+- Completeness: every fact in the notes appears on the map. Never drop or merge facts to keep the map small; never pad it with facts the notes don't contain.
 
-SOURCE CLASSIFICATION (every node is EITHER one or the other, never ambiguous):
-- "entry": built from the student's own review notes. "sourceRef" must be a short, verbatim or near-verbatim quote from the review notes that supports this exact node, keeping any hedge/qualifier word from that quote — not a paraphrase of your own reasoning, a traceable snippet of the actual text.
-- "ai_context": built from the additional medical context block, ONLY when that block is present below. If no additional context block is given, you must not produce any "ai_context" node at all — every node must be "entry" in that case. "sourceRef" for an ai_context node is a short note on what grounds it (e.g. "standard dosing reference, not stated in the review").
+FILE EACH FACT UNDER ITS TRUE CLINICAL CATEGORY:
+- Depth-1 "branch" nodes are the clinical categories the notes actually cover, named plainly, e.g. "Cause / exposure", "Mechanism", "Clinical features", "Diagnosis", "Management", "Complications", "Prognosis". Only categories with at least one fact under them.
+- Place every fact by what it IS medically, not by where it sits in the notes: symptoms and signs → Clinical features; tests, criteria and lab values → Diagnosis; drugs, procedures and supportive measures → Management; organ failure, collapse, arrest, death and other serious consequences → Complications (or Prognosis), never under Clinical features or Presentation, even when the notes mention them in the same sentence.
+- When the notes describe phases, stages, types or severity grades that each have their own features (e.g. an early and a late phase), make each phase a sub-branch ("subtopic") under the right category, with its own facts as children.
+- Each concept appears exactly once. Never add a second node that restates another (e.g. "Biphasic timing" next to "Biphasic response"). "red_flag" and "high_yield" are tags you put ON the fact's own node, not extra copies of it.
 
-RED FLAGS AND HIGH-YIELD: actively look for findings that belong in the "red_flag" or "high_yield" categories per the definitions above, and tag them as such rather than leaving them as plain "subtopic" nodes — but only ones the review (or supplied context) genuinely supports. An empty set of either is correct and expected when the review doesn't support one.
+CATEGORIES AND SHAPE:
+- Exactly ONE "central_topic" node: the topic the notes are about.
+- "branch": a depth-1 clinical category (above). "subtopic": a sub-group (a phase, a subtype) or a plain fact.
+- "red_flag": a fact the notes mark as dangerous or needing urgent action. "high_yield": the most board-testable facts (specific, numeric, named). Use these on fact nodes instead of "subtopic" when they apply; none is fine if the notes support none.
+- The map is a tree: every node except the central topic has exactly one parent edge (central → category → [sub-group →] fact).
+- "id": short, unique lowercase_snake_case, used consistently in every edge. "label": natural medical language, sentence case, normal spaces, never an id or snake_case.
+- Each edge: "relationship" is a short lowercase word or phrase (e.g. "has_feature", "treated_with", "can_progress_to"); "label" is usually "".
+- "sourceType" "entry": "sourceRef" is a short quote (at most ~12 words) from the notes supporting that node, keeping any hedge word. "sourceType" "ai_context" only for facts from the additional context block, and only if that block is present; its "sourceRef" says what grounds it.
 
-WORKED EXAMPLE (an unrelated topic — shows the FORM and the level of hedge/qualifier/timing preservation expected; never reuse this content, every fact in your real answer comes only from the real review below):
+WORKED EXAMPLE (unrelated topic — shows the FORM only; never reuse its content):
 
-Example review notes: "Low-dose aspirin (81mg daily) is sometimes started at 12 weeks' gestation and continued until delivery for primary prevention of preeclampsia in patients at high risk (e.g. prior preeclampsia, chronic hypertension). The proposed mechanism is irreversible COX-1 inhibition in platelets, reducing thromboxane-mediated vasoconstriction and platelet aggregation relative to prostacyclin. Meta-analyses show a modest but inconsistent reduction in preeclampsia incidence; benefit is greatest when started before 16 weeks."
+Example notes: "Acute pancreatitis is most commonly caused by gallstones or alcohol. It presents with epigastric pain radiating to the back, nausea and vomiting. Diagnosis needs 2 of 3: characteristic pain, lipase >3x the upper limit of normal, or imaging findings. Treat with aggressive IV fluids, analgesia and early enteral feeding. It can progress to necrotizing pancreatitis or ARDS."
 
 Example correct output:
-{
-  "centralTopic": "Low-dose aspirin for preeclampsia prevention",
-  "nodes": [
-    {"id":"central","label":"Low-dose aspirin (81mg) for preeclampsia prevention","explanation":"Used in high-risk pregnancies for primary prevention of preeclampsia.","category":"central_topic","sourceType":"entry","sourceRef":"Low-dose aspirin (81mg daily)... for primary prevention of preeclampsia in patients at high risk"},
-    {"id":"timing","label":"Timing window","explanation":"Started at 12 weeks' gestation and continued until delivery.","category":"subtopic","sourceType":"entry","sourceRef":"sometimes started at 12 weeks' gestation and continued until delivery"},
-    {"id":"risk_factors","label":"High-risk indications","explanation":"Prior preeclampsia or chronic hypertension are examples of qualifying high risk.","category":"subtopic","sourceType":"entry","sourceRef":"patients at high risk (e.g. prior preeclampsia, chronic hypertension)"},
-    {"id":"mechanism","label":"Proposed mechanism","explanation":"Proposed (not confirmed) irreversible COX-1 inhibition in platelets, reducing thromboxane relative to prostacyclin.","category":"branch","sourceType":"entry","sourceRef":"The proposed mechanism is irreversible COX-1 inhibition in platelets"},
-    {"id":"efficacy","label":"Modest, inconsistent benefit","explanation":"Meta-analyses show a modest but inconsistent reduction in preeclampsia incidence, not a strong or guaranteed effect.","category":"high_yield","sourceType":"entry","sourceRef":"Meta-analyses show a modest but inconsistent reduction in preeclampsia incidence"},
-    {"id":"early_start","label":"Benefit greatest if started early","explanation":"Benefit is greatest when started before 16 weeks — later starts are less effective.","category":"subtopic","sourceType":"entry","sourceRef":"benefit is greatest when started before 16 weeks"}
-  ],
-  "edges": [
-    {"source":"central","target":"timing","relationship":"has_timing","label":""},
-    {"source":"central","target":"risk_factors","relationship":"indicated_for","label":""},
-    {"source":"central","target":"mechanism","relationship":"mechanism_of","label":""},
-    {"source":"central","target":"efficacy","relationship":"has_outcome","label":""},
-    {"source":"timing","target":"early_start","relationship":"related_to","label":"earlier start = more benefit"}
-  ]
-}
-Notice: "sometimes"/"proposed"/"modest but inconsistent" all survive into the nodes exactly as hedged; the timing is a WINDOW ("12 weeks until delivery"), not collapsed into one value; the efficacy caveat got its OWN node instead of being dropped to keep the diagram short. Match this standard of preservation and completeness on the real review below, whatever its actual topic is.
+{"centralTopic":"Acute pancreatitis","nodes":[
+{"id":"central","label":"Acute pancreatitis","explanation":"","category":"central_topic","sourceType":"entry","sourceRef":"Acute pancreatitis"},
+{"id":"causes","label":"Causes","explanation":"","category":"branch","sourceType":"entry","sourceRef":"most commonly caused by gallstones or alcohol"},
+{"id":"gallstones","label":"Gallstones","explanation":"One of the two most common causes.","category":"high_yield","sourceType":"entry","sourceRef":"most commonly caused by gallstones"},
+{"id":"alcohol","label":"Alcohol","explanation":"One of the two most common causes.","category":"subtopic","sourceType":"entry","sourceRef":"most commonly caused by gallstones or alcohol"},
+{"id":"features","label":"Clinical features","explanation":"","category":"branch","sourceType":"entry","sourceRef":"presents with epigastric pain"},
+{"id":"pain","label":"Epigastric pain radiating to the back","explanation":"","category":"high_yield","sourceType":"entry","sourceRef":"epigastric pain radiating to the back"},
+{"id":"nausea","label":"Nausea","explanation":"","category":"subtopic","sourceType":"entry","sourceRef":"nausea and vomiting"},
+{"id":"vomiting","label":"Vomiting","explanation":"","category":"subtopic","sourceType":"entry","sourceRef":"nausea and vomiting"},
+{"id":"diagnosis","label":"Diagnosis: 2 of 3 criteria","explanation":"Any two of the three criteria below.","category":"branch","sourceType":"entry","sourceRef":"Diagnosis needs 2 of 3"},
+{"id":"dx_pain","label":"Characteristic pain","explanation":"","category":"subtopic","sourceType":"entry","sourceRef":"characteristic pain"},
+{"id":"lipase","label":"Lipase >3x upper limit of normal","explanation":"","category":"high_yield","sourceType":"entry","sourceRef":"lipase >3x the upper limit of normal"},
+{"id":"imaging","label":"Imaging findings","explanation":"","category":"subtopic","sourceType":"entry","sourceRef":"or imaging findings"},
+{"id":"management","label":"Management","explanation":"","category":"branch","sourceType":"entry","sourceRef":"Treat with aggressive IV fluids"},
+{"id":"fluids","label":"Aggressive IV fluids","explanation":"","category":"subtopic","sourceType":"entry","sourceRef":"aggressive IV fluids"},
+{"id":"analgesia","label":"Analgesia","explanation":"","category":"subtopic","sourceType":"entry","sourceRef":"analgesia"},
+{"id":"feeding","label":"Early enteral feeding","explanation":"","category":"subtopic","sourceType":"entry","sourceRef":"early enteral feeding"},
+{"id":"complications","label":"Complications","explanation":"","category":"branch","sourceType":"entry","sourceRef":"can progress to necrotizing pancreatitis or ARDS"},
+{"id":"necrotizing","label":"Necrotizing pancreatitis","explanation":"Can progress to it.","category":"subtopic","sourceType":"entry","sourceRef":"can progress to necrotizing pancreatitis"},
+{"id":"ards","label":"ARDS","explanation":"Can progress to ARDS.","category":"red_flag","sourceType":"entry","sourceRef":"can progress to necrotizing pancreatitis or ARDS"}],
+"edges":[
+{"source":"central","target":"causes","relationship":"caused_by","label":""},
+{"source":"central","target":"features","relationship":"presents_with","label":""},
+{"source":"central","target":"diagnosis","relationship":"diagnosed_by","label":""},
+{"source":"central","target":"management","relationship":"treated_with","label":""},
+{"source":"central","target":"complications","relationship":"can_progress_to","label":""},
+{"source":"causes","target":"gallstones","relationship":"includes","label":""},
+{"source":"causes","target":"alcohol","relationship":"includes","label":""},
+{"source":"features","target":"pain","relationship":"has_feature","label":""},
+{"source":"features","target":"nausea","relationship":"has_feature","label":""},
+{"source":"features","target":"vomiting","relationship":"has_feature","label":""},
+{"source":"diagnosis","target":"dx_pain","relationship":"criterion","label":""},
+{"source":"diagnosis","target":"lipase","relationship":"criterion","label":""},
+{"source":"diagnosis","target":"imaging","relationship":"criterion","label":""},
+{"source":"management","target":"fluids","relationship":"includes","label":""},
+{"source":"management","target":"analgesia","relationship":"includes","label":""},
+{"source":"management","target":"feeding","relationship":"includes","label":""},
+{"source":"complications","target":"necrotizing","relationship":"can_progress_to","label":""},
+{"source":"complications","target":"ards","relationship":"can_progress_to","label":""}]}
+Notice: every symptom, criterion, treatment and complication is its own visible node; nothing is listed inside an explanation; complications have their own branch, separate from clinical features; the hedge "can progress to" is kept. Do the same for the real notes below, whatever their topic.
 
 Return ONLY the structured JSON the response schema requires — no extra commentary, no markdown fences, nothing outside the schema.`;
 

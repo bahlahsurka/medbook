@@ -121,6 +121,82 @@ export function normalizeGraphDiagram(diagram, vizType, { notes } = {}) {
   return { ...diagram, nodes, edges };
 }
 
+// ── Hidden details ────────────────────────────────────────────────────────
+// A Mind Map / Knowledge Network must show each finding, drug or
+// intervention as its own node. A node whose explanation is really a LIST
+// ("Agitation, nausea/vomiting, tachycardia, seizures…", or "(eg,
+// bradycardia, hypotension, coma)") whose items are NOT nodes anywhere else
+// has hidden those facts behind a tap. findHiddenDetails() returns each such
+// node with the hidden items; api/visualize.mjs rejects that diagram so the
+// next provider tries, instead of saving it.
+
+const LIST_LEAD_IN = /^(?:.*?\b(?:include|includes|including|such as|e\.?g\.?|eg|i\.?e\.?|like|namely)\b[,:]?\s*|.*?:\s+)/i;
+const MAX_ITEM_WORDS = 6;
+// Parts like "over 10 minutes", "given IV" or "1 g" describe how/when, not a
+// separate finding; they never count as list items.
+const NOT_AN_ITEM = /^(?:given|over|for|with|at|in|within|by|after|before|until|from|to|then|which|that|but|while|when|if|as|via|per|usually|often|especially|typically|mostly|starting|continued|continuing|up)\b/i;
+const isItemLike = (p) => !NOT_AN_ITEM.test(p) && /[a-z]{3,}/i.test(p.replace(/\b(?:mg|mcg|kg|ml|mmol|meq|mmhg|hrs?|hours?|min(?:utes?)?|days?|weeks?)\b/gi, ''));
+
+function splitList(text) {
+  let t = String(text || '').trim().replace(/[.;:!?]+$/, '');
+  if (!t) return [];
+  if (LIST_LEAD_IN.test(t)) {
+    const rest = t.replace(LIST_LEAD_IN, '');
+    if (rest && rest !== t && /[,;]/.test(rest)) t = rest;
+  }
+  let parts = t.split(/\s*[,;]\s*/).map(p => p.replace(/^(?:and|or|and\/or)\s+/i, '').trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    // "a, b and c": the last part holds two items.
+    const last = parts[parts.length - 1];
+    const m = last.match(/^(.+?)\s+(?:and|or)\s+(.+)$/i);
+    if (m && last.split(/\s+/).length <= MAX_ITEM_WORDS) parts = [...parts.slice(0, -1), m[1], m[2]];
+  }
+  return parts;
+}
+
+// The lists inside one explanation: each parenthetical, and each sentence.
+function listsIn(explanation) {
+  const text = String(explanation || '');
+  const chunks = [];
+  for (const m of text.matchAll(/\(([^()]*)\)/g)) chunks.push(m[1]);
+  chunks.push(...text.replace(/\([^()]*\)/g, ' ').split(/(?<=[.!?])\s+/));
+  const lists = [];
+  for (const chunk of chunks) {
+    const parts = splitList(chunk);
+    if (parts.length < 3) continue;
+    const short = parts.filter(p => p.split(/\s+/).length <= MAX_ITEM_WORDS && isItemLike(p));
+    if (short.length >= 3 && short.length >= parts.length - 1) lists.push(short);
+  }
+  return lists;
+}
+
+function shownAsNode(item, labelStems) {
+  const s = contentStems(item);
+  if (!s.length) return true; // nothing meaningful to check (e.g. "N/V")
+  return labelStems.some(ls => {
+    if (!ls.length) return false;
+    const shared = ls.filter(w => s.includes(w)).length;
+    return shared > 0 && (shared === ls.length || shared / s.length >= 0.5);
+  });
+}
+
+/**
+ * @param {{nodes:Array}} diagram
+ * @returns {Array<{id:string, label:string, items:string[]}>} nodes hiding ≥2 list items
+ */
+export function findHiddenDetails(diagram) {
+  const nodes = Array.isArray(diagram?.nodes) ? diagram.nodes : [];
+  const found = [];
+  for (const n of nodes) {
+    const others = nodes.filter(o => o !== n).map(o => contentStems(o.label));
+    for (const list of listsIn(n.explanation)) {
+      const hidden = list.filter(item => !shownAsNode(item, others));
+      if (hidden.length >= 2) { found.push({ id: n.id, label: n.label, items: hidden }); break; }
+    }
+  }
+  return found;
+}
+
 // Is the quote introduced by a hedge in the notes ("…potentially resulting in <quote>")?
 function hedgedBefore(notes, quote) {
   const n = String(notes || '').replace(/\*\*|\{\{\/?[a-z]+\}\}/gi, '');
@@ -188,6 +264,14 @@ export function checkDiagramQuality(notes, diagram, vizType, { max = 8 } = {}) {
         return T && ((sa.some(w => S.has(w)) && sb.some(w => T.has(w))) || (sb.some(w => S.has(w)) && sa.some(w => T.has(w))));
       });
       if (!together && !adjacent) warnings.push(`The link "${name(a)}" → "${name(b)}" isn't stated together in your notes.`);
+    }
+  }
+
+  // Facts listed inside an explanation instead of shown as their own nodes
+  // (diagrams saved before this was checked at generation time).
+  if (vizType === 'mind_map' || vizType === 'knowledge_network') {
+    for (const h of findHiddenDetails(diagram)) {
+      warnings.unshift(`"${name(h)}" lists ${h.items.length} facts inside its explanation instead of showing them as branches. Regenerate to show them.`);
     }
   }
 

@@ -147,3 +147,41 @@ describe('rendering a saved diagram (display-only normalization)', () => {
     expect(Math.max(...chains)).toBeLessThan(Math.min(...findings));
   });
 });
+
+describe('findHiddenDetails — facts listed inside an explanation instead of shown as nodes', () => {
+  const { findHiddenDetails } = require('../services/ai/diagramQuality');
+  // The diagram a student actually got (nicotine poisoning in children).
+  const real = { nodes: [
+    { id: 'c', label: 'Nicotine poisoning in children', explanation: 'Nicotine poisoning in children.' },
+    { id: 'p', label: 'Presentation', explanation: 'Biphasic presentation.' },
+    { id: 'cv', label: 'Cardiovascular collapse and death', explanation: 'Severe ingestions can lead to cardiovascular collapse and death.' },
+    { id: 'e', label: 'Early phase (<1 hr) – stimulatory', explanation: 'Agitation, nausea/vomiting, hypertension, tachycardia, myoclonus, seizures from sympathetic stimulation.' },
+    { id: 'l', label: 'Late phase (~1-4 hr) – inhibitory', explanation: 'Late phase (~1-4 hr) is the inhibitory phase. Larger concentrations of nicotine overwhelm the nicotinic receptors, resulting in functional inhibition that can manifest as delayed parasympathetic effects (eg, bradycardia, hypotension, coma) and neuromuscular blockade (eg, muscle paralysis, weakness).' },
+    { id: 's', label: 'Supportive treatment', explanation: 'Intravenous fluids, airway management, benzodiazepines for seizures, atropine for bradycardia and muscarinic symptoms.' },
+  ] };
+
+  test('flags each node hiding a list, with the hidden items', () => {
+    const found = findHiddenDetails(real);
+    expect(found.map(f => f.id)).toEqual(['e', 'l', 's']);
+    expect(found[0].items).toEqual(['Agitation', 'nausea/vomiting', 'hypertension', 'tachycardia', 'myoclonus', 'seizures from sympathetic stimulation']);
+    expect(found[1].items).toEqual(['bradycardia', 'hypotension', 'coma']);
+  });
+
+  test('passes once every item is its own node', () => {
+    const items = ['Agitation', 'Nausea and vomiting', 'Hypertension', 'Tachycardia', 'Myoclonus', 'Seizures', 'Bradycardia',
+      'Hypotension', 'Coma', 'Intravenous fluids', 'Airway management', 'Benzodiazepines for seizures', 'Atropine for bradycardia'];
+    expect(findHiddenDetails({ nodes: [...real.nodes, ...items.map((label, i) => ({ id: `x${i}`, label, explanation: '' }))] })).toEqual([]);
+  });
+
+  test('ordinary sentences, doses and timings are not lists', () => {
+    const prose = ['Compensatory neurohormonal activation keeps blood pressure up short-term, but it also drives remodeling.',
+      'Started at 12 weeks\' gestation and continued until delivery.', 'Stabilizes cardiac membrane within minutes; does not lower serum K+.',
+      'Given IV, 1 g, over 10 minutes.', 'Most common in children under 5, especially toddlers.', 'Can progress to ARDS.'];
+    expect(findHiddenDetails({ nodes: prose.map((explanation, i) => ({ id: `p${i}`, label: `Node ${i}`, explanation })) })).toEqual([]);
+  });
+
+  test('saved diagrams that hide facts get a warning to regenerate', () => {
+    const w = checkDiagramQuality('notes', { ...real, edges: [] }, 'mind_map');
+    expect(w[0]).toMatch(/lists \d facts inside its explanation instead of showing them as branches\. Regenerate to show them\./);
+  });
+});
