@@ -18,6 +18,7 @@
 // Both are heuristics. Neither can establish medical accuracy — they only
 // catch shape and wording problems that are visible programmatically.
 import { humanizeLabel, conceptKey, isMachineLabel } from './diagramLabels.js';
+import { quoteInNotes } from './knowledgeNetworkQuality.js';
 
 const GRAPH_TYPES = new Set(['mind_map', 'knowledge_network', 'clinical_flowchart', 'mechanism_diagram']);
 export const isGraphVizType = (t) => GRAPH_TYPES.has(t);
@@ -65,7 +66,8 @@ export function normalizeGraphDiagram(diagram, vizType, { notes } = {}) {
   let nodes = diagram.nodes.map(n => {
     const label = humanizeLabel(n.label, { sourceRef: n.sourceRef });
     let explanation = n.explanation;
-    if (n.sourceRef && n.sourceType !== 'user_added') {
+    // A Knowledge Network root quotes the entry TITLE, not the notes.
+    if (n.sourceRef && n.sourceType !== 'user_added' && n.category !== 'root') {
       const have = `${label} ${explanation || ''}`.toLowerCase();
       const missing = qualifiersOf(n.sourceRef).filter(q => !have.includes(q));
       if (missing.length || !String(explanation || '').trim() || isMachineLabel(explanation)) explanation = quoteAsSentence(n.sourceRef);
@@ -240,7 +242,7 @@ export function checkDiagramQuality(notes, diagram, vizType, { max = 8 } = {}) {
   }
 
   for (const n of nodes) {
-    if (n.sourceType !== 'entry' || !n.sourceRef) continue;
+    if (n.sourceType !== 'entry' || !n.sourceRef || n.category === 'root') continue;
     const ref = contentStems(n.sourceRef);
     if (ref.length >= 2) {
       const found = ref.filter(w => noteStems.has(w)).length / ref.length;
@@ -257,6 +259,14 @@ export function checkDiagramQuality(notes, diagram, vizType, { max = 8 } = {}) {
     for (const e of diagram.edges || []) {
       const a = byId.get(e.source), b = byId.get(e.target);
       if (!a || !b || a.sourceType !== 'entry' || b.sourceType !== 'entry') continue;
+      // Knowledge Network edges carry their own evidence quote (checked at
+      // generation); warn only if the notes no longer contain it.
+      if (typeof e.evidence === 'string' && e.evidence.trim()) {
+        if (!quoteInNotes(e.evidence, notes)) warnings.push(`The link "${name(a)}" → "${name(b)}" — its quote is no longer in your notes.`);
+        continue;
+      }
+      // The root is the entry's whole topic; every concept relates to it.
+      if (a.category === 'root' || b.category === 'root') continue;
       const sa = contentStems(`${a.label} ${a.sourceRef || ''}`), sb = contentStems(`${b.label} ${b.sourceRef || ''}`);
       const together = sentences.some(S => sa.some(w => S.has(w)) && sb.some(w => S.has(w)));
       const adjacent = sentences.some((S, i) => {
@@ -269,7 +279,8 @@ export function checkDiagramQuality(notes, diagram, vizType, { max = 8 } = {}) {
 
   // Facts listed inside an explanation instead of shown as their own nodes
   // (diagrams saved before this was checked at generation time).
-  if (vizType === 'mind_map' || vizType === 'knowledge_network') {
+  // (Mind Maps only: a Knowledge Network deliberately groups a long list into one node.)
+  if (vizType === 'mind_map') {
     for (const h of findHiddenDetails(diagram)) {
       warnings.unshift(`"${name(h)}" lists ${h.items.length} facts inside its explanation instead of showing them as branches. Regenerate to show them.`);
     }

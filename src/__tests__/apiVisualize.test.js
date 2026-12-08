@@ -583,3 +583,51 @@ describe('api/visualize.mjs — multi-type dispatch (Phase 3)', () => {
     expect(res.json.mock.calls[0][0].coverage.uncoveredStatements).toBeDefined();
   });
 });
+
+describe('api/visualize.mjs — Knowledge Network generation', () => {
+  const TITLE = "Well's Criteria for Next Best Step in Suspected PE";
+  const NOTES = 'Some patients may also experience unexplained syncope. ECG often shows a normal sinus rhythm or sinus tachycardia. ' +
+    'CT pulmonary angiography is the preferred method to confirm diagnosis.';
+  const node = (id, label, category = 'concept', sourceRef = label) => ({ id, label, explanation: '', category, sourceType: 'entry', sourceRef });
+  const KN_JSON = (rootLabel) => JSON.stringify({
+    topic: 'Suspected PE',
+    nodes: [node('root', rootLabel, 'root', TITLE), node('ecg', 'ECG findings', 'concept', 'ECG often shows a normal sinus rhythm'),
+      node('ctpa', 'CT pulmonary angiography', 'high_yield', 'CT pulmonary angiography is the preferred method'), node('syncope', 'Unexplained syncope')],
+    edges: [
+      { source: 'ctpa', target: 'root', relationship: 'preferred_to_confirm', evidence: 'CT pulmonary angiography is the preferred method to confirm diagnosis', directed: true },
+      { source: 'ecg', target: 'ctpa', relationship: 'suggests', evidence: 'ECG findings suggest the need for imaging', directed: true },
+      { source: 'syncope', target: 'ctpa', relationship: 'may indicate', evidence: 'Some patients may also experience unexplained syncope', directed: true },
+      { source: 'root', target: 'ctpa', relationship: 'confirmed by', evidence: 'CT pulmonary angiography is the preferred method to confirm diagnosis', directed: true },
+    ],
+  });
+  const setup = () => {
+    GroqService.isConfigured.mockReturnValue(true);
+    GroqService.activeModel.mockReturnValue('openai/gpt-oss-20b');
+    createClient.mockReturnValue(makeSupabaseMock({
+      entryResult: { data: { id: ENTRY_ID, user_id: USER_ID, title: TITLE, notes: NOTES }, error: null },
+      savedVizResult: { data: { id: 'viz-kn', entry_id: ENTRY_ID, viz_type: 'knowledge_network', source_content_hash: 'h', graph_data: {}, extra_context: null, ai_provider: 'groq', ai_model: 'm', created_at: 't0', updated_at: 't0' }, error: null },
+    }));
+  };
+
+  test('sends the entry title, and saves only edges whose evidence is in the notes — one per pair', async () => {
+    setup();
+    GroqService.generate.mockResolvedValue(KN_JSON('Suspected pulmonary embolism workup'));
+    const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'knowledge_network' } });
+    await handler(req, res);
+
+    expect(GroqService.generate.mock.calls[0][0]).toContain(`ENTRY TITLE (the root node names this topic): ${TITLE}`);
+    expect(res.status).toHaveBeenCalledWith(200);
+    const saved = writes.find(w => w[0] === 'upsert')[1].graph_data;
+    expect(saved.edges).toEqual([expect.objectContaining({ source: 'ctpa', target: 'root', relationship: 'preferred to confirm', label: '', directed: true })]);
+    expect(saved.nodes.map(n => n.id)).toEqual(['root', 'ecg', 'ctpa', 'syncope']); // unconnected concepts kept, not linked by a guess
+  });
+
+  test('a root that does not name the entry topic is never saved', async () => {
+    setup();
+    GroqService.generate.mockResolvedValue(KN_JSON('Use of clinical decision aids'));
+    const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'knowledge_network' } });
+    await handler(req, res);
+    expect(writes.some(w => w[0] === 'upsert')).toBe(false);
+    expect(res.status).not.toHaveBeenCalledWith(200);
+  });
+});

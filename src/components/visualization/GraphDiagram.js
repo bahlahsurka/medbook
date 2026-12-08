@@ -27,7 +27,7 @@ import EditableDiagramDetailPanel from './EditableDiagramDetailPanel';
 import { EDGE_TYPES } from './diagramEdges';
 import { applySelection } from './diagramSelection';
 import { diagramCss, prefersReducedMotion } from './diagramStyles';
-import { boundsOf, computeViewport, preferredCanvasHeight, maxCanvasHeight, ABSOLUTE_MIN_ZOOM } from './viewport';
+import { boundsOf, unionBounds, computeViewport, preferredCanvasHeight, maxCanvasHeight, ABSOLUTE_MIN_ZOOM } from './viewport';
 import { toneStyle } from './nodeTheme';
 import { addNode, updateNode, deleteNode, addEdge as addDiagramEdge, updateEdge, deleteEdge, moveNode } from './graphDiagramEdits';
 import { CATEGORY_OPTIONS_BY_TYPE, DEFAULT_CATEGORY_BY_TYPE } from './graphCategories';
@@ -96,7 +96,9 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
     return () => { cancelled = true; };
   }, [diagram, t, opts, config]);
 
-  const bounds = useMemo(() => (base ? boundsOf(base.flowNodes) : null), [base]);
+  // Content = nodes plus any edge labels laid out outside them (meta.labelRects).
+  const contentBounds = useCallback((b) => unionBounds(boundsOf(b.flowNodes), b.meta?.labelRects), []);
+  const bounds = useMemo(() => (base ? contentBounds(base) : null), [base, contentBounds]);
   useEffect(() => { if (bounds) onBounds(bounds); }, [bounds, onBounds]);
 
   const view = useMemo(() => (base && !editable ? applySelection(base.flowNodes, base.flowEdges, selectedId) : null), [base, editable, selectedId]);
@@ -126,11 +128,11 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
     const fn = focusId && base.flowNodes.find(n => n.id === focusId);
     const focus = fn ? { x: fn.position.x + (fn.data.width || 0) / 2, y: fn.position.y + (fn.data.height || 0) / 2 } : undefined;
     const align = config.alignFor ? config.alignFor(base.meta || {}) : { alignX: config.alignX, alignY: config.alignY };
-    const vp = computeViewport({ bounds: boundsOf(base.flowNodes), width: size.width, height: size.height, insets, mode, focus, ...align });
+    const vp = computeViewport({ bounds: contentBounds(base), width: size.width, height: size.height, insets, mode, focus, minZoom: config.minInitialZoom, ...align });
     rf.setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom }, { duration: animate && !reduced ? 260 : 0 });
     lastMode.current = mode;
     setPartial(!vp.fitsAll);
-  }, [base, size, insets, config, diagram, rf, reduced]);
+  }, [base, size, insets, config, diagram, rf, reduced, contentBounds]);
 
   const ready = !!base;
   useEffect(() => {
@@ -159,8 +161,8 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
     if (editable) onDraftChange(moveNode(diagram, node.id, node.position));
   }, [editable, diagram, onDraftChange]);
   const onConnect = useCallback((params) => {
-    if (editable) onDraftChange(addDiagramEdge(diagram, params.source, params.target));
-  }, [editable, diagram, onDraftChange]);
+    if (editable) onDraftChange(addDiagramEdge(diagram, params.source, params.target, { uniquePairs: !!config.uniquePairs }));
+  }, [editable, diagram, onDraftChange, config.uniquePairs]);
   const handleAddNode = useCallback(() => {
     const { diagram: next, id } = addNode(diagram, { category: DEFAULT_CATEGORY_BY_TYPE[config.vizType] });
     onDraftChange(next);
@@ -269,7 +271,7 @@ export default function GraphDiagram({ diagram, editable = false, onDraftChange,
   }, [isFullscreen]);
 
   const height = bounds && size?.width
-    ? preferredCanvasHeight({ bounds, width: size.width, insets: insetsFor(size.width, false), viewportHeight: window.innerHeight })
+    ? preferredCanvasHeight({ bounds, width: size.width, insets: insetsFor(size.width, false), viewportHeight: window.innerHeight, minZoom: config.minInitialZoom })
     : 340;
 
   // The SAME element switches between inline and fullscreen styling, so the

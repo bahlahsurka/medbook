@@ -7,9 +7,10 @@
 //
 //  - 'branch': tree/chain curve leaving each node from the side that faces
 //    the other (Mind Map, Mechanism Diagram).
-//  - 'link':   straight border-to-border line (Knowledge Network).
+//  - 'link':   straight border-to-border line.
 //  - 'routed': ELK's own orthogonal route with ELK-placed label (Clinical
-//    Flowchart); falls back to a 'branch' curve as soon as either endpoint
+//    Flowchart, Knowledge Network — which may put the arrow at the start
+//    when an edge is laid out against its direction); falls back to a 'branch' curve as soon as either endpoint
 //    is no longer where ELK put it (dragged or manually positioned).
 import { memo } from 'react';
 import { BaseEdge, EdgeLabelRenderer, useInternalNode } from '@xyflow/react';
@@ -86,7 +87,7 @@ export const LinkEdge = memo(function LinkEdge({ id, source, target, style, mark
 
 const near = (p, q) => p && q && Math.abs(p.x - q.x) < 0.5 && Math.abs(p.y - q.y) < 0.5;
 
-export const RoutedEdge = memo(function RoutedEdge({ id, source, target, style, markerEnd, label, labelStyle, data }) {
+export const RoutedEdge = memo(function RoutedEdge({ id, source, target, style, markerEnd, markerStart, label, labelStyle, data }) {
   const sNode = useInternalNode(source);
   const tNode = useInternalNode(target);
   const a = rectOf(sNode), b = rectOf(tNode);
@@ -97,7 +98,7 @@ export const RoutedEdge = memo(function RoutedEdge({ id, source, target, style, 
     const labelPos = lb ? { x: lb.x + lb.width / 2, y: lb.y + lb.height / 2 } : polylineMidpoint(data.points);
     return (
       <>
-        <BaseEdge id={id} path={data.smooth ? smoothPath(data.points) : roundedPolylinePath(data.points, 9)} style={edgeStyle(style, data)} markerEnd={markerEnd} interactionWidth={14} />
+        <BaseEdge id={id} path={data.smooth ? smoothPath(data.points) : roundedPolylinePath(data.points, 9)} style={edgeStyle(style, data)} markerEnd={markerEnd} markerStart={markerStart} interactionWidth={14} />
         <EdgeLabelPill x={labelPos.x} y={labelPos.y} label={data?.showLabel === false ? null : label} labelStyle={labelStyle} dimmed={data?.dimmed} width={lb?.width} />
       </>
     );
@@ -106,7 +107,7 @@ export const RoutedEdge = memo(function RoutedEdge({ id, source, target, style, 
   const { path, mid } = sideCurve(anchors.start, anchors.startSide, anchors.end, anchors.endSide);
   return (
     <>
-      <BaseEdge id={id} path={path} style={edgeStyle(style, data)} markerEnd={markerEnd} interactionWidth={14} />
+      <BaseEdge id={id} path={path} style={edgeStyle(style, data)} markerEnd={markerEnd} markerStart={markerStart} interactionWidth={14} />
       <EdgeLabelPill x={mid.x} y={mid.y} label={label} labelStyle={labelStyle} dimmed={data?.dimmed} />
     </>
   );

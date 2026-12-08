@@ -1,7 +1,7 @@
 // Diagram text quality: readable labels, relationship text, repairs and
 // warnings — using a real saved Mechanism Diagram (retropharyngeal abscess)
 // whose labels came back as snake_case ids.
-import { humanizeLabel, humanizeRelationship, isMachineLabel, conceptKey } from '../services/ai/diagramLabels';
+import { humanizeLabel, humanizeRelationship, isMachineLabel, conceptKey, edgeDisplayLabel } from '../services/ai/diagramLabels';
 import { normalizeGraphDiagram, checkDiagramQuality } from '../services/ai/diagramQuality';
 import { buildMechanismDiagramFlowGraph } from '../components/visualization/mechanismDiagramGraph';
 import fixture from './fixtures/retropharyngealMechanism.json';
@@ -183,5 +183,41 @@ describe('findHiddenDetails — facts listed inside an explanation instead of sh
   test('saved diagrams that hide facts get a warning to regenerate', () => {
     const w = checkDiagramQuality('notes', { ...real, edges: [] }, 'mind_map');
     expect(w[0]).toMatch(/lists \d facts inside its explanation instead of showing them as branches\. Regenerate to show them\./);
+  });
+});
+
+describe('edgeDisplayLabel — one label per edge', () => {
+  test('a label restating the relationship replaces it instead of doubling up', () => {
+    expect(edgeDisplayLabel({ relationship: 'suggests', label: 'suggests need for imaging' })).toBe('suggests need for imaging');
+    expect(edgeDisplayLabel({ relationship: 'helps_assess', label: 'assesses risk factors for PE' })).toBe('assesses risk factors for PE');
+  });
+  test('a qualifier is kept, in parentheses — never joined with " · "', () => {
+    expect(edgeDisplayLabel({ relationship: 'transmits_infection_to', label: 'rapidly' })).toBe('transmits infection to (rapidly)');
+    expect(edgeDisplayLabel({ relationship: 'may_indicate', label: 'possible PE cause' })).toBe('may indicate (possible PE cause)');
+  });
+  test('a restating label that drops the relationship\'s hedge does not replace it', () => {
+    expect(edgeDisplayLabel({ relationship: 'can_cause', label: 'causes arrhythmia' })).toBe('can cause (causes arrhythmia)');
+  });
+  test('only one of the two set → that one', () => {
+    expect(edgeDisplayLabel({ relationship: 'preferred to confirm', label: '' })).toBe('preferred to confirm');
+    expect(edgeDisplayLabel({ relationship: '', label: 'rapidly' })).toBe('rapidly');
+  });
+});
+
+describe('Knowledge Network quality warnings', () => {
+  test('no hidden-details warning (a KN groups long lists on purpose) and no notes check for the root\'s title quote', () => {
+    const notes = 'Risk factors include immobility, obesity, recent surgery, malignancy and pregnancy.';
+    const d = { nodes: [
+      { id: 'r', label: 'Suspected PE', category: 'root', sourceType: 'entry', sourceRef: 'Wells criteria in suspected PE', explanation: '' },
+      { id: 'rf', label: 'Risk factors', category: 'concept', sourceType: 'entry', sourceRef: 'Risk factors include immobility', explanation: 'Immobility, obesity, recent surgery, malignancy and pregnancy.' },
+    ], edges: [{ source: 'rf', target: 'r', relationship: 'risk factors for', label: '', evidence: 'Risk factors include immobility, obesity' }] };
+    expect(checkDiagramQuality(notes, d, 'knowledge_network')).toEqual([]);
+  });
+  test('warns when an edge\'s evidence quote is no longer in the (edited) notes', () => {
+    const d = { nodes: [
+      { id: 'a', label: 'A thing', category: 'concept', sourceType: 'entry', sourceRef: 'a thing', explanation: '' },
+      { id: 'b', label: 'B thing', category: 'concept', sourceType: 'entry', sourceRef: 'b thing', explanation: '' },
+    ], edges: [{ source: 'a', target: 'b', relationship: 'causes', label: '', evidence: 'a thing causes b thing directly' }] };
+    expect(checkDiagramQuality('A thing and B thing are unrelated here.', d, 'knowledge_network').join(' ')).toMatch(/no longer in your notes/);
   });
 });

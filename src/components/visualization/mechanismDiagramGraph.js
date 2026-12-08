@@ -14,6 +14,7 @@ import { pickHandle } from './pickHandle';
 import { boundsOfRects, pickBestFit } from './viewport';
 import { facingAnchors, sideCurve, polylineMidpoint } from './edgeGeometry';
 import { placeLabels, EDGE_LABEL_SPEC, humanizeRelationship } from './labelPlacement';
+import { edgeDisplayLabel } from '../../services/ai/diagramLabels';
 
 export { humanizeRelationship };
 
@@ -32,9 +33,9 @@ const NODE_SPEC = {
 // tests and treatments, then clinical features grouped at the end.
 const GROUP_RANK = { cause: 0, mechanism: 0, consequence: 1, red_flag: 1, investigation: 2, management: 3, manifestation: 4 };
 
-/** Relationship verb plus any qualifier ("can lead to · rapidly"). */
+/** Relationship verb plus any qualifier, as one label ("can lead to (rapidly)"). */
 export function edgeText(e) {
-  return [humanizeRelationship(e.relationship), String(e.label || '').trim()].filter(Boolean).join(' · ');
+  return edgeDisplayLabel(e);
 }
 
 // Above this many links, relationship verbs are left to the detail panel.

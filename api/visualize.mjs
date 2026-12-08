@@ -37,6 +37,7 @@ import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
 import { normalizeGraphDiagram, checkDiagramQuality, findHiddenDetails } from '../src/services/ai/diagramQuality.js';
+import { refineKnowledgeNetwork } from '../src/services/ai/knowledgeNetworkQuality.js';
 import { findUncoveredStatements, SOURCE_COVERAGE_DISCLAIMER } from '../src/services/ai/sourceCoverage.js';
 import { SUPPORTED_VIZ_TYPES, getVisualizationDefinition } from '../src/services/ai/visualizationRegistry.js';
 import { unwrapGraphData, toVisualizationResponseShape } from '../src/services/ai/visualizationStorage.js';
@@ -162,7 +163,7 @@ export default async function handler(req, res) {
   // not just implicit in a policy defined elsewhere. ----
   const { data: entry, error: entryErr } = await userClient
     .from('entries')
-    .select('id, user_id, notes, highlights')
+    .select('id, user_id, title, notes, highlights')
     .eq('id', entryId)
     .maybeSingle();
 
@@ -297,7 +298,7 @@ export default async function handler(req, res) {
       noteChars: notes.length,
       task: {
         systemInstruction: vizDef.systemInstruction,
-        prompt: withHighlightInstruction(vizDef.buildPrompt(aiNotes, trimmedExtraContext), aiNotes),
+        prompt: withHighlightInstruction(vizDef.buildPrompt(aiNotes, trimmedExtraContext, { title: entry.title || '' }), aiNotes),
         responseSchema: vizDef.schema,
         schemaName: vizDef.schemaName,
       },
@@ -305,8 +306,10 @@ export default async function handler(req, res) {
         const validated = vizDef.validate(raw, { allowAiContext: !!trimmedExtraContext });
         // Facts must be visible nodes, not a list tucked into one node's
         // explanation; such a diagram is rejected so the next provider tries
-        // (only counts are logged, never the student's note text).
-        if (vizType === 'mind_map' || vizType === 'knowledge_network') {
+        // (only counts are logged, never the student's note text). Not for
+        // Knowledge Networks: they are capped at ~14 nodes and deliberately
+        // group a long list (e.g. nine risk factors) into one node.
+        if (vizType === 'mind_map') {
           const hidden = findHiddenDetails(validated);
           if (hidden.length) {
             const items = hidden.reduce((n, h) => n + h.items.length, 0);
@@ -315,7 +318,17 @@ export default async function handler(req, res) {
         }
         // Mechanical repairs before saving (readable labels, merged duplicate
         // concepts, restored hedges/qualifiers) — see diagramQuality.js.
-        return normalizeGraphDiagram(validated, vizType, { notes });
+        const normalized = normalizeGraphDiagram(validated, vizType, { notes });
+        if (vizType !== 'knowledge_network') return normalized;
+        // Knowledge Network: root checked against the entry title (a wrong
+        // or missing root throws, so the next provider tries); edges whose
+        // evidence quote isn't in the notes dropped; one edge per pair; edge
+        // cap — see knowledgeNetworkQuality.js. Counts only are logged.
+        const { diagram: refined, stats } = refineKnowledgeNetwork(normalized, { notes, title: entry.title || '' });
+        if (stats.noEvidence || stats.unsupported || stats.duplicate || stats.overCap) {
+          console.log(`[visualize] knowledge_network refined: dropped ${stats.noEvidence} no-evidence, ${stats.unsupported} unsupported, ${stats.duplicate} duplicate, ${stats.overCap} over-cap edge(s); ${refined.edges.length} kept`);
+        }
+        return refined;
       },
     });
     diagram = result.value;

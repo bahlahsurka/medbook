@@ -4,7 +4,7 @@
 // selected node and its direct neighbours stay fully visible, everything
 // else dims, and the selected node's own links always show their labels —
 // so even a dense network can be read one concept at a time.
-import { humanizeLabel, humanizeRelationship } from '../../services/ai/diagramLabels';
+import { humanizeLabel, edgeDisplayLabel } from '../../services/ai/diagramLabels';
 
 export function applySelection(flowNodes, flowEdges, selectedId) {
   if (!selectedId) {
@@ -32,7 +32,7 @@ export function connectionsOf(diagram, nodeId) {
   const byId = new Map((diagram?.nodes || []).map(n => [n.id, n]));
   const out = [], inc = [];
   for (const e of diagram?.edges || []) {
-    const rel = [humanizeRelationship(e.relationship), e.label].filter(Boolean).join(' · ');
+    const rel = edgeDisplayLabel(e);
     const name = (n) => humanizeLabel(n.label, { sourceRef: n.sourceRef });
     if (e.source === nodeId && byId.has(e.target)) out.push({ rel, other: name(byId.get(e.target)) });
     if (e.target === nodeId && byId.has(e.source)) inc.push({ rel, other: name(byId.get(e.source)) });

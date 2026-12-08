@@ -21,8 +21,10 @@ export const SHAPE_INSET = { hexagon: 14 }; // horizontal room the chamfered end
 const RULE_WIDTH = 3;
 
 /** Layout box for a node: exactly what GraphNode will render. */
-export function sizeForNode({ label, variant = 'standard', icon, shape = 'rect' }) {
-  const spec = NODE_VARIANTS[variant] || NODE_VARIANTS.standard;
+export function sizeForNode({ label, variant = 'standard', icon, shape = 'rect', maxWidth }) {
+  const base = NODE_VARIANTS[variant] || NODE_VARIANTS.standard;
+  // A type may wrap its nodes narrower than the variant's default (never wider).
+  const spec = maxWidth ? { ...base, maxWidth: Math.max(base.minWidth, Math.min(base.maxWidth, maxWidth)) } : base;
   const iconRoom = icon ? Math.round(spec.fontSize * 1.25 + 5) : 0;
   const ruleRoom = variant === 'root' ? 2 : RULE_WIDTH + 1;
   const shapeRoom = (SHAPE_INSET[shape] || 0) * 2;
@@ -63,11 +65,11 @@ export function toneStyle(t, tone) {
 }
 
 /** Builds the shared `data` payload every graph builder hands to GraphNode. */
-export function nodeData(n, { variant, tone, icon, shape = 'rect' }) {
+export function nodeData(n, { variant, tone, icon, shape = 'rect', maxWidth }) {
   // Display text only — a saved diagram's own label is never rewritten
   // (machine-style ids like "neck_stiffness" read as "Neck stiffness").
   const label = humanizeLabel(n.label, { sourceRef: n.sourceRef });
-  const size = sizeForNode({ label, variant, icon, shape });
+  const size = sizeForNode({ label, variant, icon, shape, maxWidth });
   return {
     data: {
       label, variant, tone, icon, shape, width: size.width, height: size.height,
