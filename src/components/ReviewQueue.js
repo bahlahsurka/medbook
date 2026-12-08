@@ -35,6 +35,12 @@ import useImageDims, { preloadImageDims } from '../lib/useImageDims';
 import { useElementWidth, useViewportHeight } from '../lib/useElementSize';
 import { planReviewLayout, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
 
+// Android's own fullscreen notice covers the bottom of the screen for an
+// unknown time; the rating bar is lifted clear of it for this long after
+// entering fullscreen (see enterFullscreen).
+export const FS_NOTICE_LIFT_MS = 8000;
+export const FS_NOTICE_LIFT_PX = 112;
+
 const SANS = 'Inter,sans-serif';
 
 // Renders notes with the same highlight colours the entry has in its
@@ -913,6 +919,18 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // isn't available at all (iPhone), only the in-app layer applies.
   // Stays on between cards; ends on pause/finish or leaving the screen.
   const [fullscreen, setFullscreen] = useState(false);
+  // On Android, entering real fullscreen makes the browser show its own
+  // notice ("to exit full screen, drag from the top…") as a bar across the
+  // bottom of the screen, over the rating buttons. A page can't hide it or
+  // tell when it's gone, so for the first FS_NOTICE_LIFT_MS the rating bar
+  // sits FS_NOTICE_LIFT_PX higher, then eases back down.
+  const [fsNoticeLift, setFsNoticeLift] = useState(false);
+  const fsNoticeTimer = useRef(null);
+  const endNoticeLift = useCallback(() => {
+    clearTimeout(fsNoticeTimer.current);
+    fsNoticeTimer.current = null;
+    setFsNoticeLift(false);
+  }, []);
   const enterFullscreen = useCallback(async () => {
     setFullscreen(true);
     try {
@@ -920,21 +938,28 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
       if (el.requestFullscreen && !document.fullscreenElement) await el.requestFullscreen({ navigationUI: 'hide' });
     } catch { /* not allowed/supported: the in-app layer still applies */ }
     try { if (document.fullscreenElement) await navigator.keyboard?.lock?.(['Escape']); } catch { /* unsupported */ }
-  }, []);
+    if (document.fullscreenElement && /Android/i.test(navigator.userAgent || '')) {
+      clearTimeout(fsNoticeTimer.current);
+      setFsNoticeLift(true);
+      fsNoticeTimer.current = setTimeout(endNoticeLift, FS_NOTICE_LIFT_MS);
+    }
+  }, [endNoticeLift]);
   const exitFullscreen = useCallback(() => {
+    endNoticeLift();
     setFullscreen(false);
     try { navigator.keyboard?.unlock?.(); } catch { /* unsupported */ }
     try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch { /* ignore */ }
-  }, []);
+  }, [endNoticeLift]);
   useEffect(() => {
-    const onChange = () => { if (!document.fullscreenElement) { setFullscreen(false); try { navigator.keyboard?.unlock?.(); } catch { /* ignore */ } } };
+    const onChange = () => { if (!document.fullscreenElement) { endNoticeLift(); setFullscreen(false); try { navigator.keyboard?.unlock?.(); } catch { /* ignore */ } } };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
+  }, [endNoticeLift]);
   useEffect(() => {
     if (fullscreen && (!sessionStarted || done || ended)) exitFullscreen();
   }, [fullscreen, sessionStarted, done, ended, exitFullscreen]);
   useEffect(() => () => {
+    clearTimeout(fsNoticeTimer.current);
     try { navigator.keyboard?.unlock?.(); } catch { /* ignore */ }
     try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch { /* ignore */ }
   }, []);
@@ -1946,7 +1971,9 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             it, while staying opaque enough to still mask the card's own
             content scrolling underneath it. */}
         {flipped ? (
-          <div className="mb-rq-fade mb-rq-ratingbar" style={{ position:'sticky', bottom:0, background:t.bg }}>
+          <div className="mb-rq-fade mb-rq-ratingbar" style={{ position:'sticky', bottom:0, background:t.bg,
+            paddingBottom: fullscreen && fsNoticeLift ? FS_NOTICE_LIFT_PX : 0,
+            transition:`padding-bottom ${MOTION.slow} ${MOTION.ease}` }}>
             <div style={{ maxWidth:ratingMaxWidth, margin:'0 auto' }}>
             <div style={{ fontSize:FONT.size.xs, color:rt.text4, fontWeight:FONT.weight.semibold,
               textAlign:'center', marginBottom:SPACE.sm+2, letterSpacing:.4 }}>
