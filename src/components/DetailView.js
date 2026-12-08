@@ -22,7 +22,7 @@ import VisualizationService from '../services/visualization';
 import useMediaQuery from '../lib/useMediaQuery';
 import AIService, { normalizeSections, isAllEmpty } from '../services/ai';
 import { limitsFor } from '../services/ai/PromptBuilder';
-import { handleBulletKeyDown, toggleBulletLines, handleRichPaste, handlePlainPaste,
+import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
 import ImageDropOverlay from './ImageDropOverlay';
@@ -1145,7 +1145,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               </button>
               <button className="mb-detailbtn"
                 onMouseDown={e=>e.preventDefault()} onTouchStart={e=>e.preventDefault()}
-                onClick={()=>toggleBulletLines(editTaRef.current)}
+                onClick={()=>{ const next = editHl.toggleBullets(); if (next != null) setEN(next); }}
                 title="Turn the current line (or selected lines) into bullet points"
                 style={{fontSize:FONT.size.xs,background:t.surface2,border:'none',
                   borderRadius:RADIUS.pill,padding:'5px 11px',cursor:'pointer',display:'flex',

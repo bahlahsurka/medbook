@@ -104,6 +104,40 @@ export function humanizeRelationship(r) {
   return String(r || '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+// Words that carry no meaning of their own when comparing a relationship
+// with its label ("helps assess" vs "assesses risk factors").
+const REL_FILLER = new Set(['a', 'an', 'the', 'of', 'to', 'in', 'on', 'for', 'with', 'by', 'at', 'as', 'and', 'or', 'is', 'are',
+  'be', 'it', 'its', 'from', 'into', 'helps', 'help', 'related', 'relates']);
+const HEDGE_WORDS = new Set(['can', 'could', 'may', 'might', 'possibly', 'potentially', 'sometimes', 'rarely', 'often', 'usually', 'typically', 'not']);
+const relWords = (s) => String(s || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+const relStem = (w) => w.slice(0, 5);
+
+/**
+ * The ONE label drawn on an edge. Edges carry a `relationship` and, in
+ * diagrams generated before the single-label schema, an optional free-text
+ * `label`. They used to be drawn joined with " · ", which doubled up when
+ * the label restated the relationship ("suggests · suggests need for
+ * imaging"). Now:
+ *  - only one of them set → that one;
+ *  - the label restates the relationship (shares its meaningful word, and
+ *    drops none of its hedges) → the label alone;
+ *  - otherwise the label is a qualifier of the relationship ("can lead to"
+ *    + "rapidly") → "can lead to (rapidly)", so no detail is dropped.
+ */
+export function edgeDisplayLabel(edge) {
+  const rel = humanizeRelationship(edge?.relationship);
+  const lab = String(edge?.label || '').replace(/\s+/g, ' ').trim();
+  if (!lab) return rel;
+  if (!rel || rel.toLowerCase() === lab.toLowerCase()) return lab;
+  const labWords = relWords(lab);
+  const labStems = new Set(labWords.map(relStem));
+  const meaningful = relWords(rel).filter(w => !REL_FILLER.has(w) && !HEDGE_WORDS.has(w));
+  const restates = meaningful.some(w => labStems.has(relStem(w)));
+  const keepsHedges = relWords(rel).filter(w => HEDGE_WORDS.has(w)).every(w => labWords.includes(w));
+  if (restates && keepsHedges) return lab;
+  return `${rel} (${lab})`;
+}
+
 /** Comparison key for "the same concept" (case/punctuation/article-insensitive). */
 export function conceptKey(label) {
   return String(label || '').toLowerCase()

@@ -1,6 +1,7 @@
 // Structural validation for Knowledge Network output — same shape family
-// as Mind Map (visualizationValidator.test.js) but with no "exactly one
-// central node" rule and instead "every node needs at least one edge".
+// as Mind Map (visualizationValidator.test.js), with at most one root and
+// unconnected nodes allowed (a concept the notes don't relate to anything
+// is shown alone rather than joined by an invented link).
 import { validateKnowledgeNetwork } from '../services/ai/KnowledgeNetworkValidator';
 import { VisualizationValidationError } from '../services/ai/VisualizationValidator';
 
@@ -45,10 +46,18 @@ describe('validateKnowledgeNetwork — structural rejections', () => {
     expect(() => validateKnowledgeNetwork(raw(validDiagram({ nodes: [], edges: [] })))).toThrow(/no nodes/i);
   });
 
-  test('rejects an isolated node with no connections', () => {
+  test('accepts an unconnected node — never forces an invented link', () => {
     const d = validDiagram();
     d.nodes.push({ id: 'isolated', label: 'Unrelated fact', explanation: 'x', category: 'concept', sourceType: 'entry', sourceRef: 'y' });
-    expect(() => validateKnowledgeNetwork(raw(d))).toThrow(/at least one relationship/i);
+    expect(validateKnowledgeNetwork(raw(d)).nodes).toHaveLength(4);
+  });
+
+  test('accepts one root, rejects two', () => {
+    const d = validDiagram();
+    d.nodes[0].category = 'root';
+    expect(() => validateKnowledgeNetwork(raw(d))).not.toThrow();
+    d.nodes[1].category = 'root';
+    expect(() => validateKnowledgeNetwork(raw(d))).toThrow(/more than one root/i);
   });
 
   test('rejects a node with an unrecognized category', () => {
@@ -75,5 +84,29 @@ describe('validateKnowledgeNetwork — structural rejections', () => {
     d.nodes.push({ id: 'mine', label: 'My note', explanation: 'x', category: 'concept', sourceType: 'user_added', sourceRef: 'Added by you during editing' });
     d.edges.push({ source: 'hyperkalemia', target: 'mine', relationship: 'related_to', label: '' });
     expect(() => validateKnowledgeNetwork(raw(d), { allowAiContext: false })).not.toThrow();
+  });
+});
+
+describe('validateKnowledgeNetwork — single-label edges with evidence', () => {
+  test('keeps evidence and direction, and fills the missing legacy label', () => {
+    const d = validDiagram();
+    d.edges = [{ source: 'hyperkalemia', target: 'arrhythmia', relationship: 'can cause', evidence: ' Severe hyperkalemia can cause arrhythmia ', directed: true }];
+    const out = validateKnowledgeNetwork(raw(d));
+    expect(out.edges[0]).toMatchObject({ relationship: 'can cause', label: '', evidence: 'Severe hyperkalemia can cause arrhythmia', directed: true });
+  });
+
+  test('rejects a non-boolean direction flag or non-string evidence', () => {
+    const d = validDiagram();
+    d.edges[0].directed = 'yes';
+    expect(() => validateKnowledgeNetwork(raw(d))).toThrow(/direction/i);
+    const e = validDiagram();
+    e.edges[0].evidence = 42;
+    expect(() => validateKnowledgeNetwork(raw(e))).toThrow(/evidence/i);
+  });
+
+  test('still accepts a network saved before evidence existed (re-validated when edited)', () => {
+    const out = validateKnowledgeNetwork(raw(validDiagram()));
+    expect(out.edges[0].evidence).toBeUndefined();
+    expect(out.edges[2].label).toBe('if given promptly');
   });
 });

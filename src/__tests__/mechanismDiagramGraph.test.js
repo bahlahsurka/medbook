@@ -39,8 +39,10 @@ describe('buildMechanismDiagramFlowGraph', () => {
   test('carries the edge label through for rendering', () => {
     const { flowEdges } = buildMechanismDiagramFlowGraph(DIAGRAM, FAKE_THEME);
     const labeled = flowEdges.find(e => e.source === 'mech' && e.target === 'conseq');
-    // Verb plus the qualifier, so the relationship itself is never hidden.
-    expect(labeled.label).toMatch(/· eventually$/);
+    // Verb plus the qualifier as ONE label (never joined with " · "), so
+    // the relationship itself is never hidden.
+    expect(labeled.label).toMatch(/ \(eventually\)$/);
+    expect(labeled.label).not.toContain('·');
   });
 
   test('every node gets a graphNode type and a style object', () => {

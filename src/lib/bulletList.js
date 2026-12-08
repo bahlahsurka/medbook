@@ -155,40 +155,68 @@ export function handleBulletKeyDown(e) {
 }
 
 /**
- * Toolbar action — toggle a "• " marker on the current line, or on every
- * line the current selection touches. Mirrors how useHighlight's applyHL
- * drives the editable surface: read the selection, mutate, done.
+ * Toolbar action, planned on the stored marker-string — toggle a "• " marker
+ * on the current line, or on every line [selStart, selEnd) touches: if every
+ * non-blank line there is already a bullet, the markers come off; otherwise
+ * lines without one get "• ". Returns the new text, the individual edits
+ * (each an insertion or removal of just the marker characters, in
+ * DESCENDING position order so applying them one after another never
+ * shifts a later one), and where the caret goes (the same place in the text
+ * it was, moved along by the markers); or null when nothing changes.
+ *
+ * Only the markers are touched: a line's bold/italic markers and its
+ * highlights stay exactly on their words. (The earlier version replaced the
+ * whole block with its raw text through execCommand('insertText'), which
+ * showed the **bold** markers as literal asterisks and let the browser pull
+ * the whole line into whichever highlight it started in.) useHighlight's
+ * toggleBullets() applies the plan: it shifts each highlight per edit and
+ * re-renders the editor from the new text.
  */
-export function toggleBulletLines(root) {
-  if (!root) return;
+export function planBulletToggle(text, selStart, selEnd) {
+  const start = Math.min(selStart, selEnd), end = Math.max(selStart, selEnd);
+  const blockStart = lineStartOf(text, start);
+  const blockEnd = lineEndOf(text, Math.max(end - 1, start));
+  const lines = text.slice(blockStart, blockEnd).split('\n');
+  const contentLines = lines.filter(l => l.trim() !== '');
+  if (contentLines.length === 0) return null;
+  const allBulleted = contentLines.every(l => BULLET_RE.test(l));
+
+  const edits = [];
+  let at = blockStart;
+  for (const line of lines) {
+    if (line.trim() !== '') {
+      const m = line.match(BULLET_RE);
+      if (allBulleted) {
+        edits.push({ at: at + m[1].length, remove: m[2].length + m[3].length, insert: '' });
+      } else if (!m) {
+        edits.push({ at, remove: 0, insert: '• ' });
+      }
+    }
+    at += line.length + 1;
+  }
+  if (edits.length === 0) return null;
+  edits.sort((x, y) => y.at - x.at);
+  let next = text;
+  let caret = end;
+  for (const e of edits) {
+    next = next.slice(0, e.at) + e.insert + next.slice(e.at + e.remove);
+    if (caret >= e.at + e.remove) caret += e.insert.length - e.remove;
+    else if (caret > e.at) caret = e.at;
+  }
+  return { text: next, edits, caret };
+}
+
+/** planBulletToggle() for the editor's current selection (or caret). */
+export function planBulletToggleAtSelection(root) {
+  if (!root) return null;
   const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0 || !root.contains(sel.anchorNode)) return;
+  if (!sel || sel.rangeCount === 0 || !root.contains(sel.anchorNode)) return null;
   const range = sel.getRangeAt(0);
   const text = inlineTextWithMarks(root);
   const a = locateInMarkedText(root, range.startContainer, range.startOffset);
   const b = locateInMarkedText(root, range.endContainer, range.endOffset);
-  if (a == null || b == null) return;
-  const selStart = Math.min(a, b), selEnd = Math.max(a, b);
-
-  const blockStart = lineStartOf(text, selStart);
-  const blockEnd = lineEndOf(text, Math.max(selEnd - 1, selStart));
-  const block = text.slice(blockStart, blockEnd);
-  const lines = block.split('\n');
-
-  const contentLines = lines.filter(l => l.trim() !== '');
-  const allBulleted = contentLines.length > 0 && contentLines.every(l => BULLET_RE.test(l));
-
-  const next = lines.map(l => {
-    if (l.trim() === '') return l;
-    const m = l.match(BULLET_RE);
-    if (allBulleted) return m ? `${m[1]}${m[4]}` : l; // strip markers
-    return m ? l : `• ${l}`;                            // add markers
-  }).join('\n');
-
-  if (next === block) return;
-  root.focus();
-  setSelectionRange(root, blockStart, blockEnd);
-  insert(next);
+  if (a == null || b == null) return null;
+  return planBulletToggle(text, a, b);
 }
 
 // Inline text extraction that keeps formatting as plain-text markers
@@ -401,31 +429,29 @@ export function locateInMarkedText(root, targetNode, targetOffset) {
 
 // The inverse of locateInMarkedText — given a marker-string offset, finds
 // the (node, offset) DOM position it corresponds to in root's current
-// content. Used below for bullet indent/outdent (always a line start/end
-// or just inside a line's leading indent — always plain, unformatted
-// text) and by useHighlight.js to restore the caret after it rebuilds
-// root's DOM from a freshly-changed highlights array. That caret position
-// CAN occasionally land inside a marker-wrapped run (a highlight ending
-// mid-word inside a **bold** run) — this doesn't support pointing INSIDE
-// a <strong>/<em>/sized <span> precisely, it clamps to that element's
-// start instead, which just means the caret lands at the nearest run
-// boundary rather than the exact character in that rare case, not
-// anything worse.
+// content. Used for bullet indent/outdent (line starts/ends), by
+// useHighlight.js to restore the caret after it rebuilds root's DOM (after a
+// highlight change or the Bullets button), and to place a selection before
+// execCommand. A position inside a formatted run (a <strong>, <em>, sized
+// <span> or highlight <mark>, possibly nested) lands on the exact character
+// inside it: the run's opening marker ("**", "{{i}}"…) is skipped and the
+// walk continues into the run's own content; a position on the markers
+// themselves snaps to the nearest edge of the run's text.
 export function domPositionAt(root, targetOffset) {
   let acc = 0;
-  // Returns a position, or null if targetOffset isn't within this
-  // particular subtree — by which point `acc` has already been advanced by
-  // this whole subtree's length, so the caller's own loop accounting stays
-  // correct either way. See walkAndLocate above for why div/p and the
-  // sole-child <br> case need this handling: real Chrome/Safari wrap each
-  // new line in its own <div> instead of using a literal "\n" character.
-  function walk(node) {
+  // Returns a position, or null if `target` isn't within this particular
+  // subtree — by which point `acc` has already been advanced by this whole
+  // subtree's length, so the caller's own loop accounting stays correct
+  // either way. See walkAndLocate above for why div/p and the sole-child
+  // <br> case need this handling: real Chrome/Safari wrap each new line in
+  // its own <div> instead of using a literal "\n" character.
+  function walk(node, target) {
     const children = Array.from(node.childNodes);
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
       if (child.nodeType === Node.TEXT_NODE) {
         const len = child.textContent.length;
-        if (acc + len >= targetOffset) return { node: child, offset: targetOffset - acc };
+        if (acc + len >= target) return { node: child, offset: Math.max(0, target - acc) };
         acc += len;
         continue;
       }
@@ -436,31 +462,38 @@ export function domPositionAt(root, targetOffset) {
         const soleChildOfLine = children.length === 1 && node.nodeType === Node.ELEMENT_NODE &&
           /^(div|p)$/i.test(node.tagName);
         if (soleChildOfLine) continue; // pure rendering filler — see walkAndLocate
-        if (acc + 1 >= targetOffset) return { node, offset: i + 1 };
+        if (acc + 1 >= target) return { node, offset: i + 1 };
         acc += 1;
         continue;
       }
       if (tag === 'div' || tag === 'p') {
         if (i > 0) acc += 1; // the implicit "\n" this line boundary represents
-        // Recurse INTO it (not the opaque "clamp to this element's start"
-        // treatment used below for a marker-wrapped run) — a position can
-        // legitimately need to land anywhere inside a specific line's own
-        // content, e.g. a bullet's own line-start/line-end.
-        const found = walk(child);
+        const found = walk(child, target);
         if (found) return found;
         continue;
       }
-      const wrapped = wrapMarks(child, inlineTextWithMarks(child));
+      const inner = inlineTextWithMarks(child);
+      const wrapped = wrapMarks(child, inner);
       // Exactly at this run's end (the common case right after applying a
       // highlight that ends here) points AFTER the element, in the parent —
-      // not offset:0 inside it, which would instead land at its START.
-      if (acc + wrapped.length === targetOffset) return { node, offset: i + 1 };
-      if (acc + wrapped.length > targetOffset) return { node: child, offset: 0 };
+      // not inside it.
+      if (acc + wrapped.length === target) return { node, offset: i + 1 };
+      if (acc + wrapped.length > target) {
+        // Inside this run: skip its opening marker and continue into its own
+        // content, clamped to the content (a position on a marker itself
+        // snaps to the nearest edge of the run's text).
+        const open = openingMarkerLength(child);
+        const contentStart = acc + open;
+        const innerTarget = Math.min(Math.max(target, contentStart), contentStart + inner.length);
+        acc = contentStart;
+        const found = walk(child, innerTarget);
+        return found || { node: child, offset: child.childNodes.length };
+      }
       acc += wrapped.length;
     }
     return null;
   }
-  return walk(root) || { node: root, offset: root.childNodes.length };
+  return walk(root, targetOffset) || { node: root, offset: root.childNodes.length };
 }
 
 // A <li>'s "own" text — everything inside it EXCEPT a nested <ul>/<ol>

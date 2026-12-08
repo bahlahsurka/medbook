@@ -73,11 +73,14 @@ export function deleteNode(diagram, id) {
   };
 }
 
-/** No self-loop, no exact duplicate of an existing connection — both are "invalid structure" to prevent outright rather than allow-then-flag. */
-export function addEdge(diagram, source, target) {
+/**
+ * No self-loop, no exact duplicate of an existing connection — both are "invalid structure" to prevent outright rather than allow-then-flag.
+ * With `uniquePairs` (Knowledge Network), a connection in the opposite direction counts as a duplicate too.
+ */
+export function addEdge(diagram, source, target, { uniquePairs = false } = {}) {
   if (!source || !target || source === target) return diagram;
   const edges = diagram.edges || [];
-  if (edges.some(e => e.source === source && e.target === target)) return diagram;
+  if (edges.some(e => (e.source === source && e.target === target) || (uniquePairs && e.source === target && e.target === source))) return diagram;
   return { ...diagram, edges: [...edges, { source, target, relationship: 'related_to', label: '' }] };
 }
 

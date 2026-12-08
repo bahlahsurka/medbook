@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { adjustHighlights, matchHighlightShortcutEditing, markedTextToHtml } from './highlights';
-import { inlineTextWithMarks, locateInMarkedText, domPositionAt } from './bulletList';
+import { inlineTextWithMarks, locateInMarkedText, domPositionAt, planBulletToggleAtSelection } from './bulletList';
 
 /**
  * Remove any part of existing highlights that overlaps [start,end).
@@ -16,6 +16,30 @@ export function clearRange(highlights, start, end) {
     // fully covered -> dropped
   }
   return out.filter(h => h.end > h.start);
+}
+
+/**
+ * Moves highlights through a list of small text edits ({at, remove, insert},
+ * applied in the given order, e.g. bullet markers added or removed at line
+ * starts). Text inserted at or before a highlight's start pushes the whole
+ * highlight along; inserted inside it, the highlight grows; removed text
+ * pulls later offsets back. Exact per edit, unlike a whole-text diff.
+ */
+export function applyEditsToHighlights(highlights, edits) {
+  let out = highlights;
+  for (const { at, remove, insert } of edits) {
+    const n = insert.length;
+    const map = (p) => (p <= at ? p : p >= at + remove ? p - remove + n : at);
+    out = out.map(h => {
+      if (remove === 0) {
+        if (h.end <= at) return h;
+        if (h.start >= at) return { ...h, start: h.start + n, end: h.end + n };
+        return { ...h, end: h.end + n };
+      }
+      return { ...h, start: map(h.start), end: map(h.end) };
+    }).filter(h => h.end > h.start);
+  }
+  return out;
 }
 
 // Reads the current DOM selection as marker-string offsets — the Review
@@ -115,6 +139,22 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
     setHighlights([]);
   }, [rootRef, theme, highlights]);
 
+  /**
+   * The "Bullets" button: adds or removes "• " on the current line (or the
+   * selected lines), keeping bold/italic and every highlight on its words,
+   * then re-renders the editor like a highlight change does. Returns the new
+   * notes text for the caller to store (null when nothing changed).
+   */
+  const toggleBullets = useCallback(() => {
+    const root = rootRef.current;
+    const plan = planBulletToggleAtSelection(root);
+    if (!plan) return null;
+    const next = applyEditsToHighlights(highlights, plan.edits);
+    rebuild(root, plan.text, next, theme, plan.caret);
+    setHighlights(next);
+    return plan.text;
+  }, [rootRef, theme, highlights]);
+
   const handleTextChange = useCallback((oldText, newText) => {
     setHighlights(prev => adjustHighlights(oldText, newText, prev));
   }, []);
@@ -131,5 +171,5 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
     if (m.remove) removeHL(); else applyHL(m.color);
   }, [applyHL, removeHL]);
 
-  return { highlights, setHighlights, hasSel, onSelChange, applyHL, removeHL, clearAllHL, handleTextChange, handleShortcut };
+  return { highlights, setHighlights, hasSel, onSelChange, applyHL, removeHL, clearAllHL, toggleBullets, handleTextChange, handleShortcut };
 }

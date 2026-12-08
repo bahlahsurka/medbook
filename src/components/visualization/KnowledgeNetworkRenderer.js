@@ -1,30 +1,27 @@
 // components/visualization/KnowledgeNetworkRenderer.js
 //
-// Knowledge Network: ELK 'stress' + overlap removal (knowledgeNetworkGraph.js),
-// hub concepts emphasised, direct arrows between related concepts.
-// Selecting a concept dims everything but its neighbourhood and shows its
-// relationship labels. Shared canvas: GraphDiagram.js.
+// Knowledge Network: ELK 'layered' top-down from the entry's root topic,
+// with routed edges and one label per edge (knowledgeNetworkGraph.js).
+// Opens at full size (text never below ~12px) anchored on the root; a
+// network wider or taller than the frame pans, and Fit shows all of it.
+// Selecting a concept dims everything but its neighbourhood. Shared
+// canvas: GraphDiagram.js.
 import GraphDiagram from './GraphDiagram';
-import { buildKnowledgeNetworkFlowGraph } from './knowledgeNetworkGraph';
-
-function mostConnected(diagram) {
-  const degree = new Map();
-  (diagram?.edges || []).forEach(e => {
-    degree.set(e.source, (degree.get(e.source) || 0) + 1);
-    degree.set(e.target, (degree.get(e.target) || 0) + 1);
-  });
-  let best = null, max = -1;
-  (diagram?.nodes || []).forEach(n => { const d = degree.get(n.id) || 0; if (d > max) { max = d; best = n.id; } });
-  return best;
-}
+import { buildKnowledgeNetworkFlowGraph, rootIdOf, KN_MIN_INITIAL_ZOOM } from './knowledgeNetworkGraph';
 
 const CONFIG = {
   vizType: 'knowledge_network',
-  build: (diagram, t) => buildKnowledgeNetworkFlowGraph(diagram, t),
-  focusNodeId: mostConnected,
-  alignX: 'center', alignY: 'center',
+  build: (diagram, t, opts) => buildKnowledgeNetworkFlowGraph(diagram, t, opts),
+  focusNodeId: rootIdOf,
+  // Never fit by shrinking text below ~12px; overflow pans instead.
+  minInitialZoom: KN_MIN_INITIAL_ZOOM,
+  alignFor: (meta) => (meta.direction === 'RIGHT' ? { alignX: 'start', alignY: 'center' } : { alignX: 'center', alignY: 'start' }),
+  // The root (entry's main topic) can't be deleted or re-categorized while editing.
+  lockedCategory: 'root',
+  // One connection per pair of concepts, in either direction.
+  uniquePairs: true,
   legend: [
-    { tone: 'accent', label: 'Key concept' }, { tone: 'neutral', label: 'Concept' },
+    { tone: 'accent', label: 'Main topic' }, { tone: 'neutral', label: 'Concept' },
     { tone: 'danger', label: 'Red flag' }, { tone: 'warn', label: 'High yield' },
   ],
 };

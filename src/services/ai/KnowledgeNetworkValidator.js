@@ -2,12 +2,20 @@
 //
 // Structural validation for Knowledge Network — reuses the shared node/
 // edge helpers (visualizationValidationHelpers.js) since the shape is the
-// same {nodes, edges} family Mind Map established, but adds the ONE rule
-// specific to a network rather than a tree: every node needs at least one
-// edge (an isolated node isn't "interconnected"), and there is no
-// "exactly one central node" requirement at all. See VisualizationValidator.js's
-// own header comment for what structural validation does and doesn't
-// guarantee — same disclaimer applies here.
+// same {nodes, edges} family Mind Map established. Used both for freshly
+// generated networks and to re-validate a user's edited one
+// (api/visualize-edit.mjs), so it accepts networks saved before the
+// single-label/evidence schema (edges with a free-text `label`, no root).
+//
+// Rules specific to a network:
+//  - at most one "root" node (the entry's main topic);
+//  - unconnected nodes ARE allowed: a concept the notes don't relate to
+//    anything is shown on its own rather than joined by an invented link
+//    (the old "every node needs an edge" rule is what pushed the model
+//    into fabricating relationships);
+//  - edges may carry `evidence` (a quote from the notes) and `directed`.
+// See VisualizationValidator.js's own header comment for what structural
+// validation does and doesn't guarantee — same disclaimer applies here.
 import {
   VisualizationValidationError, stripToJson, nonEmptyString,
   validateCommonNodes, validateCommonEdges,
@@ -36,16 +44,25 @@ export function validateKnowledgeNetwork(rawText, { allowAiContext = false } = {
   const { nodes, idSet } = validateCommonNodes(obj.nodes, {
     categories: CATEGORY_SET, allowAiContext, ErrorCtor: VisualizationValidationError,
   });
-  const edges = validateCommonEdges(obj.edges, { idSet, nodes, ErrorCtor: VisualizationValidationError });
-
-  if (nodes.length > 1) {
-    const touched = new Set();
-    for (const e of edges) { touched.add(e.source); touched.add(e.target); }
-    const isolated = nodes.find(n => !touched.has(n.id));
-    if (isolated) {
-      throw new VisualizationValidationError(`Node "${isolated.id}" has no connections — every node in a network needs at least one relationship.`);
-    }
+  if (nodes.filter(n => n.category === 'root').length > 1) {
+    throw new VisualizationValidationError('The network has more than one root topic.');
   }
+
+  // The single-label schema has no `label` on edges; older networks do.
+  const rawEdges = obj.edges.map(e => (e && typeof e === 'object' && e.label === undefined ? { ...e, label: '' } : e));
+  const edges = validateCommonEdges(rawEdges, { idSet, nodes, ErrorCtor: VisualizationValidationError }).map((e, i) => {
+    const raw = rawEdges[i];
+    const out = { ...e };
+    if (raw.evidence !== undefined) {
+      if (typeof raw.evidence !== 'string') throw new VisualizationValidationError(`Edge at index ${i} has invalid evidence.`);
+      out.evidence = raw.evidence.trim();
+    }
+    if (raw.directed !== undefined) {
+      if (typeof raw.directed !== 'boolean') throw new VisualizationValidationError(`Edge at index ${i} has an invalid direction flag.`);
+      out.directed = raw.directed;
+    }
+    return out;
+  });
 
   return { topic: obj.topic.trim(), nodes, edges };
 }

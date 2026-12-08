@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import { useTheme, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
+import { IconChevronRight } from '../lib/icons';
+import { LEGACY_SECTIONS, legacyToSections } from '../lib/keyPoints';
 import KeyPointsContent from './KeyPointsContent';
 
-// Legacy fallback: a SUBSET of the old six-section AI Analysis output —
+// Legacy fallback: a SUBSET of the old six-section AI Analysis output
+// (Key Learning Points, High Yield, Clinical Pearls, Red Flags —
 // relatedTopics and flashcards aren't "key points to glance at while
-// studying". Only used when an entry has no saved Phase 5 Key Points.
-const SECTIONS = [
-  { key:'keyLearningPoints', label:'Key Learning Points', icon:'🎯', accent:'#2563eb' },
-  { key:'highYield',         label:'High Yield',          icon:'⭐', accent:'#d97706' },
-  { key:'clinicalPearls',    label:'Clinical Pearls',     icon:'💡', accent:'#0891b2' },
-  { key:'redFlags',          label:'Red Flags',           icon:'🚩', accent:'#dc2626' },
-];
+// studying"). Only used when an entry has no saved Phase 5 Key Points, and
+// rendered through the same KeyPointsContent as the new format.
 
 const COLLAPSE_PREF_KEY = 'medbook.review.keyPointsCollapsed';
 
@@ -28,7 +26,7 @@ function writeCollapsedPref(collapsed) {
  */
 export function hasKeyPoints(sections, keyPoints) {
   if (keyPoints?.sections?.length > 0) return true;
-  return SECTIONS.some(s => Array.isArray(sections?.[s.key]) && sections[s.key].length > 0);
+  return LEGACY_SECTIONS.some(s => Array.isArray(sections?.[s.key]) && sections[s.key].length > 0);
 }
 
 /** Smooth height collapse (CSS grid rows), no JS measurement. */
@@ -54,18 +52,12 @@ export default function ReviewKeyPoints({ sections, keyPoints, isStale = false }
   const [collapsed, setCollapsed] = useState(readCollapsedPref);
 
   const useNew = keyPoints?.sections?.length > 0;
-  const legacy = useNew ? [] : SECTIONS
-    .map(s => ({ ...s, items: Array.isArray(sections?.[s.key]) ? sections[s.key] : [] }))
-    .filter(s => s.items.length > 0);
+  const shown = useNew ? keyPoints.sections : legacyToSections(sections);
 
-  if (!useNew && legacy.length === 0) return null;
+  if (shown.length === 0) return null;
 
-  const pointCount = useNew
-    ? keyPoints.sections.reduce((n, s) => n + s.bullets.length, 0)
-    : legacy.reduce((n, s) => n + s.items.length, 0);
-  const redFlagCount = useNew
-    ? keyPoints.sections.reduce((n, s) => n + s.bullets.filter(b => b.emphasis === 'red_flag').length, 0)
-    : (legacy.find(s => s.key === 'redFlags')?.items.length || 0);
+  const pointCount = shown.reduce((n, s) => n + s.bullets.length, 0);
+  const redFlagCount = shown.reduce((n, s) => n + s.bullets.filter(b => b.emphasis === 'red_flag').length, 0);
 
   const toggle = () => setCollapsed(c => { writeCollapsedPref(!c); return !c; });
 
@@ -81,36 +73,22 @@ export default function ReviewKeyPoints({ sections, keyPoints, isStale = false }
           {collapsed && <span style={{ marginLeft:6, textTransform:'none', letterSpacing:0, fontWeight:FONT.weight.medium }}>· {pointCount}</span>}
         </span>
         {collapsed && redFlagCount > 0 && (
-          <span title={`${redFlagCount} red flag${redFlagCount !== 1 ? 's' : ''}`} style={{ fontSize:FONT.size.micro, fontWeight:FONT.weight.bold,
-            color:t.danger, background:t.dangerBg, border:`1px solid ${t.dangerBorder}`, borderRadius:RADIUS.pill, padding:'1px 7px' }}>
-            🚩 {redFlagCount}
+          <span style={{ fontSize:FONT.size.micro, fontWeight:FONT.weight.semibold, color:t.danger,
+            display:'inline-flex', alignItems:'center', gap:5 }}>
+            <span aria-hidden style={{ width:6, height:6, borderRadius:3, background:t.danger }} />
+            {redFlagCount} red flag{redFlagCount !== 1 ? 's' : ''}
           </span>
         )}
         {isStale && !collapsed && (
           <span style={{ fontSize:FONT.size.micro, color:t.warn, fontWeight:FONT.weight.semibold }}>Review edited since</span>
         )}
-        <span aria-hidden style={{ fontSize:fs(10), color:t.text4, transform: collapsed ? 'none' : 'rotate(90deg)',
-          transition:`transform ${MOTION.fast} ${MOTION.ease}` }}>▶</span>
+        <IconChevronRight size={13} style={{ color:t.text4, flexShrink:0, transform: collapsed ? 'none' : 'rotate(90deg)',
+          transition:`transform ${MOTION.fast} ${MOTION.ease}` }} />
       </button>
 
       <Collapse open={!collapsed}>
         <div style={{ paddingTop:4 }}>
-          {useNew ? (
-            <KeyPointsContent sections={keyPoints.sections} compact />
-          ) : legacy.map((s, i) => (
-            <div key={s.key} style={{ borderLeft:`3px solid ${s.accent}`, paddingLeft:14,
-              marginBottom: i < legacy.length - 1 ? 18 : 0 }}>
-              <div style={{ display:'flex', alignItems:'center', gap:7, marginBottom:7 }}>
-                <span style={{ fontSize:fs(13) }}>{s.icon}</span>
-                <span style={{ fontSize:fs(12.5), fontWeight:700, color:t.text }}>{s.label}</span>
-              </div>
-              <ul style={{ margin:0, paddingLeft:16 }}>
-                {s.items.map((item, j) => (
-                  <li key={j} style={{ fontSize:fs(12.5), color:t.text2, lineHeight:1.65, marginBottom:4 }}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <KeyPointsContent sections={shown} compact idPrefix="mb-kp-review" />
         </div>
       </Collapse>
     </div>

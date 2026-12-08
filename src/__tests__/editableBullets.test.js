@@ -1,4 +1,4 @@
-import { handleBulletKeyDown, toggleBulletLines, handleRichPaste, inlineTextWithMarks } from '../lib/bulletList';
+import { handleBulletKeyDown, planBulletToggle, handleRichPaste, inlineTextWithMarks } from '../lib/bulletList';
 
 beforeAll(() => {
   document.execCommand = (cmd, ui, value) => {
@@ -85,26 +85,12 @@ test('Shift+Tab outdents an already-indented bullet', () => {
   expect(inlineTextWithMarks(div)).toBe('• item');
 });
 
-test('toggleBulletLines adds a bullet to a plain line', () => {
-  const div = makeEditable('plain line');
-  const range = document.createRange();
-  range.selectNodeContents(div);
-  range.collapse(true);
-  window.getSelection().removeAllRanges();
-  window.getSelection().addRange(range);
-  toggleBulletLines(div);
-  expect(inlineTextWithMarks(div)).toBe('• plain line');
+test('planBulletToggle adds a bullet to a plain line', () => {
+  expect(planBulletToggle('plain line', 0, 0).text).toBe('• plain line');
 });
 
-test('toggleBulletLines strips a bullet from an already-bulleted line', () => {
-  const div = makeEditable('• already bulleted');
-  const range = document.createRange();
-  range.selectNodeContents(div);
-  range.collapse(true);
-  window.getSelection().removeAllRanges();
-  window.getSelection().addRange(range);
-  toggleBulletLines(div);
-  expect(inlineTextWithMarks(div)).toBe('already bulleted');
+test('planBulletToggle strips a bullet from an already-bulleted line', () => {
+  expect(planBulletToggle('• already bulleted', 0, 0).text).toBe('already bulleted');
 });
 
 test('rich paste (HTML clipboard) inserts real formatted DOM, not literal markers', () => {

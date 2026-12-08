@@ -1,12 +1,12 @@
 // components/visualization/elkLayout.js
 //
 // Shared ELK.js wrapper for the two genuinely general graphs — Clinical
-// Flowchart (directed, branching: 'layered') and Knowledge Network
-// (cross-linked, no single hierarchy: 'stress'). Mind Map and Mechanism
+// Flowchart and Knowledge Network, both 'layered' (top-down, routed edges,
+// sized labels). 'stress' remains available. Mind Map and Mechanism
 // Diagram use their own cheaper layouts.
 //
 // Nodes are laid out at their REAL rendered sizes (nodeTheme.js), and
-// flowchart edge labels are given to ELK as sized labels, so ELK reserves
+// edge labels are given to ELK as sized labels, so ELK reserves
 // room for "Unstable (SBP < 90)" between layers and returns the
 // orthogonal route + label position it chose. Those routes are drawn as-is
 // by diagramEdges.js's RoutedEdge, which is what keeps branch labels from
@@ -38,11 +38,11 @@ const LAYERED_OPTIONS = {
 /**
  * @param {Array<{id:string, width:number, height:number}>} nodes
  * @param {Array<{id:string, source:string, target:string, label?:{text:string,width:number,height:number}}>} edges
- * @param {{algorithm?:'layered'|'stress', direction?:string}} [options]
+ * @param {{algorithm?:'layered'|'stress', direction?:string, edgeLength?:number, spacing?:{nodeNode:number, betweenLayers:number}, inlineLabels?:boolean, balanced?:boolean}} [options]
  * @returns {Promise<{positions:Map<string,{x,y,width,height}>, routes:Map<string,{points:Array<{x,y}>, labelBox?:{x,y,width,height}}>}>}
  *   Top-left coordinates, the same anchor React Flow uses.
  */
-export async function computeElkLayout(nodes, edges, { algorithm = 'layered', direction = 'DOWN', edgeLength } = {}) {
+export async function computeElkLayout(nodes, edges, { algorithm = 'layered', direction = 'DOWN', edgeLength, spacing, inlineLabels = false, balanced = false } = {}) {
   const positions = new Map();
   const routes = new Map();
   if (!nodes.length) return { positions, routes };
@@ -65,11 +65,23 @@ export async function computeElkLayout(nodes, edges, { algorithm = 'layered', di
 
   const result = await elk.layout({
     id: 'root',
-    layoutOptions: { ...LAYERED_OPTIONS, 'elk.direction': direction },
+    layoutOptions: {
+      ...LAYERED_OPTIONS, 'elk.direction': direction,
+      ...(spacing ? {
+        'elk.spacing.nodeNode': String(spacing.nodeNode),
+        'elk.layered.spacing.nodeNodeBetweenLayers': String(spacing.betweenLayers),
+      } : {}),
+      // A parent centred over its children instead of above one of them.
+      ...(balanced ? { 'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED' } : {}),
+    },
     children: nodes.map(n => ({ id: n.id, width: n.width, height: n.height })),
     edges: validEdges.map(e => ({
       id: e.id, sources: [e.source], targets: [e.target],
-      labels: e.label ? [{ id: `${e.id}-label`, text: e.label.text, width: e.label.width, height: e.label.height }] : undefined,
+      labels: e.label ? [{
+        id: `${e.id}-label`, text: e.label.text, width: e.label.width, height: e.label.height,
+        // Label centred ON its edge (the line runs through it) rather than beside it.
+        ...(inlineLabels ? { layoutOptions: { 'elk.edgeLabels.inline': 'true' } } : {}),
+      }] : undefined,
     })),
   });
   for (const c of result.children || []) positions.set(c.id, { x: c.x, y: c.y, width: c.width, height: c.height });

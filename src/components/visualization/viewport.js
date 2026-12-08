@@ -78,6 +78,12 @@ export function fitZoomFor(bounds, { width, height, insets = {} }) {
   return Math.min(MAX_INITIAL_ZOOM, availW / bounds.width, availH / bounds.height);
 }
 
+/** `bounds` grown to also contain the given top-left rects (e.g. edge labels). */
+export function unionBounds(bounds, rects) {
+  if (!rects?.length) return bounds;
+  return boundsOfRects([bounds, ...rects]);
+}
+
 /** Bounds of plain top-left rects ({x,y,width,height}). */
 export function boundsOfRects(rects) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -109,10 +115,10 @@ export function pickBestFit(candidates, container, margin = 1.12) {
  * Canvas height that suits the diagram at its initial zoom: short for small
  * diagrams (no dead space), taller for tall ones, within sensible limits.
  */
-export function preferredCanvasHeight({ bounds, width, insets, viewportHeight }) {
+export function preferredCanvasHeight({ bounds, width, insets, viewportHeight, minZoom }) {
   const top = insets.top ?? 16, bottom = insets.bottom ?? 16, left = insets.left ?? 16, right = insets.right ?? 16;
   const availW = Math.max(40, width - left - right);
-  const zoom = Math.max(Math.min(MAX_INITIAL_ZOOM, readableMinZoom(width)), Math.min(MAX_INITIAL_ZOOM, availW / bounds.width));
+  const zoom = Math.max(Math.min(MAX_INITIAL_ZOOM, minZoom ?? readableMinZoom(width)), Math.min(MAX_INITIAL_ZOOM, availW / bounds.width));
   const wanted = bounds.height * zoom + top + bottom;
   const min = width < 560 ? 300 : 260;
   return Math.round(Math.min(maxCanvasHeight(viewportHeight), Math.max(min, wanted)));

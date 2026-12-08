@@ -212,6 +212,23 @@
       @media (min-width: 768px) {
         .mb-detail-card { padding: 26px 28px; }
       }
+      /* Key Points sits in the entry page's side column (280-480px wide):
+         slimmer side padding there keeps its text column comfortable. */
+      @media (min-width: 768px) and (max-width: 1023px) {
+        .mb-detail-card.mb-kp-card { padding: 20px 18px; }
+      }
+      @media (min-width: 1024px) {
+        .mb-detail-card.mb-kp-card { padding: 24px 22px; }
+      }
+
+      /* Key Points section headings (KeyPointsContent.js): quiet hover. */
+      .mb-kp-head { transition: background-color .15s ease; -webkit-tap-highlight-color: transparent; }
+      @media (hover: hover) {
+        .mb-kp-head:hover { background-color: rgba(17,24,39,.045); }
+        body.medbook-dark .mb-kp-head:hover { background-color: rgba(255,255,255,.045); }
+      }
+      .mb-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+        clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
       /* Lightbox entrance — the scrim fades, the image/controls pop in
          slightly scaled up. Runs automatically on mount, same pattern as

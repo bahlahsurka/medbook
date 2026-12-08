@@ -13,7 +13,7 @@
 // without clobbering the other (see DetailView.js's own comment on this).
 import { useState } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, elevation, MOTION, fs } from '../lib/theme';
-import { IconBrainSpark } from '../lib/icons';
+import { IconBrainSpark, IconChevronRight } from '../lib/icons';
 import KeyPointsContent from './KeyPointsContent';
 
 function Collapse({ open, children }) {
@@ -42,7 +42,7 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
   const redFlags = bullets.filter(b => b.emphasis === 'red_flag').length;
 
   return (
-    <div className="mb-detail-card" style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.lg, boxShadow: elevation(t, 'sm') }}>
+    <div className="mb-detail-card mb-kp-card" style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.lg, boxShadow: elevation(t, 'sm') }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: collapsed ? 0 : SPACE.lg, flexWrap: 'wrap',
         transition: `margin-bottom ${MOTION.normal} ${MOTION.ease}` }}>
         <button type="button"
@@ -58,13 +58,15 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
             <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.medium }}>· {bullets.length}</span>
           )}
           {hasContent && collapsed && redFlags > 0 && (
-            <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.bold, color: t.danger, background: t.dangerBg,
-              border: `1px solid ${t.dangerBorder}`, borderRadius: RADIUS.pill, padding: '1px 7px' }}>
-              🚩 {redFlags}
+            <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.semibold, color: t.danger,
+              display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: t.danger }} />
+              {redFlags} red flag{redFlags !== 1 ? 's' : ''}
             </span>
           )}
           {hasContent && (
-            <span aria-hidden style={{ fontSize: fs(11), transform: collapsed ? 'none' : 'rotate(90deg)', transition: `transform ${MOTION.fast} ${MOTION.ease}` }}>▶</span>
+            <IconChevronRight size={13} style={{ color: t.text4, flexShrink: 0, transform: collapsed ? 'none' : 'rotate(90deg)',
+              transition: `transform ${MOTION.fast} ${MOTION.ease}` }} />
           )}
         </button>
         {isStale && !collapsed && (
@@ -101,7 +103,7 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
 
           {hasContent ? (
             <>
-              <KeyPointsContent sections={keyPoints.sections} />
+              <KeyPointsContent sections={keyPoints.sections} idPrefix="mb-kp-entry" />
             </>
           ) : !busy && !error && (
             <div style={{ fontSize: fs(12.5), color: t.text4, lineHeight: 1.6 }}>

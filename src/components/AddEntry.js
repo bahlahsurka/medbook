@@ -10,7 +10,7 @@ import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconLi
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
-import { handleBulletKeyDown, toggleBulletLines, handleRichPaste, handlePlainPaste,
+import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
 
@@ -315,7 +315,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 className="mb-ae-btn"
                 onMouseDown={e=>e.preventDefault()}
                 onTouchStart={e=>e.preventDefault()}
-                onClick={()=>toggleBulletLines(taRef.current)}
+                onClick={()=>{ const next = hl.toggleBullets(); if (next != null) setNotes(next); }}
                 title="Turn the current line (or selected lines) into bullet points"
                 style={{
                   fontSize:FONT.size.xs,background:t.surface2,border:'none',
