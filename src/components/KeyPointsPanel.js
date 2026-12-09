@@ -16,7 +16,7 @@ import { useTheme, SPACE, RADIUS, FONT, elevation, MOTION, fs } from '../lib/the
 import { IconBrainSpark, IconChevronRight } from '../lib/icons';
 import KeyPointsContent from './KeyPointsContent';
 
-function Collapse({ open, children }) {
+export function Collapse({ open, children }) {
   return (
     <div style={{ display: 'grid', gridTemplateRows: open ? '1fr' : '0fr',
       transition: `grid-template-rows ${MOTION.normal} ${MOTION.ease}` }}>

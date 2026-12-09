@@ -13,13 +13,14 @@ import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, Icon
 import HLToolbar from './HLToolbar';
 import HLPopover from './HLPopover';
 import { FlashcardSection } from './AISections';
-import KeyPointsPanel from './KeyPointsPanel';
+import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
 import { useContentHash } from '../lib/contentHash';
 import { isKeyPointsStale, keyPointsRecord } from '../lib/keyPoints';
 import VisualLearningPanel from './visualization/VisualLearningPanel';
 import VisualizationService from '../services/visualization';
 import useMediaQuery from '../lib/useMediaQuery';
+import { useAdaptiveImagePlacement } from '../lib/entryLayout';
 import AIService, { normalizeSections, isAllEmpty } from '../services/ai';
 import { limitsFor } from '../services/ai/PromptBuilder';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
@@ -317,6 +318,8 @@ function F({label,children}) {
   </div>;
 }
 
+// localStorage key: whether the entry page's Flashcards card is collapsed.
+const FC_COLLAPSED_KEY = 'mb.entry.flashcardsCollapsed';
 // The old analysis pipeline's fields inside ai_sections (Key Points is separate).
 const ANALYSIS_KEYS = ['keyLearningPoints', 'highYield', 'clinicalPearls', 'redFlags', 'relatedTopics', 'flashcards'];
 const asAiObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -640,6 +643,17 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // flashcards, not "any of the old six fields" (aiHasContent's old job),
   // since this card no longer shows the other five.
   const hasFlashcards = Array.isArray(ai?.flashcards) && ai.flashcards.length > 0;
+  // Flashcards card collapse: remembered on this device, since a long list
+  // is the thing most likely to push the page out of balance. Collapsing
+  // only hides the list; Generate/Re-generate re-opens it to show results.
+  const [fcCollapsed, setFcCollapsedState] = useState(() => {
+    try { return localStorage.getItem(FC_COLLAPSED_KEY) === '1'; } catch { return false; }
+  });
+  const setFcCollapsed = (v) => {
+    setFcCollapsedState(v);
+    try { localStorage.setItem(FC_COLLAPSED_KEY, v ? '1' : '0'); } catch { /* storage unavailable */ }
+  };
+  const fcIsCollapsed = fcCollapsed && hasFlashcards;
 
   // Hard guard against duplicate in-flight requests. `disabled={aiBusy}` alone
   // isn't enough: setAiBusy(true) is async, so two fast clicks can both pass
@@ -650,6 +664,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // ---- AI handlers ----------------------------------------------------------
   // Runs ONLY when the user clicks. Never automatic (spec).
   const runAnalyze = async () => {
+    if (fcCollapsed) setFcCollapsed(false);
     if (analyzeInFlight.current) return;   // ignore clicks while one is running
     analyzeInFlight.current = true;
     setAiErr(''); setAiNote(''); setAiBusy(true);
@@ -887,6 +902,14 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const isWide = useMediaQuery('(min-width: 768px)');
   const [vizHasDiagram, setVizHasDiagram] = useState(false);
   const vizTop = isWide && vizHasDiagram;
+  // Image gallery placement on tablet and up: under a short Review (where
+  // the left column would otherwise end in a tall empty gap), or in the
+  // right column for a long one. See lib/entryLayout.js.
+  const entryLayoutRef = useRef(null);
+  const imgPlan = useAdaptiveImagePlacement(entryLayoutRef, {
+    enabled: isWide && !editing, count: entry.images?.length || 0,
+  });
+  const imagesLeft = hasImages && imgPlan.side === 'left';
 
   // Returns '' on success, or the error message. The saved row replaces the
   // in-memory entry, with any rating still waiting in the outbox laid back
@@ -1340,6 +1363,26 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     </div>
   );
 
+  // The image gallery card. `left` = under the Review (wider column, so a
+  // denser grid of thumbnails; lib/entryLayout.js picks the column count).
+  const imagesCard = (left) => (
+    <div className={`mb-e-img${left ? ' mb-e-img--left' : ''}`}>
+      <div className="mb-detail-card" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
+        boxShadow:elevation(t,'sm')}}>
+        <div style={{display:'flex',alignItems:'center',gap:6,fontSize:FONT.size.micro,color:t.text4,
+          letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase',marginBottom:SPACE.lg}}>
+          <IconImages size={11} style={{flexShrink:0}} /> Images ({entry.images.length}) - tap to expand
+        </div>
+        <div className="mb-detail-images"
+          style={left ? {gridTemplateColumns:`repeat(${imgPlan.cols}, minmax(0, 1fr))`} : undefined}>
+          {entry.images.map((url,i)=>(
+            <GalleryThumb key={i} t={t} src={url} onClick={()=>setLb(i)} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
   // ── VIEW MODE ──────────────────────────────────────────────────────────
   // Width/columns are driven by the .mb-detail-shell/.mb-entry CSS
   // classes (public/index.html) rather than inline styles, specifically so
@@ -1408,7 +1451,11 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         )}
       </div>
 
-      <div className={`mb-entry${hasImages ? ' mb-entry--img' : ''}${vizTop ? ' mb-entry--viztop' : ''}`}>
+      <div ref={entryLayoutRef} className={`mb-entry${hasImages ? ' mb-entry--img' : ''}${vizTop ? ' mb-entry--viztop' : ''}${imagesLeft ? ' mb-entry--img-left' : ''}`}>
+
+      {/* Left stack: the Review, plus the image gallery when it fits better
+          under a short Review than in the right column (imgPlan). */}
+      <div className="mb-e-main">
 
       {/* ---- Reading pane: System / Title / meta+toolbar / Review Notes ----
           Merged into ONE lightly-contained block (previously two separate
@@ -1526,6 +1573,8 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           </>
         )}
       </div>
+      {imagesLeft && imagesCard(true)}
+      </div>{/* /.mb-e-main */}
 
       {/* ---- Key Points (Phase 5) ---------------------------------------------
           Replaces the old "AI Analysis" card's text-heavy five-section
@@ -1575,11 +1624,28 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         <div className="mb-detail-card mb-e-fc" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
           boxShadow:elevation(t,'sm')}}>
 
-          <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:SPACE.lg,flexWrap:'wrap'}}>
-            <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,
-              textTransform:'uppercase',flex:1,display:'flex',alignItems:'center',gap:7}}>
+          <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:fcIsCollapsed?0:SPACE.lg,flexWrap:'wrap',
+            transition:`margin-bottom ${MOTION.normal} ${MOTION.ease}`}}>
+            {/* The title is the collapse toggle, same as Key Points' header. */}
+            <button type="button"
+              onClick={() => hasFlashcards && setFcCollapsed(!fcCollapsed)}
+              aria-expanded={hasFlashcards ? !fcIsCollapsed : undefined}
+              disabled={!hasFlashcards}
+              style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,
+                textTransform:'uppercase',flex:1,display:'flex',alignItems:'center',gap:7,minHeight:32,
+                background:'none',border:'none',padding:0,fontFamily:'Inter,sans-serif',textAlign:'left',
+                cursor:hasFlashcards?'pointer':'default',userSelect:'none'}}>
               <IconCards size={13} style={{color:t.text4,flexShrink:0}} /> Flashcards
-            </div>
+              {fcIsCollapsed && (
+                <span style={{textTransform:'none',letterSpacing:0,fontWeight:FONT.weight.medium}}>
+                  · {ai.flashcards.length}
+                </span>
+              )}
+              {hasFlashcards && (
+                <IconChevronRight size={13} style={{color:t.text4,flexShrink:0,transform:fcIsCollapsed?'none':'rotate(90deg)',
+                  transition:`transform ${MOTION.fast} ${MOTION.ease}`}} />
+              )}
+            </button>
             {aiSavedFlash && <SavedChip t={t} />}
             {aiDirty && (
               <button className="mb-detailbtn" onClick={saveAiEdits} disabled={aiBusy} style={{
@@ -1606,86 +1672,75 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             </button>
           </div>
 
-          {/* Usage readout — appears after a click, gone the moment you leave
-              this entry (plain component state, not saved anywhere). The
-              count is a REAL server-side figure (api/analyze.mjs's
-              ai_usage_daily), because Groq's and Gemini's free tiers are
-              shared across every signed-in MedBook user via one API key
-              each — a per-browser count couldn't mean anything against
-              that. Provider is always shown, including when Groq's quota
-              ran out and this call actually went to Gemini instead — that
-              should be visible, not quietly swapped underneath you. */}
-          {usageInfo && (
-            <div style={{display:'flex',alignItems:'center',gap:8,
-              background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.sm+1,
-              padding:'6px 12px',marginBottom:SPACE.md,fontSize:FONT.size.xs,color:t.text4}}>
-              <IconChart size={12} style={{color:t.text4,flexShrink:0}} />
-              <span>
-                ~{usageInfo.count} request{usageInfo.count!==1?'s':''} today via{' '}
-                <strong style={{color:t.text3}}>
-                  {usageInfo.provider === 'gemini' ? 'Gemini' : usageInfo.provider === 'mistral' ? 'Mistral' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
-                </strong>
-                {' '}· <strong style={{color:t.text3}}>{usageInfo.model}</strong>
-                {usageInfo.limits.rpd && (
-                  <> · free tier is usually ~{usageInfo.limits.rpm}/min, ~{usageInfo.limits.rpd}/day</>
-                )}
-              </span>
-              <span style={{marginLeft:'auto',fontSize:FONT.size.micro,fontStyle:'italic',opacity:.7}}>
-                estimate, not live from the provider
-              </span>
-            </div>
-          )}
-
-          {aiErr && (
-            <div style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,
-              borderRadius:RADIUS.md,padding:'10px 14px',fontSize:fs(12.5),color:t.danger,marginBottom:SPACE.md}}>
-              {aiErr}
-              <div style={{marginTop:6,fontSize:FONT.size.xs}}>
-                Your Review and notes are untouched. You can retry.
+          <Collapse open={!fcIsCollapsed}>
+          <div>
+            {/* Usage readout — appears after a click, gone the moment you leave
+                this entry (plain component state, not saved anywhere). The
+                count is a REAL server-side figure (api/analyze.mjs's
+                ai_usage_daily), because Groq's and Gemini's free tiers are
+                shared across every signed-in MedBook user via one API key
+                each — a per-browser count couldn't mean anything against
+                that. Provider is always shown, including when Groq's quota
+                ran out and this call actually went to Gemini instead — that
+                should be visible, not quietly swapped underneath you. */}
+            {usageInfo && (
+              <div style={{display:'flex',alignItems:'center',gap:8,
+                background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.sm+1,
+                padding:'6px 12px',marginBottom:SPACE.md,fontSize:FONT.size.xs,color:t.text4}}>
+                <IconChart size={12} style={{color:t.text4,flexShrink:0}} />
+                <span>
+                  ~{usageInfo.count} request{usageInfo.count!==1?'s':''} today via{' '}
+                  <strong style={{color:t.text3}}>
+                    {usageInfo.provider === 'gemini' ? 'Gemini' : usageInfo.provider === 'mistral' ? 'Mistral' : 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
+                  </strong>
+                  {' '}· <strong style={{color:t.text3}}>{usageInfo.model}</strong>
+                  {usageInfo.limits.rpd && (
+                    <> · free tier is usually ~{usageInfo.limits.rpm}/min, ~{usageInfo.limits.rpd}/day</>
+                  )}
+                </span>
+                <span style={{marginLeft:'auto',fontSize:FONT.size.micro,fontStyle:'italic',opacity:.7}}>
+                  estimate, not live from the provider
+                </span>
               </div>
-            </div>
-          )}
-          {aiNote && (
-            <div style={{background:t.warnBg,border:`1px solid ${t.warnBorder}`,
-              borderRadius:RADIUS.md,padding:'10px 14px',fontSize:fs(12.5),color:t.warn,marginBottom:SPACE.md}}>
-              {aiNote}
-            </div>
-          )}
+            )}
 
-          {hasFlashcards ? (
-            <FlashcardSection
-              cards={Array.isArray(ai?.flashcards) ? ai.flashcards : []}
-              onChange={list => { setAi(prev => ({ ...prev, flashcards: list })); setAiDirty(true); }}
-              onAddToDeck={addCardToDeck}
-              onAddAllToDeck={addAllCardsToDeck}
-              deckAdded={deckAdded}
-              busy={aiBusy}
-            />
-          ) : !aiBusy && !aiErr && (
-            <div style={{fontSize:fs(12.5),color:t.text4,lineHeight:1.6}}>
-              Click <strong>Generate</strong> for a few flashcard suggestions built from this Review, which you can
-              add to your permanent deck.
-            </div>
-          )}
-        </div>
-      )}
+            {aiErr && (
+              <div style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,
+                borderRadius:RADIUS.md,padding:'10px 14px',fontSize:fs(12.5),color:t.danger,marginBottom:SPACE.md}}>
+                {aiErr}
+                <div style={{marginTop:6,fontSize:FONT.size.xs}}>
+                  Your Review and notes are untouched. You can retry.
+                </div>
+              </div>
+            )}
+            {aiNote && (
+              <div style={{background:t.warnBg,border:`1px solid ${t.warnBorder}`,
+                borderRadius:RADIUS.md,padding:'10px 14px',fontSize:fs(12.5),color:t.warn,marginBottom:SPACE.md}}>
+                {aiNote}
+              </div>
+            )}
 
-      {hasImages && (
-        <div className="mb-e-img">
-          <div className="mb-detail-card" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
-            boxShadow:elevation(t,'sm')}}>
-            <div style={{display:'flex',alignItems:'center',gap:6,fontSize:FONT.size.micro,color:t.text4,
-              letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase',marginBottom:SPACE.lg}}>
-              <IconImages size={11} style={{flexShrink:0}} /> Images ({entry.images.length}) - tap to expand
-            </div>
-            <div className="mb-detail-images">
-              {entry.images.map((url,i)=>(
-                <GalleryThumb key={i} t={t} src={url} onClick={()=>setLb(i)} />
-              ))}
-            </div>
+            {hasFlashcards ? (
+              <FlashcardSection
+                cards={Array.isArray(ai?.flashcards) ? ai.flashcards : []}
+                onChange={list => { setAi(prev => ({ ...prev, flashcards: list })); setAiDirty(true); }}
+                onAddToDeck={addCardToDeck}
+                onAddAllToDeck={addAllCardsToDeck}
+                deckAdded={deckAdded}
+                busy={aiBusy}
+              />
+            ) : !aiBusy && !aiErr && (
+              <div style={{fontSize:fs(12.5),color:t.text4,lineHeight:1.6}}>
+                Click <strong>Generate</strong> for a few flashcard suggestions built from this Review, which you can
+                add to your permanent deck.
+              </div>
+            )}
           </div>
+          </Collapse>
         </div>
       )}
+
+      {hasImages && !imagesLeft && imagesCard(false)}
 
       </div>{/* /.mb-entry */}
     </div>

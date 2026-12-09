@@ -181,9 +181,13 @@
          < 768px (phones): one column, same order as before.
          >= 768px (tablet and up): notes left; Key Points / Visual Learning /
          Flashcards / images right; .mb-entry--viztop puts Visual Learning
-         on top, full width. The side column widens on laptops. */
+         on top, full width. The side column widens on laptops.
+         .mb-e-main is the left stack: the Review, plus the image gallery when
+         src/lib/entryLayout.js finds it fits better under a short Review
+         (.mb-entry--img-left). */
       .mb-entry { display: flex; flex-direction: column; }
       .mb-entry > * { margin-bottom: 14px; min-width: 0; }
+      .mb-e-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
       .mb-notes-measure { max-width: 640px; }
       @media (min-width: 768px) {
         .mb-entry {
@@ -192,7 +196,7 @@
           grid-template-rows: auto auto auto auto auto 1fr;
           column-gap: 20px; align-items: start;
         }
-        .mb-entry > .mb-e-notes { grid-column: 1; grid-row: 2 / -1; }
+        .mb-entry > .mb-e-main { grid-column: 1; grid-row: 2 / -1; }
         .mb-entry > .mb-e-kp  { grid-column: 2; grid-row: 2; }
         .mb-entry > .mb-e-vl  { grid-column: 2; grid-row: 3; }
         .mb-entry > .mb-e-fc  { grid-column: 2; grid-row: 4; }
@@ -222,6 +226,11 @@
         .mb-detail-images img { height: auto; width: 100%; max-width: none; aspect-ratio: 4 / 3; }
         .mb-detail-images > :only-child { grid-column: 1 / -1; }
         .mb-detail-images > :only-child img, .mb-detail-images img:only-child { aspect-ratio: auto; }
+        /* Under the Review: a denser row of same-size thumbnails (the column
+           count is set inline from entryLayout.js), even for a single image,
+           so one picture doesn't blow up to the full reading width. */
+        .mb-e-img--left .mb-detail-images > :only-child { grid-column: auto; }
+        .mb-e-img--left .mb-detail-images img:only-child { aspect-ratio: 4 / 3; }
       }
 
       .mb-detail-card { padding: 18px 20px; }
