@@ -172,6 +172,17 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
   const nodesById = useMemo(() => new Map((diagram?.nodes || []).map(n => [n.id, n])), [diagram]);
   const selectedNode = selectedId ? nodesById.get(selectedId) : null;
   const locked = selectedNode && selectedNode.category === config.lockedCategory;
+  // The selected node's own colours, so its detail card carries the same accent.
+  const selectedFlow = selectedId && base ? base.flowNodes.find(n => n.id === selectedId) : null;
+  const selectedFlowStyle = selectedFlow?.data?.style || null;
+  // Show the detail card on the side of the canvas away from the selected
+  // node, so it never covers what was just tapped.
+  const detailSide = (() => {
+    if (!selectedFlow || !size?.width) return 'right';
+    const vp = rf.getViewport();
+    const cx = (selectedFlow.position.x + (selectedFlow.data?.width || 0) / 2) * vp.zoom + vp.x;
+    return cx > size.width / 2 ? 'left' : 'right';
+  })();
 
   if (!base) return <LoadingFill t={t} />;
 
@@ -243,6 +254,9 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
       ) : (
         <DiagramDetailPanel
           node={selectedNode}
+          accent={selectedFlowStyle?.rule || selectedFlowStyle?.border}
+          compact={(size?.width || 0) < 560}
+          side={detailSide}
           onClose={() => setSelectedId(null)}
         />
       )}

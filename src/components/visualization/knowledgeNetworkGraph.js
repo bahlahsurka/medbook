@@ -40,8 +40,8 @@ const KN_LABEL_SPEC_NARROW = { ...KN_LABEL_SPEC, maxWidth: 104 };
 const NODE_SPEC = {
   root: { variant: 'primary', tone: 'accent', maxWidth: 210 },
   concept: { variant: 'standard', tone: 'neutral', maxWidth: 172 },
-  red_flag: { variant: 'standard', tone: 'danger', icon: '🚩', maxWidth: 172 },
-  high_yield: { variant: 'standard', tone: 'warn', icon: '⭐', maxWidth: 172 },
+  red_flag: { variant: 'standard', tone: 'danger', icon: 'flag', maxWidth: 172 },
+  high_yield: { variant: 'standard', tone: 'warn', icon: 'star', maxWidth: 172 },
 };
 const specOf = (n) => NODE_SPEC[n.category] || NODE_SPEC.concept;
 

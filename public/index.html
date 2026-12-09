@@ -3,6 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script>
+      /* iPhone/iPad Safari zooms the whole page in whenever a text field
+         with text smaller than 16px gets focus (search, notes, titles…) and
+         leaves it zoomed. maximum-scale=1 stops that auto-zoom; on iOS it
+         does NOT block pinch-to-zoom (Safari ignores it for pinching), so
+         it is only added there — elsewhere it would disable pinch zoom. */
+      (function () {
+        try {
+          var ua = navigator.userAgent || '';
+          var iOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          if (!iOS) return;
+          var m = document.querySelector('meta[name="viewport"]');
+          if (m && !/maximum-scale/.test(m.content)) m.content += ', maximum-scale=1';
+        } catch (e) { /* keep the default viewport */ }
+      })();
+    </script>
     <meta name="theme-color" content="#2563eb" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />

@@ -30,7 +30,7 @@ describe('buildKnowledgeNetworkFlowGraph', () => {
   test('a red_flag node gets a distinct icon from a plain concept node', async () => {
     const { flowNodes } = await buildKnowledgeNetworkFlowGraph(DIAGRAM, FAKE_THEME);
     const byId = Object.fromEntries(flowNodes.map(n => [n.id, n]));
-    expect(byId.b.data.icon).toBe('🚩');
+    expect(byId.b.data.icon).toBe('flag');
     expect(byId.a.data.icon).toBeUndefined();
   });
 

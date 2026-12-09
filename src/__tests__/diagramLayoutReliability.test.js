@@ -115,7 +115,7 @@ describe('text measurement', () => {
     const sec = sizeForNode({ label: 'Septic shock', variant: 'secondary' });
     expect(root.width).toBeGreaterThan(sec.width);
     expect(root.height).toBeGreaterThan(sec.height);
-    expect(sizeForNode({ label: 'Septic shock', variant: 'standard', icon: '🚩' }).width)
+    expect(sizeForNode({ label: 'Septic shock', variant: 'standard', icon: 'flag' }).width)
       .toBeGreaterThan(sizeForNode({ label: 'Septic shock', variant: 'standard' }).width);
   });
 });

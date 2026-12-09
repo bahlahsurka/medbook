@@ -174,11 +174,13 @@ async function attempt(userPrompt, signal, task = {}) {
     let message = '';
     let type = '';
     let code = '';
+    let failedGeneration = '';
     try {
       const body = await res.json();
       message = body?.error?.message || '';
       type = body?.error?.type || '';
       code = body?.error?.code || '';
+      failedGeneration = typeof body?.error?.failed_generation === 'string' ? body.error.failed_generation : '';
     } catch { /* non-JSON error body */ }
 
     // Always-on (not DEV-gated) — Vercel captures stdout as runtime logs
@@ -204,7 +206,11 @@ async function attempt(userPrompt, signal, task = {}) {
     // quota exhaustion — surfacing it as a raw error to the user when a
     // working fallback provider is sitting right there would be wrong.
     if (res.status === 400 && (code === 'json_validate_failed' || /failed to (generate|validate) json/i.test(message))) {
-      throw new GroqError('Groq produced output that did not match the required structure.', 'invalid_output');
+      const err = new GroqError('Groq produced output that did not match the required structure.', 'invalid_output');
+      // Kept (never logged) so generate() can hand it to the caller's own
+      // validator as a last resort — see salvageable().
+      err.failedGeneration = failedGeneration;
+      throw err;
     }
 
     // Per-minute TOKEN limit (TPM). The free tier allows ~8000 tokens per
@@ -319,6 +325,31 @@ const TPM_MAX_WAIT_MS = 20000;
 const INVALID_OUTPUT_MAX_RETRIES = 1; // one immediate resample — see attempt()'s own comment on why this is noise, not a capacity issue
 
 /**
+ * Groq's strict mode rejects output that breaks the JSON schema in any way
+ * (an extra key, an out-of-enum value…) and returns that output as
+ * `failed_generation`. Our own validators are what decide whether a result
+ * is usable, and they often accept such output (or repair it). So when both
+ * attempts were rejected, the latest complete JSON object is returned for
+ * the caller to validate instead of discarding it; if the caller's
+ * validator rejects it too, the router moves on to the next provider
+ * exactly as before. Truncated or non-JSON text is never returned.
+ */
+export function salvageable(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const candidate = (fence ? fence[1] : raw).trim();
+  const first = candidate.indexOf('{');
+  const last = candidate.lastIndexOf('}');
+  if (first === -1 || last <= first) return null;
+  const json = candidate.slice(first, last + 1);
+  try {
+    const obj = JSON.parse(json);
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? json : null;
+  } catch { return null; }
+}
+
+/**
  * Send a prompt, get raw text back.
  *
  * REQUEST BUDGET — same discipline as GeminiService.generate():
@@ -358,6 +389,7 @@ export async function generate(userPrompt, { signal, systemInstruction, response
 
   let invalidOutputRetries = 0;
   let tpmRetries = 0;
+  let salvage = null;
   for (let i = 0; ; i++) {
     try {
       return await attempt(userPrompt, signal, task);
@@ -367,9 +399,17 @@ export async function generate(userPrompt, { signal, systemInstruction, response
         await sleep(OVERLOAD_RETRY_DELAYS_MS[i]);
         continue;
       }
-      if (e.kind === 'invalid_output' && invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
-        invalidOutputRetries++;
-        continue;
+      if (e.kind === 'invalid_output') {
+        salvage = salvageable(e.failedGeneration) || salvage;
+        if (invalidOutputRetries < INVALID_OUTPUT_MAX_RETRIES) {
+          invalidOutputRetries++;
+          continue;
+        }
+        if (salvage) {
+          // eslint-disable-next-line no-console
+          console.log(`[Groq] SALVAGED schema=${task.schemaName || 'default'} model=${MODEL} — strict-mode-rejected JSON handed to the caller's validator`);
+          return salvage;
+        }
       }
       // Per-minute token limit: wait for the window to free up, then one
       // more try (bounded so the whole call stays well inside the

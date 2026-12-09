@@ -23,7 +23,7 @@ const NODE_SPEC = {
   mechanism: { variant: 'secondary', tone: 'amber' },
   manifestation: { variant: 'standard', tone: 'accent' },
   consequence: { variant: 'standard', tone: 'neutral' },
-  red_flag: { variant: 'standard', tone: 'danger', icon: '🚩' },
+  red_flag: { variant: 'standard', tone: 'danger', icon: 'flag' },
   investigation: { variant: 'standard', tone: 'decision' },
   management: { variant: 'standard', tone: 'ok' },
 };

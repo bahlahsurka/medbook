@@ -381,7 +381,22 @@ export default function App() {
       ...prev,
       [updated.system]: (prev[updated.system]||[]).map(e=>e.id===updated.id?updated:e)
     }));
-    setSelected(updated);
+    // Only refresh the open entry if it IS this entry: a generation that
+    // finishes after the user moved on must not pull them back to it.
+    setSelected(prev => (prev && prev.id === updated.id ? updated : prev));
+  }, []);
+
+  // Field patches for an entry's copies in other systems (DetailView shares
+  // AI results across copies); never changes which entry is open.
+  const onCopiesUpdated = useCallback((patches) => {
+    setEntries(prev => {
+      const next = { ...prev };
+      for (const { id, system, fields } of patches) {
+        if (!next[system]) continue;
+        next[system] = next[system].map(e => (e.id === id ? { ...e, ...fields } : e));
+      }
+      return next;
+    });
   }, []);
 
   // ── Shared-entry links ─────────────────────────────────────────────────
@@ -977,7 +992,7 @@ export default function App() {
 
               {view==='detail' && selected && (
                 <DetailView key={selected.id} entry={selected} onBack={backToList}
-                  onDeleted={onDeleted} onUpdated={onUpdated} userId={session.user.id}
+                  onDeleted={onDeleted} onUpdated={onUpdated} onCopiesUpdated={onCopiesUpdated} userId={session.user.id}
                   color={userSystems.find(s=>s.name===selected.system)?.color
                     || SYS_COLOR[selected.system] || '#2563eb'}
                   onPrev={()=>navigateEntry(-1)} onNext={()=>navigateEntry(1)}

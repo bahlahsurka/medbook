@@ -42,6 +42,27 @@ function HexagonBackdrop({ width, height, fill, stroke, selectedRing }) {
   );
 }
 
+// Small vector markers instead of emoji (the same language as Key Points):
+// a dot for red flags / high-yield (in the node's accent colour), a check
+// for outcomes. Fixed width, matching NODE_MARKER_ROOM in nodeTheme.js.
+function NodeMarker({ icon, color, lineHeight, fontSize }) {
+  const box = { flex: '0 0 auto', width: 11, height: fontSize * lineHeight, display: 'flex', alignItems: 'center', justifyContent: 'center' };
+  if (icon === 'check') {
+    return (
+      <span aria-hidden style={box}>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden style={box}>
+      <span style={{ width: 7, height: 7, borderRadius: 4, background: color }} />
+    </span>
+  );
+}
+
 function GraphNode({ data, selected, isConnectable }) {
   const { label, style = {}, shape = 'rect', icon, variant = 'standard', width, height } = data;
   const spec = NODE_VARIANTS[variant] || NODE_VARIANTS.standard;
@@ -84,7 +105,7 @@ function GraphNode({ data, selected, isConnectable }) {
       {isHex && <HexagonBackdrop width={width} height={height} fill={solidFill} stroke={style.border} selectedRing={selected ? style.ring : null} />}
       <AnchorHandles connectable={isConnectable} />
       <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'flex-start', gap: 5, maxWidth: '100%' }}>
-        {icon && <span aria-hidden style={{ flexShrink: 0, lineHeight: spec.lineHeight }}>{icon}</span>}
+        {icon && <NodeMarker icon={icon} color={style.rule || style.color} lineHeight={spec.lineHeight} fontSize={spec.fontSize} />}
         <span>{label}</span>
       </span>
     </div>

@@ -16,8 +16,8 @@ import { sizeForNode } from './nodeTheme';
 export const MIND_MAP_NODE_SPEC = {
   central_topic: { variant: 'root', tone: 'root' },
   branch: { variant: 'primary', tone: 'accent' },
-  red_flag: { variant: 'standard', tone: 'danger', icon: '🚩' },
-  high_yield: { variant: 'standard', tone: 'warn', icon: '⭐' },
+  red_flag: { variant: 'standard', tone: 'danger', icon: 'flag' },
+  high_yield: { variant: 'standard', tone: 'warn', icon: 'star' },
   subtopic: { variant: 'secondary', tone: 'neutral' },
 };
 

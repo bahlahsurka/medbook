@@ -9,14 +9,14 @@ import RichRuns from '../lib/RichRuns';
 import { useHighlight, clearRange } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, Z, MOTION, elevation, fs } from '../lib/theme';
 import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, IconPin,
-  IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare } from '../lib/icons';
+  IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare, IconCards } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import HLPopover from './HLPopover';
 import { FlashcardSection } from './AISections';
 import KeyPointsPanel from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
 import { useContentHash } from '../lib/contentHash';
-import { isKeyPointsStale } from '../lib/keyPoints';
+import { isKeyPointsStale, keyPointsRecord } from '../lib/keyPoints';
 import VisualLearningPanel from './visualization/VisualLearningPanel';
 import VisualizationService from '../services/visualization';
 import useMediaQuery from '../lib/useMediaQuery';
@@ -27,7 +27,7 @@ import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
 import ImageDropOverlay from './ImageDropOverlay';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
-import { enqueueRating, newRatingId } from '../lib/ratingOutbox';
+import { enqueueRating, newRatingId, mergeOutboxIntoRows } from '../lib/ratingOutbox';
 
 
 // --- helpers -------------------------------------------------------------
@@ -316,8 +316,12 @@ function F({label,children}) {
   </div>;
 }
 
+// The old analysis pipeline's fields inside ai_sections (Key Points is separate).
+const ANALYSIS_KEYS = ['keyLearningPoints', 'highYield', 'clinicalPearls', 'redFlags', 'relatedTopics', 'flashcards'];
+const asAiObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
 export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId, color: colorProp,
-  onPrev, onNext, hasPrev, hasNext, onDirtyChange }) {
+  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated }) {
   const { t, isDark } = useTheme();
 
   const inp={display:'block',width:'100%',marginTop:8,background:t.surface2,
@@ -381,6 +385,57 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const [kpBusy, setKpBusy] = useState(false);
   const [kpErr, setKpErr]   = useState('');
   const kpInFlight = useRef(false);
+
+  // The latest entry, for async handlers that finish after re-renders.
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
+
+  // Every AI write goes through this: it re-reads the entry's CURRENT saved
+  // ai_sections and changes only its own part. Key Points and Flashcards
+  // are generated independently (often at the same time, and each takes
+  // several seconds); building the payload from this screen's state at
+  // click time let whichever finished second overwrite the other's fresh
+  // result with the stale value it started from — Key Points "not saving".
+  //
+  // `shared` lists the ai_sections keys this write sets; the same values
+  // are then copied to this entry's copies in other systems (see
+  // shareWithCopies) so every copy shows the same Key Points/flashcards.
+  const writeAiSections = async (change, extra = {}, shared = []) => {
+    const { data: row, error: readErr } = await supabase.from('entries')
+      .select('ai_sections').eq('id', entry.id).single();
+    if (readErr) throw new Error(readErr.message);
+    const ai_sections = change(asAiObject(row?.ai_sections));
+    const payload = { ai_sections, ...extra };
+    const { error } = await supabase.from('entries').update(payload).eq('id', entry.id);
+    if (error) throw new Error(error.message);
+    onUpdated({ ...entryRef.current, ...payload });
+    const sharedFields = Object.fromEntries(shared.filter(k => k in ai_sections).map(k => [k, ai_sections[k]]));
+    if (Object.keys(sharedFields).length) shareWithCopies(sharedFields, extra);
+    return ai_sections;
+  };
+
+  // Saving one entry to several systems creates one copy per system (same
+  // title and notes). AI results generated on one copy are written to the
+  // others too, so a copy never looks like its Key Points "weren't saved".
+  // Best effort: the entry itself is already saved, so a failure here is
+  // silent (the copy simply keeps what it had).
+  const shareWithCopies = async (fields, extra = {}) => {
+    try {
+      const self = entryRef.current;
+      const { data, error } = await supabase.from('entries')
+        .select('id, system, notes, ai_sections')
+        .eq('user_id', userId).eq('title', self.title).neq('id', self.id);
+      if (error || !data) return;
+      const copies = data.filter(r => (r.notes || '') === (self.notes || ''));
+      const patches = [];
+      for (const r of copies) {
+        const next = { ai_sections: { ...asAiObject(r.ai_sections), ...fields }, ...extra };
+        const { error: upErr } = await supabase.from('entries').update(next).eq('id', r.id);
+        if (!upErr) patches.push({ id: r.id, system: r.system, fields: next });
+      }
+      if (patches.length) onCopiesUpdated?.(patches);
+    } catch { /* best effort — see above */ }
+  };
   const notesHash = useContentHash(entry.notes || '');
   const kpIsStale = isKeyPointsStale(kp, entry.notes, notesHash);
 
@@ -390,24 +445,11 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setKpErr(''); setKpBusy(true);
     try {
       const result = await AIService.generateKeyPoints(entry.id);
-      const nextKp = {
-        content: result.keyPoints,
-        generatedAt: result.generatedAt,
-        model: result.model,
-        sourceNotesLength: result.sourceNotesLength,
-        sourceContentHash: result.sourceContentHash || null,
-        fidelityWarnings: result.fidelity?.warnings || [],
-        fidelityDisclaimer: result.fidelity?.disclaimer || '',
-      };
-      // Spread the CURRENT `ai` state back in — never overwrite the old
-      // six-section fields (keyLearningPoints/highYield/.../flashcards)
-      // just because this is a different pipeline writing to the same
-      // jsonb column.
-      const payload = { ai_sections: { ...ai, keyPoints: nextKp } };
-      const { error } = await supabase.from('entries').update(payload).eq('id', entry.id);
-      if (error) throw new Error(error.message);
+      const nextKp = keyPointsRecord(result);
+      // Only keyPoints changes; the saved flashcards/analysis fields are
+      // kept exactly as stored (never this screen's unsaved edits).
+      await writeAiSections(current => ({ ...current, keyPoints: nextKp }), {}, ['keyPoints']);
       setKp(nextKp);
-      onUpdated({ ...entry, ...payload });
     } catch (e) {
       // Entry is untouched on any failure — same discipline as runAnalyze.
       setKpErr(e.message || 'Key Points generation failed.');
@@ -637,22 +679,21 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // Only the Review text is sent — no question, images, system or metadata.
       const sections = await AIService.analyzeReview(entry.notes, entry.highlights);
 
-      // Spread the CURRENT Key Points value back in — this old pipeline's
-      // write must never erase keyPoints, which lives in the same
-      // ai_sections jsonb column (see the Key Points state block above).
-      const payload = {
-        ai_sections: { ...sections, keyPoints: kp },
+      // Replaces the analysis fields; keyPoints (same jsonb column) is kept
+      // as currently saved — see writeAiSections.
+      // NOTE: `notes` is deliberately absent from this update.
+      await writeAiSections(current => {
+        const next = { ...current, ...sections };
+        if (current.keyPoints !== undefined) next.keyPoints = current.keyPoints;
+        return next;
+      }, {
         ai_generated_at: new Date().toISOString(),
         ai_model: AIService.activeModel(),
         ai_provider: AIService.activeProvider(),
-      };
-      // NOTE: `notes` is deliberately absent from this update.
-      const { error } = await supabase.from('entries').update(payload).eq('id', entry.id);
-      if (error) throw new Error(error.message);
+      }, ANALYSIS_KEYS);
 
       setAi(sections);
       setAiDirty(false);
-      onUpdated({ ...entry, ...payload });
       syncDeckAddedFromDB(sections.flashcards); // a freshly-generated card may already be in the deck
 
       // Update the usage readout. The count now comes straight from the
@@ -691,11 +732,17 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
 
   const saveAiEdits = async () => {
     setAiErr(''); setAiBusy(true);
-    const payload = { ai_sections: { ...ai, keyPoints: kp } };   // again: never `notes`; preserve keyPoints too
-    const { error } = await supabase.from('entries').update(payload).eq('id', entry.id);
-    if (error) { setAiErr(`Couldn't save: ${error.message}`); setAiBusy(false); return; }
+    try {
+      // Never `notes`; keyPoints kept as currently saved.
+      await writeAiSections(current => {
+        const next = { ...current, ...ai };
+        if (current.keyPoints !== undefined) next.keyPoints = current.keyPoints;
+        return next;
+      }, {}, ANALYSIS_KEYS);
+    } catch (e) {
+      setAiErr(`Couldn't save: ${e.message}`); setAiBusy(false); return;
+    }
     setAiDirty(false);
-    onUpdated({ ...entry, ...payload });
     setAiBusy(false);
     fireAiSavedFlash();
   };
@@ -782,12 +829,38 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     });
   };
 
+  // View-mode changes (highlights, bold/underline) show instantly and save in
+  // the background. If that save fails, the change is rolled back and the
+  // user is told — previously the failure was ignored, so a highlight could
+  // look saved and then be gone on the next visit.
+  const [viewErr, setViewErr] = useState('');
+  const viewErrTimer = useRef(null);
+  const showViewErr = useCallback((msg) => {
+    setViewErr(msg);
+    clearTimeout(viewErrTimer.current);
+    viewErrTimer.current = setTimeout(() => setViewErr(''), 7000);
+  }, []);
+  useEffect(() => () => clearTimeout(viewErrTimer.current), []);
+  const persistView = useCallback((fields, previous) => {
+    supabase.from('entries').update(fields).eq('id', entry.id).then(({ error }) => {
+      if (!error) return;
+      if ('highlights' in previous) setVHL(previous.highlights || []);
+      onUpdated({ ...entryRef.current, ...previous });
+      showViewErr(`Couldn't save that change (${error.message}). It was undone — please try again.`);
+    }, () => {
+      if ('highlights' in previous) setVHL(previous.highlights || []);
+      onUpdated({ ...entryRef.current, ...previous });
+      showViewErr("Couldn't save that change — check your connection. It was undone.");
+    });
+  }, [entry.id, onUpdated, showViewErr]);
+
   // Remove every highlight in view mode — explicit and confirmed.
   const clearAllViewHL = () => {
     if (viewHL.length === 0) return;
     if (!window.confirm(`Remove all ${viewHL.length} highlight${viewHL.length!==1?'s':''}?`)) return;
+    const previous = { highlights: viewHL };
     setVHL([]);
-    supabase.from('entries').update({highlights:[]}).eq('id',entry.id).then(()=>{});
+    persistView({ highlights: [] }, previous);
     onUpdated({...entry,highlights:[]});
   };
 
@@ -837,10 +910,14 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const [vizHasDiagram, setVizHasDiagram] = useState(false);
   const vizTop = isWide && vizHasDiagram;
 
+  // Returns '' on success, or the error message. The saved row replaces the
+  // in-memory entry, with any rating still waiting in the outbox laid back
+  // on top (a fresh row would otherwise briefly undo a just-made rating).
   const updateDB = async fields => {
     const {data,error} = await supabase.from('entries').update(fields).eq('id',entry.id).select().single();
-    if (!error) onUpdated(data);
-    return !error;
+    if (error) return error.message || 'Could not save.';
+    onUpdated(userId ? mergeOutboxIntoRows(userId, 'entry', [data], 'id')[0] : data);
+    return '';
   };
 
   // Marking reviewed must also advance the SM-2 schedule, otherwise the entry
@@ -878,7 +955,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       });
     }
   };
-  const togglePin = () => updateDB({ pinned:!entry.pinned });
+  const togglePin = async () => {
+    const e = await updateDB({ pinned:!entry.pinned });
+    if (e) showViewErr(`Couldn't update pin: ${e}`);
+  };
 
   const deleteEntry = async () => {
     if (!window.confirm('Delete this entry?')) return;
@@ -946,9 +1026,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setVHL(newHl);
     window.getSelection()?.removeAllRanges();
     clearSelState();
-    supabase.from('entries').update({highlights:newHl}).eq('id',entry.id).then(()=>{});
+    persistView({ highlights: newHl }, { highlights: viewHL });
     onUpdated({...entry,highlights:newHl});
-  }, [readSelection, viewHL, clearSelState, entry, onUpdated]);
+  }, [readSelection, viewHL, clearSelState, entry, onUpdated, persistView]);
 
   const removeViewHL = useCallback(() => {
     // Requires a real selection inside the notes. Previously, clicking Remove with
@@ -959,9 +1039,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setVHL(newHl);
     window.getSelection()?.removeAllRanges();
     clearSelState();
-    supabase.from('entries').update({highlights:newHl}).eq('id',entry.id).then(()=>{});
+    persistView({ highlights: newHl }, { highlights: viewHL });
     onUpdated({...entry,highlights:newHl});
-  }, [readSelection, viewHL, clearSelState, entry, onUpdated]);
+  }, [readSelection, viewHL, clearSelState, entry, onUpdated, persistView]);
 
   // View-mode bold/underline toggle. Unlike applyViewHL/removeViewHL above
   // (which only ever touch the highlights array), this one rewrites
@@ -982,9 +1062,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     if (newNotes === entry.notes) return; // selection was empty/no-op
     const newHl = adjustHighlights(entry.notes || '', newNotes, viewHL);
     setVHL(newHl);
-    supabase.from('entries').update({ notes: newNotes, highlights: newHl }).eq('id', entry.id).then(()=>{});
+    persistView({ notes: newNotes, highlights: newHl }, { notes: entry.notes, highlights: viewHL });
     onUpdated({ ...entry, notes: newNotes, highlights: newHl });
-  }, [readSelection, viewHL, clearSelState, entry, onUpdated]);
+  }, [readSelection, viewHL, clearSelState, entry, onUpdated, persistView]);
 
   // Keyboard shortcuts for the floating highlight bar in view mode — bare
   // mnemonic letters (y/g/b/p/o, r to remove) rather than a chord, since
@@ -1048,11 +1128,15 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // the SAVED title is title-cased even if Save is clicked in the same
       // tick the field blurs (its state update should already have landed by
       // then, but this makes correctness independent of that timing).
-      const ok = await updateDB({
+      const saveErr = await updateDB({
         title:sanitizeForStorage(toTitleCase(editTitle.trim())), notes:sanitizeForStorage(trimmedNotes),
         difficulty:editDiff, images:allImgs, highlights:adjustedHighlights
       });
-      if (ok) { setVHL(adjustedHighlights); setEditing(false); setNI([]); fireSavedFlash(); }
+      if (saveErr) {
+        // Uploaded images are kept in the form, so retrying doesn't re-upload them.
+        setEI(allImgs); setNI([]);
+        setErr(`Couldn't save: ${saveErr}. Your changes are still here — try again.`);
+      } else { setVHL(adjustedHighlights); setEditing(false); setNI([]); fireSavedFlash(); }
     } catch(e) { setErr(e.message); }
     setSaving(false);
   };
@@ -1435,6 +1519,12 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 </div>
               </>
             )}
+            {viewErr && (
+              <div role="alert" style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,color:t.danger,
+                borderRadius:RADIUS.md,padding:'8px 12px',fontSize:FONT.size.sm,marginBottom:SPACE.sm}}>
+                {viewErr}
+              </div>
+            )}
             {/* maxWidth keeps line length comfortable rather than running the
                 full width of a wide tablet/laptop column, without touching
                 notesRef's structure — readSelection()'s character-offset
@@ -1510,7 +1600,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:SPACE.lg,flexWrap:'wrap'}}>
             <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,
               textTransform:'uppercase',flex:1,display:'flex',alignItems:'center',gap:7}}>
-              🃏 Flashcards
+              <IconCards size={13} style={{color:t.text4,flexShrink:0}} /> Flashcards
             </div>
             {aiSavedFlash && <SavedChip t={t} />}
             {aiDirty && (
