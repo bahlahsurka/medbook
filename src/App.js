@@ -13,7 +13,8 @@ import { IconMenu, IconX, IconChevronLeft, IconPlus, IconInbox, IconSearch } fro
 import Auth from './components/Auth';
 import ZoomControl from './components/ZoomControl';
 import { syncZoomFromUser } from './lib/uiZoom';
-import Sidebar from './components/Sidebar';
+import AppNavigation from './components/nav/AppNavigation';
+import { navLayoutFor } from './lib/navLayout';
 import EntryCard from './components/EntryCard';
 import AddEntry from './components/AddEntry';
 import DetailView from './components/DetailView';
@@ -36,6 +37,7 @@ import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
 
 const ONBOARD_KEY = 'medbook_onboarded';
+const NAV_PINNED_KEY = 'mb.nav.pinned';
 
 // Convert a Supabase public image URL back to its storage object path.
 function storagePathFromUrl(url) {
@@ -114,17 +116,29 @@ export default function App() {
   // clear it after use, since ReviewQueue unmounts whenever `view` moves
   // away from 'review' and the next navigation just overwrites it.
   const [reviewFilterSystem, setReviewFilterSystem] = useState('');
-  // Pre-existing bug found while wiring up the animated collapse below:
-  // this always defaulted to false with nothing ever setting it true on
-  // mount, so on tablet/desktop the sidebar was invisible (display:none)
-  // until the hamburger was clicked once. Default it open on anything
-  // wider than the mobile breakpoint, where it's the normal in-flow layout
-  // rather than an overlay drawer.
-  const [sidebarOpen, setSB]          = useState(() => window.innerWidth > BREAKPOINT.mobile);
+  // Navigation (components/nav/AppNavigation.js). Its presentation follows
+  // the window's real width (lib/navLayout.js): a drawer on phones, an icon
+  // rail plus an overlay panel on tablets and narrow laptops, and a rail plus
+  // a docked panel on wide screens. `sidebarOpen` is whether the expanded
+  // panel is open. It starts closed (the rail is always there), except a
+  // panel the user pinned open on a wide screen, which stays docked.
+  const [vw, setVw]                   = useState(() => window.innerWidth);
+  const [vh, setVh]                   = useState(() => window.innerHeight);
+  const navLayout                     = useMemo(() => navLayoutFor(vw), [vw]);
+  const [navPinned, setNavPinnedRaw]  = useState(() => {
+    try { return localStorage.getItem(NAV_PINNED_KEY) === '1'; } catch { return false; }
+  });
+  const setNavPinned = useCallback((v) => {
+    setNavPinnedRaw(v);
+    try { localStorage.setItem(NAV_PINNED_KEY, v ? '1' : '0'); } catch { /* storage unavailable */ }
+  }, []);
+  const [sidebarOpen, setSB]          = useState(() => navPinned && navLayoutFor(window.innerWidth).push);
+  // Every navigation closes the expanded panel, unless it's pinned open
+  // beside the content. Refs so the callbacks below don't churn.
+  const navKeepOpenRef = useRef(false);
+  navKeepOpenRef.current = navPinned && navLayout.push;
+  const closeNavAfterNavigate = useCallback(() => { if (!navKeepOpenRef.current) setSB(false); }, []);
   const [isMobile, setMobile]         = useState(window.innerWidth <= BREAKPOINT.mobile);
-  // Tablet: sidebar stays inline (not an overlay drawer) but narrower, so it
-  // no longer gets treated identically to a wide desktop monitor.
-  const [isTablet, setTablet]         = useState(window.innerWidth > BREAKPOINT.mobile && window.innerWidth <= BREAKPOINT.tablet);
   const [search, setSearch]           = useState('');
   const [globalSearch, setGS]         = useState('');
   // Batch 5: lightweight client-side filters layered on top of search —
@@ -178,8 +192,9 @@ export default function App() {
     // reopening the sidebar after essentially any input, overriding an
     // explicit close. The sidebar is now ONLY opened by the hamburger button.
     const fn = () => {
+      setVw(window.innerWidth);
+      setVh(window.innerHeight);
       setMobile(window.innerWidth <= BREAKPOINT.mobile);
-      setTablet(window.innerWidth > BREAKPOINT.mobile && window.innerWidth <= BREAKPOINT.tablet);
     };
     window.addEventListener('resize', fn);
     return () => window.removeEventListener('resize', fn);
@@ -315,8 +330,8 @@ export default function App() {
     saveScroll(activeSystem);
     setSelected(entry);
     setView('detail');
-    setSB(false); // sidebar only ever opens via the hamburger button
-  }, [activeSystem, saveScroll]);
+    closeNavAfterNavigate();
+  }, [activeSystem, saveScroll, closeNavAfterNavigate]);
 
   // Set by DetailView while an entry edit has unsaved changes (see its own
   // onDirtyChange comment). The sidebar and every other navigation trigger
@@ -347,15 +362,15 @@ export default function App() {
     setAS(sys); setView(v); setSearch('');
     setDifficultyFilter('All'); setPinnedOnly(false);
     setBulkMode(false); setSelected2(new Set());
-    setSB(false); // sidebar only ever opens via the hamburger button
-  }, [confirmDiscardEdit]);
+    closeNavAfterNavigate();
+  }, [confirmDiscardEdit, closeNavAfterNavigate]);
 
   const switchView = useCallback((v) => {
     if (!confirmDiscardEdit()) return;
     setView(v);
     setBulkMode(false); setSelected2(new Set());
-    setSB(false); // sidebar only ever opens via the hamburger button
-  }, [confirmDiscardEdit]);
+    closeNavAfterNavigate();
+  }, [confirmDiscardEdit, closeNavAfterNavigate]);
 
 
   // Entry handlers
@@ -624,7 +639,7 @@ export default function App() {
     return m;
   }, [userSystems]);
   const onGlobalEntryClick = useCallback((e) => {
-    setAS(e.system); openEntry(e); setSB(false);
+    setAS(e.system); openEntry(e);
   }, [openEntry]);
 
   // Distinguishes "this system truly has nothing yet" (show the Add First
@@ -739,38 +754,17 @@ export default function App() {
         onClose={closeShare} onOpenOwn={openOwnShared} onSaved={onSharedSaved} />}
       {showSysReview && <SystemReview system={activeSystem} entries={entries[activeSystem]||[]} color={color} onReviewed={onReviewed} onClose={()=>setSysReview(false)} userId={session.user.id} />}
 
-      {isMobile && sidebarOpen && (
-        <div onClick={()=>setSB(false)} style={{position:'fixed',inset:0,background:t.overlay,zIndex:Z.mobileScrim,
-          animation:`medbook-scrim-in ${MOTION.normal} ${MOTION.ease}`}} />
-      )}
-
       <input ref={importRef} type="file" accept=".json" style={{display:'none'}} onChange={importJSON} />
 
-      {/* Sidebar — mobile is an off-canvas drawer that slides via `left`
-          (Sidebar itself always full-width, only its position moves); on
-          tablet/desktop the wrapper stays in normal flow and Sidebar's own
-          `open` prop drives a smooth width collapse instead of the old
-          instant display:none swap, so opening/closing animates everywhere. */}
-      <div style={{
-        position:isMobile?'fixed':'relative',
-        left:isMobile?(sidebarOpen?0:-260):'auto',
-        top:0,bottom:0,zIndex:Z.sidebar,flexShrink:0,
-        width:isMobile?240:'auto',
-        // 260ms rather than the usual 180ms MOTION.normal — a 240px panel
-        // sweep reads as noticeably quicker/more abrupt than the same
-        // duration on a small icon/button, matching the width-collapse
-        // timing used for tablet/desktop in Sidebar.js.
-        transition:isMobile?`left 260ms ${MOTION.ease}`:'none',
-      }}>
-        <Sidebar open={isMobile?true:sidebarOpen} width={isTablet?220:240}
-          entries={entries} activeSystem={activeSystem}
-          setActiveSystem={sys=>navigate(sys,'list')}
-          view={view} setView={switchView}
-          onExport={exportJSON} onImportClick={()=>importRef.current?.click()}
-          onLogout={()=>supabase.auth.signOut()}
-          onManageSystems={()=>setManage(true)}
-          userSystems={userSystems} user={session.user} />
-      </div>
+      {/* Navigation: icon rail + expanded panel + Systems Explorer, placed
+          for the window's width (components/nav/AppNavigation.js). */}
+      <AppNavigation layout={navLayout} viewportHeight={vh}
+        navOpen={sidebarOpen} setNavOpen={setSB} pinned={navPinned} setPinned={setNavPinned}
+        entries={entries} userSystems={userSystems} activeSystem={activeSystem} view={view}
+        onNavigateView={switchView} onOpenSystem={sys=>navigate(sys,'list')}
+        onExport={exportJSON} onImport={()=>importRef.current?.click()}
+        onManageSystems={()=>setManage(true)} onLogout={()=>supabase.auth.signOut()}
+        user={session.user} />
 
       {/* Main */}
       <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',minWidth:0}}>
@@ -816,21 +810,22 @@ export default function App() {
               .mb-app-header:has(#mb-study-toolbar-slot > *) .mb-zoom-btn { padding: 0 8px !important; }
             }
           `}</style>
-          <button className="mb-headerbtn" onClick={()=>setSB(p=>!p)} title={sidebarOpen?'Close sidebar':'Open sidebar'}
+          {/* Phones only: there's no rail, so the header carries the menu
+              button that opens the navigation drawer. */}
+          {!navLayout.rail && (
+          <button className="mb-headerbtn" onClick={()=>setSB(p=>!p)}
+            aria-label={sidebarOpen?'Close navigation':'Open navigation'} aria-expanded={sidebarOpen} aria-controls="mb-nav-panel"
             style={{background:'none',border:'none',
-            color:t.text3,cursor:'pointer',padding:6,flexShrink:0,position:'relative',width:28,height:28,
-            borderRadius:RADIUS.sm}}>
-            {/* On mobile the button sits under the open drawer itself (it's
-                covered, same as the scrim being the only way to close it —
-                pre-existing), but on tablet/desktop the toggle now genuinely
-                collapses the sidebar too, so the icon reflects state there. */}
-            <IconMenu size={17} style={{position:'absolute',top:6,left:6,
+            color:t.text2,cursor:'pointer',padding:0,flexShrink:0,position:'relative',width:36,height:36,marginLeft:-6,
+            borderRadius:RADIUS.md}}>
+            <IconMenu size={19} style={{position:'absolute',top:8.5,left:8.5,
               transition:`opacity ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}`,
               opacity:sidebarOpen?0:1, transform:sidebarOpen?'rotate(90deg)':'rotate(0deg)'}} />
-            <IconX size={17} style={{position:'absolute',top:6,left:6,
+            <IconX size={19} style={{position:'absolute',top:8.5,left:8.5,
               transition:`opacity ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}`,
               opacity:sidebarOpen?1:0, transform:sidebarOpen?'rotate(0deg)':'rotate(-90deg)'}} />
           </button>
+          )}
 
           {view==='stats'  && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Dashboard</span>}
           {view==='search' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Global Search</span>}
@@ -1013,7 +1008,7 @@ export default function App() {
                     bulkMode={bulkMode} setBulkMode={setBulkMode}
                     selected2={selected2} toggleSelect={toggleSelect}
                     onOpen={openEntry} onStartBulk={startBulk}
-                    onAdd={()=>{ setView('add'); setSB(false); }}
+                    onAdd={()=>{ setView('add'); closeNavAfterNavigate(); }}
                     onReview={()=>setSysReview(true)}
                     userSystems={userSystems} bulkPin={bulkPin} bulkMove={bulkMove} bulkDelete={bulkDelete}
                     isMobile={isMobile}
