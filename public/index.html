@@ -347,6 +347,16 @@
         -webkit-touch-callout: default;
       }
       .mb-study-scope img { -webkit-touch-callout: none; -webkit-user-drag: none; }
+
+      /* iPhone/iPad only: a copy of the reader's live text selection, drawn
+         as a CSS Custom Highlight by src/lib/selectionTracking.js. iOS can
+         stop drawing its own selection highlight inside scrolling areas even
+         though the text is still selected. This tint keeps the selected words
+         visible. It is iOS's selection blue, light enough that it simply
+         deepens the native highlight when that one is drawn too. */
+      ::highlight(mb-live-selection) {
+        background-color: rgba(10, 132, 255, 0.28);
+      }
     </style>
     <script>
       // Paint body dark immediately if needed (before React mounts).

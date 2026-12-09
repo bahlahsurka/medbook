@@ -27,6 +27,7 @@ import { rawOffsetAt } from './DetailView';
 import { clearRange } from '../lib/useHighlight';
 import { adjustHighlights, matchHighlightShortcutEditing, matchRichShortcut,
   toggleRichMarker, isRangeFullyMarked } from '../lib/highlights';
+import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import { toTitleCase } from '../lib/titleCase';
 import { sanitizeForStorage } from '../lib/bulletList';
@@ -371,7 +372,6 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   const notesRef = useRef(null);
   const [selRect, setSelRect] = useState(null);
   const [selRange, setSelRange] = useState(null); // { start, end }
-  const pointerDownRef = useRef(false);
 
   // Count-up session timer — elapsedSec is the authoritative displayed/
   // persisted value, ticking via timerRunning rather than a raw Date.now()
@@ -757,40 +757,22 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     if (!text.trim()) return null;
     const r = range.getBoundingClientRect();
     if (!r || (r.width === 0 && r.height === 0)) return null;
-    return { start, end, rect: r, text };
+    return { start, end, rect: r, text, range };
   };
   const clearCardSelState = () => { setSelRect(null); setSelRange(null); };
 
   useEffect(() => {
     if (!flipped || editingCard) { clearCardSelState(); return; }
-    const sync = () => {
-      const s = readCardSelection();
-      if (!s) { clearCardSelState(); return; }
-      setSelRange({ start: s.start, end: s.end });
-      if (!pointerDownRef.current) setSelRect(s.rect);
-    };
-    const onDown = () => { pointerDownRef.current = true; };
-    const onUp   = () => { pointerDownRef.current = false; sync(); };
-    const onScrollOrResize = () => {
-      const s = readCardSelection();
-      setSelRect(s ? s.rect : null);
-    };
-    document.addEventListener('selectionchange', sync);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('mouseup', onUp);
-    document.addEventListener('touchstart', onDown, { passive: true });
-    document.addEventListener('touchend', onUp);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    window.addEventListener('resize', onScrollOrResize);
-    return () => {
-      document.removeEventListener('selectionchange', sync);
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('mouseup', onUp);
-      document.removeEventListener('touchstart', onDown);
-      document.removeEventListener('touchend', onUp);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-      window.removeEventListener('resize', onScrollOrResize);
-    };
+    // Shared loop (lib/selectionTracking.js) — also handles iOS's
+    // touchcancel/no-touchend selection gestures and mirrors the selection
+    // on iPhone/iPad, where the native highlight can go invisible.
+    const tracker = trackTextSelection({
+      read: readCardSelection,
+      onRange: (s) => setSelRange({ start: s.start, end: s.end }),
+      onRect: setSelRect,
+      onClear: clearCardSelState,
+    });
+    return tracker.stop;
   }, [flipped, editingCard, idx]);
 
   const selHasHighlight = !!selRange && (card?.highlights || []).some(h => h.start < selRange.end && h.end > selRange.start);
