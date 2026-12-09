@@ -26,6 +26,7 @@ import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
 import ImageDropOverlay from './ImageDropOverlay';
+import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import { enqueueRating, newRatingId, mergeOutboxIntoRows } from '../lib/ratingOutbox';
 
@@ -517,7 +518,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // (for the highlight math) and its on-screen rect (to place the popover).
   const [selRect, setSelRect] = useState(null);
   const [selRange, setSelRange] = useState(null); // { start, end }
-  const pointerDown = useRef(false);
 
   // Read the current selection, but only if it lies inside the notes element.
   // start/end are positions in the RAW stored string (entry.notes, markers
@@ -548,7 +548,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     if (!text.trim()) return null;
     const r = range.getBoundingClientRect();
     if (!r || (r.width === 0 && r.height === 0)) return null;
-    return { start, end, rect: r, text };
+    return { start, end, rect: r, text, range };
   }, []);
 
   const clearSelState = useCallback(() => {
@@ -594,40 +594,18 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     // extended selection at all — reading as "I can't highlight this",
     // most noticeably when extending onto an entry's LAST line, the
     // natural end point of that exact gesture.
-    const sync = () => {
-      const s = readSelection();
-      if (!s) { clearSelState(); return; }
-      setSelRange({ start: s.start, end: s.end });
-      if (!pointerDown.current) setSelRect(s.rect);
-    };
-
-    const onDown = () => { pointerDown.current = true; };
-    const onUp   = () => { pointerDown.current = false; sync(); };
-    // The notes live in a scrolling container, so a fixed-position popover must
-    // be repositioned as the page moves. `true` = capture, to catch inner scrolls.
-    const onScrollOrResize = () => {
-      const s = readSelection();
-      setSelRect(s ? s.rect : null);
-    };
-
-    document.addEventListener('selectionchange', sync);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('mouseup', onUp);
-    document.addEventListener('touchstart', onDown, { passive: true });
-    document.addEventListener('touchend', onUp);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    window.addEventListener('resize', onScrollOrResize);
-    sync();
-
-    return () => {
-      document.removeEventListener('selectionchange', sync);
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('mouseup', onUp);
-      document.removeEventListener('touchstart', onDown);
-      document.removeEventListener('touchend', onUp);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-      window.removeEventListener('resize', onScrollOrResize);
-    };
+    // The listening loop itself is shared with the Review Queue and System
+    // Review (lib/selectionTracking.js), which also covers iOS ending a
+    // selection gesture with touchcancel (or nothing), and mirrors the
+    // selection on iPhone/iPad where the native highlight can go invisible.
+    const tracker = trackTextSelection({
+      read: readSelection,
+      onRange: (s) => setSelRange({ start: s.start, end: s.end }),
+      onRect: setSelRect,
+      onClear: clearSelState,
+    });
+    tracker.sync();
+    return tracker.stop;
   }, [hlViewOn, readSelection, clearSelState]);
 
   // Does the current selection overlap any existing highlight?
