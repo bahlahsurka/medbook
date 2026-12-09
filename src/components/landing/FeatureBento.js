@@ -3,7 +3,10 @@
 // The feature tiles under the library: one composed bento (wide, tall and
 // narrow tiles on a 12-column grid), not a row of identical cards. Each tile
 // carries a small live preview of the real behaviour:
-//   - the diagram morphs between all six Visual Learning types (GSAP Flip);
+//   - the diagram morphs between all six Visual Learning types (GSAP Flip),
+//     drawn in the app's own diagram style (solid root pill, left-stripe
+//     branch nodes, right-angle connectors in branch colours, dotted canvas);
+//   - Key Points is the app's real KeyPointsContent, with sample sections;
 //   - the flashcard flips;
 //   - a rating "saves" the instant it's tapped;
 //   - Study by time uses the app's own planning rate for its card estimate;
@@ -12,11 +15,13 @@
 // Sample content is the same SIADH material as the library above.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTheme } from '../../lib/theme';
-import { IconNetwork, IconListBullet, IconCards, IconRepeat, IconDownload, IconClock, IconSearch,
+import { IconNetwork, IconBrainSpark, IconCards, IconRepeat, IconDownload, IconClock, IconSearch,
   IconChart, IconDevices, IconCheck } from '../../lib/icons';
 import { studyMinutesToCardBudget, OWN_CARDS_DEFAULTS } from '../../lib/ownCards/settings';
 import { gsap, Flip, ScrollTrigger, useGSAP, MOTION_OK } from './gsap';
 import { DISPLAY_FONT, landingPalette } from './landingTheme';
+import { sectionAccent } from '../../lib/keyPoints';
+import KeyPointsContent from '../KeyPointsContent';
 
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -67,14 +72,44 @@ const DIAGRAMS = [
   { name: 'Comparison Map', pos: { r: [1, 7, 1], a: [1, 3, 2], b: [3, 5, 2], c: [5, 7, 2] }, edges: [] },
   { name: 'Visual Summary', pos: { r: [1, 7, 1], a: [1, 4, 2], b: [4, 7, 2], c: [1, 7, 3] }, edges: [] },
 ];
+// branch = which muted accent the node's stripe (and its connector) uses,
+// the same sectionAccent palette the app's Mind Map and Key Points use.
+// marked = the small dot marker the app puts on a high-yield node.
 const NODES = [
   { id: 'r', label: 'Hyponatremia', root: true },
-  { id: 'a', label: 'Hypovolemic' },
-  { id: 'b', label: 'Euvolemic · SIADH', key: true },
-  { id: 'c', label: 'Hypervolemic' },
+  { id: 'a', label: 'Hypovolemic', branch: 0 },
+  { id: 'b', label: 'Euvolemic\u00a0· SIADH', branch: 1, marked: true },
+  { id: 'c', label: 'Hypervolemic', branch: 2 },
 ];
+const NODE_BY_ID = Object.fromEntries(NODES.map(n => [n.id, n]));
 
-function DiagramMorph({ P }) {
+// A right-angle connector with softly rounded corners, like the app's
+// diagram edges. Side-to-side when the boxes sit apart horizontally,
+// otherwise top/bottom.
+function elbowPath(a, b) {
+  const gapX = Math.max(b.left - a.right, a.left - b.right);
+  const round = (n) => Math.round(n * 10) / 10;
+  if (gapX > 12) {
+    const leftToRight = b.left >= a.right;
+    const x1 = leftToRight ? a.right : a.left; const x2 = leftToRight ? b.left : b.right;
+    const y1 = (a.top + a.bottom) / 2; const y2 = (b.top + b.bottom) / 2;
+    if (Math.abs(y2 - y1) < 1) return `M${round(x1)} ${round(y1)} L${round(x2)} ${round(y2)}`;
+    const mx = (x1 + x2) / 2; const sx = Math.sign(x2 - x1); const sy = Math.sign(y2 - y1);
+    const r = Math.min(6, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
+    return `M${round(x1)} ${round(y1)} L${round(mx - sx * r)} ${round(y1)} Q${round(mx)} ${round(y1)} ${round(mx)} ${round(y1 + sy * r)}`
+      + ` L${round(mx)} ${round(y2 - sy * r)} Q${round(mx)} ${round(y2)} ${round(mx + sx * r)} ${round(y2)} L${round(x2)} ${round(y2)}`;
+  }
+  const down = b.top >= a.bottom;
+  const y1 = down ? a.bottom : a.top; const y2 = down ? b.top : b.bottom;
+  const x1 = (a.left + a.right) / 2; const x2 = (b.left + b.right) / 2;
+  if (Math.abs(x2 - x1) < 1) return `M${round(x1)} ${round(y1)} L${round(x2)} ${round(y2)}`;
+  const my = (y1 + y2) / 2; const sx = Math.sign(x2 - x1); const sy = Math.sign(y2 - y1);
+  const r = Math.min(6, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
+  return `M${round(x1)} ${round(y1)} L${round(x1)} ${round(my - sy * r)} Q${round(x1)} ${round(my)} ${round(x1 + sx * r)} ${round(my)}`
+    + ` L${round(x2 - sx * r)} ${round(my)} Q${round(x2)} ${round(my)} ${round(x2)} ${round(my + sy * r)} L${round(x2)} ${round(y2)}`;
+}
+
+function DiagramMorph({ P, t, isDark }) {
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState(false);
   const box = useRef(null);
@@ -86,14 +121,17 @@ function DiagramMorph({ P }) {
     const el = box.current; const s = svg.current;
     if (!el || !s) return;
     const base = el.getBoundingClientRect();
-    const center = (id) => {
+    const rectOf = (id) => {
       const r = el.querySelector(`[data-node="${id}"]`).getBoundingClientRect();
-      return [r.left - base.left + r.width / 2, r.top - base.top + r.height / 2];
+      return { left: r.left - base.left, right: r.right - base.left, top: r.top - base.top, bottom: r.bottom - base.top };
     };
     s.setAttribute('viewBox', `0 0 ${base.width} ${base.height}`);
+    // Edges from the root take their branch's colour (as in the app's Mind
+    // Map); any other connection is a quieter neutral line.
     s.innerHTML = layout.edges.map(([from, to]) => {
-      const [x1, y1] = center(from); const [x2, y2] = center(to);
-      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${P.line === '#E6E8EC' ? '#C9CDD6' : P.line}" stroke-width="1.5" />`;
+      const fromRoot = NODE_BY_ID[from].root;
+      const stroke = fromRoot ? `${sectionAccent(NODE_BY_ID[to].branch ?? 0, isDark)}cc` : t.borderStrong;
+      return `<path d="${elbowPath(rectOf(from), rectOf(to))}" fill="none" stroke="${stroke}" stroke-width="${fromRoot ? 2 : 1.6}" stroke-linecap="round" />`;
     }).join('');
   };
 
@@ -139,7 +177,7 @@ function DiagramMorph({ P }) {
   }, [picked]);
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 28, alignItems: 'center' }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 28, alignItems: 'stretch', flex: 1 }}>
       <div style={{ flex: '1 1 280px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <TileHead P={P} Icon={IconNetwork} title="See your notes as diagrams">
           Turn anything you've written into a Mind Map, Knowledge Network, Clinical Flowchart, Mechanism Diagram,
@@ -159,20 +197,38 @@ function DiagramMorph({ P }) {
         </div>
       </div>
       <div style={{ flex: '1 1 260px', minWidth: 0, background: P.cardAlt, border: `1px solid ${P.lineSoft}`, borderRadius: 16,
-        padding: '22px 14px', position: 'relative' }} aria-hidden="true">
+        padding: '22px 20px', position: 'relative',
+        // Fills the tile's height (its row is set by the taller Key Points
+        // tile beside it) with the diagram centred.
+        display: 'flex', flexDirection: 'column', justifyContent: 'center',
+        // The app's diagram canvas: a faint dot grid.
+        backgroundImage: `radial-gradient(${t.border} 1px, transparent 1.2px)`, backgroundSize: '20px 20px',
+        backgroundPosition: '10px 10px' }} aria-hidden="true">
         <div ref={box} style={{ position: 'relative', display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
           gridTemplateRows: 'repeat(3, 52px)', columnGap: 8, rowGap: 14, height: 184 }}>
           <svg ref={svg} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible',
             pointerEvents: 'none', zIndex: 0 }} />
           {NODES.map(n => {
             const [cs, ce, row] = layout.pos[n.id];
+            const accent = n.root ? null : sectionAccent(n.branch, isDark);
             return (
-              <div key={n.id} className="mb-dg-node" data-node={n.id} data-flip-id={n.id} style={{ gridColumn: `${cs} / ${ce}`, gridRow: row,
-                alignSelf: 'center', justifySelf: 'center', fontSize: 12, fontWeight: n.root ? 700 : 600, textAlign: 'center',
-                color: n.root ? '#FFFFFF' : P.body, background: n.root ? P.accent : P.card,
-                border: `1px solid ${n.root ? P.accent : n.key ? P.accent : P.line}`, borderRadius: n.root ? 12 : 10,
-                padding: n.root ? '10px 16px' : '8px 11px', position: 'relative', zIndex: 1, lineHeight: 1.25 }}>
-                {n.label}
+              <div key={n.id} className={`mb-dg-node${n.root ? ' mb-dg-root' : ''}`} data-node={n.id} data-flip-id={n.id}
+                style={{ gridColumn: `${cs} / ${ce}`, gridRow: row,
+                  alignSelf: 'center', justifySelf: 'center', boxSizing: 'border-box',
+                  // Single words (and the root) may spill past a narrow cell
+                  // rather than crowd the border; longer labels wrap.
+                  whiteSpace: n.root ? 'nowrap' : 'normal',
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  fontSize: n.root ? 12.5 : 12, fontWeight: n.root ? 700 : 600, textAlign: n.root ? 'center' : 'left',
+                  color: n.root ? '#FFFFFF' : t.text, background: n.root ? t.accent : t.surface,
+                  border: `1px solid ${n.root ? t.accent : t.border}`,
+                  borderLeft: n.root ? undefined : `3px solid ${accent}`,
+                  borderRadius: n.root ? 999 : 10,
+                  boxShadow: isDark ? '0 1px 2px rgba(0,0,0,.5), 0 4px 12px -6px rgba(0,0,0,.6)'
+                    : '0 1px 2px rgba(15,23,42,.06), 0 4px 12px -6px rgba(15,23,42,.16)',
+                  padding: n.root ? '9px 15px' : '8px 11px', position: 'relative', zIndex: 1, lineHeight: 1.3 }}>
+                {n.marked && <span style={{ width: 7, height: 7, borderRadius: 4, background: accent, flexShrink: 0 }} />}
+                <span>{n.label}</span>
               </div>
             );
           })}
@@ -183,22 +239,41 @@ function DiagramMorph({ P }) {
 }
 
 // ── small live previews ─────────────────────────────────────────────────────
-function KeyPointsPreview({ P }) {
-  const rows = [
-    { tone: 'red', badge: 'Red flag', text: 'Correct slowly: risk of ODS' },
-    { tone: 'amber', badge: 'High yield', text: 'Urine osm > 100, urine Na > 40' },
-  ];
+// The app's own Key Points rendering (KeyPointsContent), inside a mini
+// version of the entry page's Key Points card. Sample content is the same
+// SIADH material as the diagram.
+const SAMPLE_KEY_POINTS = [
+  { heading: 'Recognition', bullets: [
+    { text: 'Euvolemic hyponatremia: think SIADH', emphasis: 'normal' },
+    { text: 'Urine osm > 100, urine Na > 40', emphasis: 'high_yield' },
+  ] },
+  { heading: 'Management', bullets: [
+    { text: 'Fluid restriction first-line', emphasis: 'normal' },
+    { text: 'Correct slowly: risk of ODS', emphasis: 'red_flag' },
+  ] },
+];
+
+function KeyPointsPreview({ P, t }) {
   return (
-    <div className="mb-kp-rows" aria-hidden="true" style={{ marginTop: 'auto', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {rows.map(r => (
-        <div key={r.text} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12,
-          background: P.cardAlt, border: `1px solid ${P.lineSoft}` }}>
-          <Pill P={P} tone={r.tone}>{r.badge}</Pill>
-          <span style={{ fontSize: 13, color: P.body, minWidth: 0 }}>{r.text}</span>
+    <div className="mb-kp-rows" style={{ marginTop: 'auto', paddingTop: 4 }}>
+      <div style={{ background: P.cardAlt, border: `1px solid ${P.lineSoft}`, borderRadius: 14, padding: '14px 16px 16px' }}>
+        <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10, fontSize: 10.5,
+          fontWeight: 600, letterSpacing: 0.8, textTransform: 'uppercase', color: t.text4 }}>
+          <IconBrainSpark size={13} style={{ color: t.text4, flexShrink: 0 }} /> Key Points
         </div>
-      ))}
+        <KeyPointsContent sections={SAMPLE_KEY_POINTS} compact idPrefix="mb-land-kp" />
+      </div>
     </div>
   );
+}
+
+function MarkerLegend({ t }) {
+  const item = (color, label) => (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 600, color: t.text3 }}>
+      <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 4, background: color }} />{label}
+    </span>
+  );
+  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>{item(t.danger, 'Red flag')}{item(t.warn, 'High yield')}</div>;
 }
 
 function FlashcardFlip({ P }) {
@@ -357,7 +432,7 @@ export default function FeatureBento() {
       });
       gsap.from(q('.mb-bar'), { scaleX: 0, duration: 1.1, ease: 'power3.out', stagger: 0.12,
         scrollTrigger: { trigger: q('.mb-b-insights')[0], start: 'top 85%', once: true } });
-      gsap.from(q('.mb-kp-rows > *'), { x: -16, opacity: 0, duration: 0.6, ease: 'power2.out', stagger: 0.15, delay: 0.3,
+      gsap.from(q('.mb-kp-rows li'), { x: -16, opacity: 0, duration: 0.6, ease: 'power2.out', stagger: 0.15, delay: 0.3,
         scrollTrigger: { trigger: q('.mb-b-keypoints')[0], start: 'top 85%', once: true } });
     });
   }, { scope: root });
@@ -391,23 +466,22 @@ export default function FeatureBento() {
           .mb-bento { grid-template-columns:minmax(0, 1fr); }
           .mb-bento-tile { padding:24px !important; }
           .mb-dg-node { font-size:11px !important; padding:6px 7px !important; }
+          .mb-dg-root { padding:8px 12px !important; }
         }
         @media (prefers-reduced-motion: reduce) {
           .mb-bento-tile, .mb-flash-inner { transition:none !important; }
         }
       `}</style>
       <div className="mb-bento">
-        <Tile P={P} area="mb-b-diagrams"><DiagramMorph P={P} /></Tile>
+        <Tile P={P} area="mb-b-diagrams"><DiagramMorph P={P} t={t} isDark={isDark} /></Tile>
 
         <Tile P={P} area="mb-b-keypoints">
-          <TileHead P={P} Icon={IconListBullet} title="Key Points in seconds">
+          <TileHead P={P} Icon={IconBrainSpark} title="Key Points in seconds">
             Get a short, exam-focused summary of any note with the red flags and high-yield facts marked, so revision before a
             test takes minutes instead of hours.
           </TileHead>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <Pill P={P} tone="red">Red flag</Pill><Pill P={P} tone="amber">High yield</Pill>
-          </div>
-          <KeyPointsPreview P={P} />
+          <MarkerLegend t={t} />
+          <KeyPointsPreview P={P} t={t} />
         </Tile>
 
         <Tile P={P} area="mb-b-flash">
