@@ -69,7 +69,12 @@ function scopeToOwnCardsSystem(scope) {
   return scope.system;
 }
 
-function ownCardsDeck(scope, { limit } = {}) {
+// `timed` sessions (Study by time, one-tap weak spots) are bounded by the
+// chosen duration's card budget instead of the daily new-card limit: picking
+// 45 minutes means "fill 45 minutes" — due cards first, then as many new
+// cards as fit — not "stop after today's 20 new cards" (which made every
+// duration past ~20 minutes say "Only 28 cards available").
+function ownCardsDeck(scope, { limit, timed = false } = {}) {
   const idSuffix = scope.kind === 'all' ? 'all' : scope.kind === 'uncat' ? 'uncat' : `sys:${scope.system}`;
   const displayName = scope.kind === 'all' ? 'My Cards' : scope.kind === 'uncat' ? 'Uncategorized' : scope.system;
   return {
@@ -77,7 +82,7 @@ function ownCardsDeck(scope, { limit } = {}) {
     display_name: displayName,
     isOwnCards: true,
     ownCardsSystem: scopeToOwnCardsSystem(scope),
-    newCardsPerDay: OWN_CARDS_DEFAULTS.newCardsPerDay,
+    newCardsPerDay: timed ? null : OWN_CARDS_DEFAULTS.newCardsPerDay,
     limit,
   };
 }
@@ -439,8 +444,8 @@ export default function FlashCards({ userId, userSystems }) {
   // startOwnStudy; `ownStudyDeck` being non-null takes over the whole
   // screen below, same as importedSub/favoritesStudyDeck do for their
   // own areas.
-  const startOwnStudy = (scope, { limit } = {}) => {
-    const deck = ownCardsDeck(scope, { limit });
+  const startOwnStudy = (scope, { limit, timed = false } = {}) => {
+    const deck = ownCardsDeck(scope, { limit, timed });
     saveActiveStudy(userId, { area: 'own', scopeKind: scope.kind, system: scope.system || null });
     setOwnStudyDeck(deck);
   };
@@ -454,7 +459,7 @@ export default function FlashCards({ userId, userSystems }) {
   const startStudyByTimeBudget = (budget) => {
     const scope = studyByTimeTarget.scope;
     setStudyByTimeTarget(null);
-    startOwnStudy(scope, { limit: budget });
+    startOwnStudy(scope, { limit: budget, timed: true });
   };
 
   // Stage 3 item 9 — "One tap = Study by time scoped to that system."
@@ -462,7 +467,7 @@ export default function FlashCards({ userId, userSystems }) {
   // than opening the picker again, since the whole point of surfacing a
   // weak spot is to make studying it as frictionless as possible.
   const studyWeakSystem = (system) => {
-    startOwnStudy({ kind: 'system', system }, { limit: studyMinutesToCardBudget(OWN_CARDS_DEFAULTS.defaultStudyMinutes) });
+    startOwnStudy({ kind: 'system', system }, { limit: studyMinutesToCardBudget(OWN_CARDS_DEFAULTS.defaultStudyMinutes), timed: true });
   };
 
   // Single-card "Review" (studyOne) stays an ungraded preview, per the

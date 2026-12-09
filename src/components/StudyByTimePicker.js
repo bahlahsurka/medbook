@@ -4,8 +4,10 @@
 // each duration BEFORE starting, using the fixed 40s/card planning rate
 // (never a measured time — see api.js/settings.js's own comments) for the
 // theoretical budget, and a real query (same fill order the session
-// itself will use: overdue-first due, then new under the daily cap) for
-// how many cards are actually ready right now, capped at that budget.
+// itself will use: overdue-first due cards, then new cards) for how many
+// cards are actually ready right now, capped at that budget. The chosen
+// duration is the limit here, not the daily new-card limit — see
+// FlashCards.js's ownCardsDeck `timed`.
 // Same overlay/centered-card convention as ConfirmDialog/FavoritesScreen's
 // own preview modal.
 
@@ -23,7 +25,7 @@ export default function StudyByTimePicker({ t, userId, system, scopeLabel, onSta
     const maxBudget = studyMinutesToCardBudget(maxMinutes);
     // One query at the largest budget — every smaller duration's count is
     // just that same result sliced down, never a second round trip.
-    ownCardsApi.getSessionCards({ userId, system, limit: maxBudget, newCardsPerDay: OWN_CARDS_DEFAULTS.newCardsPerDay })
+    ownCardsApi.getSessionCards({ userId, system, limit: maxBudget, newCardsPerDay: null })
       .then(rows => {
         if (cancelled) return;
         const byMinutes = {};
