@@ -18,6 +18,10 @@ export const NODE_VARIANTS = {
 
 export const SHAPE_INSET = { hexagon: 14 }; // horizontal room the chamfered ends take on each side
 
+// A node's leading marker ('flag' | 'star' | 'check', see GraphNode's
+// NodeMarker): 11px wide plus the 5px gap before the label.
+export const NODE_MARKER_ROOM = 16;
+
 const RULE_WIDTH = 3;
 
 /** Layout box for a node: exactly what GraphNode will render. */
@@ -25,7 +29,7 @@ export function sizeForNode({ label, variant = 'standard', icon, shape = 'rect',
   const base = NODE_VARIANTS[variant] || NODE_VARIANTS.standard;
   // A type may wrap its nodes narrower than the variant's default (never wider).
   const spec = maxWidth ? { ...base, maxWidth: Math.max(base.minWidth, Math.min(base.maxWidth, maxWidth)) } : base;
-  const iconRoom = icon ? Math.round(spec.fontSize * 1.25 + 5) : 0;
+  const iconRoom = icon ? NODE_MARKER_ROOM : 0;
   const ruleRoom = variant === 'root' ? 2 : RULE_WIDTH + 1;
   const shapeRoom = (SHAPE_INSET[shape] || 0) * 2;
   return measureNode(label || '', { ...spec, extraX: iconRoom + ruleRoom + shapeRoom, extraY: 2 });
@@ -43,12 +47,13 @@ const over = (tint, base) => `linear-gradient(${tint}, ${tint}), ${base}`;
 export function toneStyle(t, tone) {
   switch (tone) {
     case 'root':
-      return { background: t.accent, color: '#fff', border: t.accent, rule: null, ring: `${t.accent}66`,
-        shadow: `0 6px 18px -6px ${t.accent}99` };
+      // Solid, but no coloured glow: the anchor stands out by fill alone.
+      return { background: t.accent, color: '#fff', border: t.accent, rule: null, ring: `${t.accent}66` };
     case 'decision':
       return { background: over(t.navActiveBg, t.surface), color: t.text, border: t.navActiveBorder, rule: null, ring: `${t.accent}55` };
     case 'danger':
-      return { background: over(t.dangerBg, t.surface), color: t.danger, border: t.dangerBorder, rule: t.danger, ring: `${t.danger}55` };
+      // Red stripe + red marker carry the meaning; the text stays readable.
+      return { background: over(t.dangerBg, t.surface), color: t.text, border: t.dangerBorder, rule: t.danger, ring: `${t.danger}55` };
     case 'warn':
       return { background: over(t.warnBg, t.surface), color: t.text, border: t.warnBorder, rule: t.warn, ring: `${t.warn}55` };
     case 'ok':

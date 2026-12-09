@@ -11,11 +11,21 @@ import { useTheme, SPACE, RADIUS, FONT } from '../../lib/theme';
 import DiagramDetailPanel from './DiagramDetailPanel';
 import ContentDiagramFrame from './ContentDiagramFrame';
 
-const CATEGORY_ICON = { red_flag: '🚩', key_fact: '◆', number: '#', pearl: '💡' };
+// Small vector markers in the category colour (no emoji): '#' for numbers,
+// a dot otherwise — the same marker language as Key Points and the graphs.
+function Marker({ category, color, size = 7, lineHeight }) {
+  return (
+    <span aria-hidden style={{ flex: '0 0 auto', width: 14, height: lineHeight, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+      {category === 'number'
+        ? <span style={{ color, fontSize: FONT.size.xs, fontWeight: 700 }}>#</span>
+        : <span style={{ width: size, height: size, borderRadius: size, background: color }} />}
+    </span>
+  );
+}
 
 function treatment(t, category) {
   switch (category) {
-    case 'red_flag': return { accent: t.danger, tint: t.dangerBg, border: t.dangerBorder, headline: t.danger };
+    case 'red_flag': return { accent: t.danger, tint: t.dangerBg, border: t.dangerBorder, headline: t.text };
     case 'number': return { accent: t.warn, tint: t.warnBg, border: t.warnBorder, headline: t.text };
     case 'pearl': return { accent: t.ok, tint: t.okBg, border: t.okBorder, headline: t.text };
     default: return { accent: t.accent, tint: t.navActiveBg, border: t.navActiveBorder, headline: t.text };
@@ -52,9 +62,7 @@ function Card({ h, t, critical, selected, onSelect }) {
         display: 'flex', flexDirection: 'column', gap: 5,
       }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-        <span aria-hidden style={{ fontSize: critical ? FONT.size.md : FONT.size.sm, lineHeight: 1.35, flexShrink: 0, color: tr.accent, fontWeight: 700 }}>
-          {CATEGORY_ICON[h.category]}
-        </span>
+        <Marker category={h.category} color={tr.accent} lineHeight={`calc(${critical ? FONT.size.md : FONT.size.base} * 1.35)`} />
         <span style={{ fontSize: critical ? FONT.size.md : FONT.size.base, fontWeight: FONT.weight.bold, lineHeight: 1.35,
           color: tr.headline, fontVariantNumeric: h.category === 'number' ? 'tabular-nums' : undefined }}>
           {h.headline}
@@ -74,9 +82,9 @@ function Row({ h, t, selected, onSelect, last }) {
     <div role="button" tabIndex={0} onClick={onSelect}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } }}
       className="mb-vs-item"
-      style={{ display: 'flex', gap: 10, alignItems: 'baseline', padding: '8px 10px', cursor: 'pointer', fontFamily: 'Inter,sans-serif',
+      style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 10px', cursor: 'pointer', fontFamily: 'Inter,sans-serif',
         borderBottom: last ? 'none' : `1px solid ${t.border}`, background: selected ? t.navActiveBg : 'transparent', borderRadius: selected ? RADIUS.sm : 0 }}>
-      <span aria-hidden style={{ color: tr.accent, fontSize: FONT.size.xs, fontWeight: 700, width: 14, flexShrink: 0, textAlign: 'center' }}>{CATEGORY_ICON[h.category]}</span>
+      <Marker category={h.category} color={tr.accent} size={6} lineHeight={`calc(${FONT.size.sm} * 1.45)`} />
       <span style={{ fontSize: FONT.size.sm, lineHeight: 1.45 }}>
         <span style={{ fontWeight: FONT.weight.semibold, color: t.text }}>{h.headline}</span>
         {h.detail && <span style={{ color: t.text3 }}> — {h.detail}</span>}

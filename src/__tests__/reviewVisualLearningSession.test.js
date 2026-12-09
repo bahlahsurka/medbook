@@ -276,7 +276,7 @@ test('ReviewQueue: Key Points and Visual Learning never disturb the session or g
   act(() => { kpToggle().click(); });
   expect(kpToggle().getAttribute('aria-expanded')).toBe('false');
   // Collapsed, the header still flags hidden red flags.
-  if (first === ALPHA) expect(kpToggle().textContent).toContain('🚩 1');
+  if (first === ALPHA) expect(kpToggle().textContent).toContain('1 red flag');
   expect(ratingBarVisible()).toBe(true);
   act(() => { kpToggle().click(); });
   expect(kpToggle().getAttribute('aria-expanded')).toBe('true');

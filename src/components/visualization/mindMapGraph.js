@@ -10,15 +10,43 @@ import { boundsOfRects, pickBestFit } from './viewport';
 import { facingAnchors, sideCurve, polylineMidpoint } from './edgeGeometry';
 import { placeLabels, EDGE_LABEL_SPEC } from './labelPlacement';
 import { measureNode } from './nodeMetrics';
+import { DARK } from '../../lib/theme';
+import { sectionAccent } from '../../lib/keyPoints';
 
 const HANDLE_IDS = ['top', 'right', 'bottom', 'left'];
 
-// Branch-level connections are heavier and accent-tinted (they carry the
-// map's structure); deeper ones are quieter.
-function edgeStyleFor(t, fromCentre) {
-  return fromCentre
-    ? { stroke: `${t.accent}99`, strokeWidth: 2.2 }
-    : { stroke: t.borderStrong, strokeWidth: 1.6 };
+// Each main branch gets one of the muted section colours Key Points uses
+// for its headings (by position — no clinical meaning): its connector from
+// the centre, the branch node's stripe, and the quieter connectors and
+// stripes of everything under it. Red-flag / high-yield nodes keep their
+// own meaning colours. Branch-level connectors are heavier than deeper ones.
+function edgeStyleFor(t, fromCentre, color) {
+  if (!color) {
+    return fromCentre
+      ? { stroke: `${t.accent}99`, strokeWidth: 2.2 }
+      : { stroke: t.borderStrong, strokeWidth: 1.6 };
+  }
+  return fromCentre ? { stroke: `${color}cc`, strokeWidth: 2.2 } : { stroke: `${color}80`, strokeWidth: 1.6 };
+}
+
+/** The main branch (child of the central topic) each node sits under, by id. */
+function branchOf(nodes, edges, centralId) {
+  const adj = new Map(nodes.map(n => [n.id, []]));
+  edges.forEach(e => { adj.get(e.source)?.push(e.target); adj.get(e.target)?.push(e.source); });
+  const owner = new Map();
+  if (!centralId) return owner;
+  const firstLevel = (adj.get(centralId) || []).filter(id => id !== centralId);
+  const queue = [];
+  for (const id of firstLevel) if (!owner.has(id)) { owner.set(id, id); queue.push(id); }
+  while (queue.length) {
+    const id = queue.shift();
+    for (const next of adj.get(id) || []) {
+      if (next === centralId || owner.has(next)) continue;
+      owner.set(next, owner.get(id));
+      queue.push(next);
+    }
+  }
+  return owner;
 }
 
 const OUTLINE_STEM = 14; // outline connectors drop from this far inside the parent's left edge
@@ -59,6 +87,21 @@ export function buildFlowGraph(diagram, t, { selectedId, mode, container } = {})
     return { x: c.x - width / 2, y: c.y - height / 2 };
   };
 
+  const edgesAll = diagram?.edges || [];
+  const owner = branchOf(nodes, edgesAll, central?.id);
+  const isDark = t.surface === DARK.surface;
+  const branchIds = [...new Set(nodes.map(n => owner.get(n.id)).filter(Boolean))];
+  const branchColor = new Map(branchIds.map((id, i) => [id, sectionAccent(i, isDark)]));
+  const colorOf = (id) => branchColor.get(owner.get(id));
+
+  const styleFor = (n, spec) => {
+    const style = toneStyle(t, spec.tone);
+    const color = colorOf(n.id);
+    if (!color || spec.tone === 'danger' || spec.tone === 'warn' || spec.tone === 'root') return style;
+    const isBranch = owner.get(n.id) === n.id;
+    return { ...style, rule: isBranch ? color : `${color}aa`, ring: `${color}55` };
+  };
+
   const flowNodes = nodes.map(n => {
     const spec = MIND_MAP_NODE_SPEC[n.category] || MIND_MAP_NODE_SPEC.subtopic;
     const { data } = built.get(n.id);
@@ -67,7 +110,7 @@ export function buildFlowGraph(diagram, t, { selectedId, mode, container } = {})
       type: 'mindMapNode',
       position: topLeftOf(n),
       selected: n.id === selectedId,
-      data: { ...data, style: toneStyle(t, spec.tone) },
+      data: { ...data, style: styleFor(n, spec) },
       // The central topic anchors the whole map — pinned so dragging other
       // nodes never moves the one everything is laid out around.
       draggable: n.category !== 'central_topic',
@@ -126,7 +169,7 @@ export function buildFlowGraph(diagram, t, { selectedId, mode, container } = {})
       type: route ? 'routed' : 'branch',
       label: e.label || undefined,
       labelStyle: { fill: t.text3, fontSize: 10.5, fontWeight: 600 },
-      style: edgeStyleFor(t, fromCentre),
+      style: edgeStyleFor(t, fromCentre, colorOf(fromCentre ? (e.source === central.id ? e.target : e.source) : e.target) || colorOf(e.source)),
       data: route
         ? { points: route, sourceAt: layoutRect(s), targetAt: layoutRect(tg), showLabel: fitting.has(i) }
         : { axis: dragged ? 'auto' : 'x', showLabel: fitting.has(i) },

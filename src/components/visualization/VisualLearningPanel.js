@@ -18,7 +18,7 @@
 // entry's already-saved rows on mount, so saved diagrams show straight away.
 import { useState, useRef, useEffect, lazy, Suspense, useCallback, useMemo } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, elevation } from '../../lib/theme';
-import { IconSparkle, IconNetwork } from '../../lib/icons';
+import { IconSparkle, IconNetwork, IconEdit, IconRepeat, IconCheck, IconChevronDown, IconMoreVertical } from '../../lib/icons';
 import { VISUALIZATION_TYPES, TYPE_BY_KEY, RENDERER_BY_TYPE } from './rendererRegistry';
 import VisualizationService, { VisualizationServiceError } from '../../services/visualization';
 import { cloneDiagram } from './graphDiagramEdits';
@@ -432,16 +432,16 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
                 {current.editMode ? (
                   <>
-                    {current.isDirty && <span style={{ fontSize: FONT.size.sm, color: t.warn, fontWeight: FONT.weight.semibold }}>● Unsaved changes</span>}
+                    {current.isDirty && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: FONT.size.sm, color: t.warn, fontWeight: FONT.weight.semibold }}><span aria-hidden style={{ width: 7, height: 7, borderRadius: 4, background: t.warn }} />Unsaved changes</span>}
                     <button onClick={() => performSave(selectedType)} disabled={isBusy} style={saveButtonStyle(t, isBusy)}>
-                      {isBusy ? 'Saving…' : '✓ Save changes'}
+                      {isBusy ? 'Saving…' : <><IconCheck size={14} /> Save changes</>}
                     </button>
                     <button onClick={() => requestDiscard(selectedType)} disabled={isBusy} style={secondaryButtonStyle(t)}>Discard</button>
                   </>
                 ) : (
                   <>
-                    {canManage && <button onClick={() => startEdit(selectedType)} style={secondaryButtonStyle(t)}>✎ Edit</button>}
-                    <button onClick={() => requestRegenerate(selectedType)} disabled={current.status === 'loading'} style={secondaryButtonStyle(t)}>↻ Regenerate</button>
+                    {canManage && <button onClick={() => startEdit(selectedType)} style={secondaryButtonStyle(t)}><IconEdit size={14} /> Edit</button>}
+                    <button onClick={() => requestRegenerate(selectedType)} disabled={current.status === 'loading'} style={secondaryButtonStyle(t)}><IconRepeat size={14} /> Regenerate</button>
                     {moreItems.length > 0 && <MoreMenu t={t} items={moreItems} />}
                   </>
                 )}
@@ -484,7 +484,7 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
             </div>
           )}
           {current.saveStatus === 'saved' && !current.editMode && (
-            <div style={{ fontSize: FONT.size.sm, color: t.ok, marginBottom: SPACE.sm, animation: 'medbook-scrim-in 220ms ease' }}>✓ Saved</div>
+            <div style={{ fontSize: FONT.size.sm, color: t.ok, marginBottom: SPACE.sm, animation: 'medbook-scrim-in 220ms ease', display: 'flex', alignItems: 'center', gap: 6 }}><IconCheck size={14} /> Saved</div>
           )}
 
           {current.editMode ? (
@@ -581,8 +581,8 @@ function TypeSelect({ t, isDark, value, onChange, options, isSaved }) {
           <option key={key} value={key}>{label}{isSaved && isSaved(key) ? '  ✓' : ''}</option>
         ))}
       </select>
-      <span aria-hidden style={{ position: 'absolute', right: 13, top: '50%', transform: 'translateY(-50%)',
-        pointerEvents: 'none', color: t.text3, fontSize: FONT.size.sm }}>▼</span>
+      <IconChevronDown size={15} style={{ position: 'absolute', right: 13, top: '50%', transform: 'translateY(-50%)',
+        pointerEvents: 'none', color: t.text3 }} />
     </span>
   );
 }
@@ -602,7 +602,9 @@ function MoreMenu({ t, items }) {
   return (
     <span ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
       <button aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}
-        style={{ ...secondaryButtonStyle(t), width: 40, padding: 0, fontSize: FONT.size.lg, letterSpacing: 1 }}>⋯</button>
+        style={{ ...secondaryButtonStyle(t), width: 40, padding: 0, justifyContent: 'center' }}>
+        <IconMoreVertical size={16} style={{ transform: 'rotate(90deg)' }} />
+      </button>
       {open && (
         <span role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 30, minWidth: 230,
           background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.md, boxShadow: elevation(t, 'lg'),

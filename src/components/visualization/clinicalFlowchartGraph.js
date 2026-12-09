@@ -17,8 +17,8 @@ const NODE_SPEC = {
   start: { variant: 'root', tone: 'root', shape: 'pill' },
   decision: { variant: 'primary', tone: 'decision', shape: 'hexagon' },
   action: { variant: 'standard', tone: 'neutral' },
-  outcome: { variant: 'standard', tone: 'ok', icon: '✓' },
-  red_flag: { variant: 'standard', tone: 'danger', icon: '🚩' },
+  outcome: { variant: 'standard', tone: 'ok', icon: 'check' },
+  red_flag: { variant: 'standard', tone: 'danger', icon: 'flag' },
 };
 
 export const BRANCH_LABEL_SPEC = { fontSize: 11, weight: 700, lineHeight: 1.3, padX: 7, padY: 3, minWidth: 0, maxWidth: 150, extraX: 2, extraY: 2 };
