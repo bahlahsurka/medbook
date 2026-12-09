@@ -136,3 +136,20 @@ export function sectionAccent(index, isDark) {
   const list = isDark ? ACCENTS_DARK : ACCENTS_LIGHT;
   return list[((index % list.length) + list.length) % list.length];
 }
+
+/**
+ * The stored ai_sections.keyPoints record for a successful Key Points
+ * generation (AIService.generateKeyPoints's result). One shape, used by the
+ * entry page and by Add Entry's "Save + Key Points".
+ */
+export function keyPointsRecord(result) {
+  return {
+    content: result.keyPoints,
+    generatedAt: result.generatedAt,
+    model: result.model,
+    sourceNotesLength: result.sourceNotesLength,
+    sourceContentHash: result.sourceContentHash || null,
+    fidelityWarnings: result.fidelity?.warnings || [],
+    fidelityDisclaimer: result.fidelity?.disclaimer || '',
+  };
+}

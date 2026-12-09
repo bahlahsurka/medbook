@@ -10,6 +10,7 @@ import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconLi
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
+import { keyPointsRecord } from '../lib/keyPoints';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
@@ -107,7 +108,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
     return supabase.storage.from('entry-images').getPublicUrl(path).data.publicUrl;
   };
 
-  const save = async (alsoAnalyze = false) => {
+  const save = async (alsoKeyPoints = false) => {
     if (saveInFlight.current) return;   // ignore repeat clicks while saving
     setErr('');
     // Validate BEFORE claiming the lock, so a validation bail-out can't leave
@@ -149,25 +150,21 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
       if (error) throw new Error(`Save failed: ${error.message}`);
 
       let saved = data;
-      if (alsoAnalyze) {
-        // Entry is already safely saved. If analysis fails we keep the entry and
-        // simply report it — notes are never at risk.
-        setSS('Analyzing…');
+      if (alsoKeyPoints) {
+        // Entry is already safely saved. If Key Points fail we keep the entry
+        // and simply report it — notes are never at risk. Generated once (the
+        // server reads the saved notes) and stored on every system's copy.
+        setSS('Generating Key Points…');
         try {
-          const sections = await AIService.analyzeReview(cleanNotes, adjustedHighlights);
-          const payload = {
-            ai_sections: sections,
-            ai_generated_at: new Date().toISOString(),
-            ai_model: AIService.activeModel(),
-            ai_provider: AIService.activeProvider(),
-          };
+          const result = await AIService.generateKeyPoints(data[0].id);
+          const payload = { ai_sections: { keyPoints: keyPointsRecord(result) } };
           const ids = data.map(d => d.id);
-          const { error: aiErr } = await supabase.from('entries').update(payload).in('id', ids);
-          if (aiErr) throw new Error(aiErr.message);
+          const { error: kpErr } = await supabase.from('entries').update(payload).in('id', ids);
+          if (kpErr) throw new Error(kpErr.message);
           saved = data.map(d => ({ ...d, ...payload }));
         } catch (e) {
           setSS('');
-          setErr(`Entry saved, but analysis failed: ${e.message}`);
+          setErr(`Entry saved, but Key Points failed: ${e.message}`);
           setSaving(false);
           setTimeout(() => onSaved(data), 1200);   // still hand back the saved entry
           return;
@@ -470,10 +467,10 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               </> : <><IconCheck size={13} /> Save to {systems.length} system{systems.length!==1?'s':''}</>}
             </button>
 
-            {/* Save + Analyze — only offered when a key is configured and there's
-                actually a Review to analyse. Analysis never runs on its own. */}
+            {/* Save + Key Points — only offered when AI is configured and there's
+                actually a Review to summarise. AI never runs on its own. */}
             {!saving && AIService.isConfigured() && notes.trim().length >= 40 && (
-              <button className="mb-ae-btn" onClick={()=>save(true)} title="Save, then have Gemini organise your Review"
+              <button className="mb-ae-btn" onClick={()=>save(true)} title="Save, then generate Key Points from your Review"
                 style={{
                   background:t.navActiveBg, color:t.navActiveText,
                   border:`1px solid ${t.navActiveBorder}`,
@@ -482,7 +479,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   display:'flex', alignItems:'center', gap:7,
                   boxShadow:`0 4px 14px -4px ${t.navActiveText}40`
                 }}>
-                <IconSparkle size={13} /> Save + Analyze
+                <IconSparkle size={13} /> Save + Key Points
               </button>
             )}
 

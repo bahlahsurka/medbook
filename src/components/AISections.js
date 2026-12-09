@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 import { useTheme, MOTION, RADIUS, fs } from '../lib/theme';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
+import { IconCheck, IconPlus, IconEdit, IconTrash } from '../lib/icons';
 
 // Animated collapse/expand (batch 6) — a CSS-grid-rows trick rather than a
 // JS-measured max-height: the row track animates between 0fr and 1fr, so the
@@ -158,107 +159,144 @@ export default function AISections({
 // now independently reachable. The default export (the full AISections
 // component, 5-section loop included) stays exactly as it was, still
 // usable if ever needed again.
+/**
+ * FlashcardSection — the entry page's suggested flashcards.
+ *
+ * Each card reads as a card: the question and answer wrap over as many lines
+ * as they need (they were single-line inputs that cut long text off), with
+ * the card's actions underneath. Editing is per card and on demand ("Edit"),
+ * using auto-growing text areas; edits go up through onChange exactly as
+ * before, so saving and "Add to my deck" are unchanged.
+ */
+function AutoGrowTextarea({ value, onChange, placeholder, style, autoFocus, label }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea ref={ref} value={value} onChange={onChange} placeholder={placeholder} rows={1} autoFocus={autoFocus}
+      aria-label={label}
+      style={{ display: 'block', width: '100%', boxSizing: 'border-box', resize: 'none', overflow: 'hidden', ...style }} />
+  );
+}
+
 export function FlashcardSection({ cards, onChange, onAddToDeck, onAddAllToDeck, deckAdded, busy }) {
   const { t } = useTheme();
-  const [open, setOpen] = useState(true);
   const [addingAll, setAddingAll] = useState(false);
-  const accent = '#16a34a';
+  const [editingIdx, setEditingIdx] = useState(null);
 
   const update = (i, field, value) =>
     onChange(cards.map((c,j)=> j===i ? { ...c, [field]: value } : c));
-  const remove = i => onChange(cards.filter((_,j)=>j!==i));
+  const remove = i => { setEditingIdx(null); onChange(cards.filter((_,j)=>j!==i)); };
 
   const withIndex = cards.map((c,i)=>({ c, i }));
   const pendingCount = withIndex.filter(({c,i}) =>
     !deckAdded[`${i}:${c.front}`] && c.front?.trim() && c.back?.trim()).length;
 
-  const handleAddAll = async (e) => {
-    e.stopPropagation(); // don't also toggle the collapse
+  const handleAddAll = async () => {
     if (!onAddAllToDeck || pendingCount === 0) return;
     setAddingAll(true);
     await onAddAllToDeck(withIndex);
     setAddingAll(false);
   };
 
-  return (
-    <div style={{ background:t.surface, border:`1px solid ${t.border}`,
-      borderLeft:`3px solid ${accent}`, borderRadius:10, overflow:'hidden' }}>
-      <div style={{ display:'flex', alignItems:'center', gap:8, padding:'11px 14px',
-        cursor:'pointer', userSelect:'none' }} onClick={()=>setOpen(p=>!p)}>
-        <span style={{ fontSize:fs(14) }}>🃏</span>
-        <span style={{ fontSize:fs(12.5), fontWeight:700, color:t.text, flex:1 }}>Flashcards</span>
-        <span style={{ fontSize:fs(11), color:t.text4, background:t.surface3,
-          borderRadius:10, padding:'1px 7px', fontWeight:600 }}>{cards.length}</span>
-        {onAddAllToDeck && cards.length > 0 && (
-          <button
-            onClick={handleAddAll}
-            disabled={busy || addingAll || pendingCount === 0}
-            title={pendingCount===0 ? 'All cards already in your deck' : `Add all ${pendingCount} to your deck`}
-            style={{ fontSize:fs(11), fontWeight:600, fontFamily:'Inter,sans-serif',
-              background: pendingCount===0 ? t.surface3 : `${accent}1f`,
-              border:`1px solid ${pendingCount===0 ? t.border : accent+'55'}`,
-              color: pendingCount===0 ? t.text4 : accent,
-              borderRadius:6, padding:'4px 10px',
-              cursor:(busy||addingAll||pendingCount===0) ? 'default' : 'pointer' }}>
-            {addingAll ? 'Adding…' : pendingCount===0 ? '✓ All in deck' : `+ Add all (${pendingCount})`}
-          </button>
-        )}
-        <span style={{ fontSize:fs(11), color:t.text4, transform:open?'rotate(90deg)':'none',
-          transition:`transform ${MOTION.fast} ${MOTION.ease}` }}>▶</span>
-      </div>
+  const label = { fontSize: fs(10.5), fontWeight: 600, letterSpacing: .6, textTransform: 'uppercase', color: t.text4 };
+  const ghostBtn = { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: fs(12), fontWeight: 600,
+    fontFamily: 'Inter,sans-serif', background: 'none', border: `1px solid ${t.border}`, color: t.text3,
+    borderRadius: 8, padding: '0 11px', height: 32, cursor: 'pointer' };
+  const field = { background: t.surface, border: `1px solid ${t.borderStrong}`, borderRadius: 8, color: t.text,
+    padding: '8px 10px', lineHeight: 1.5, outline: 'none', fontFamily: 'Inter,sans-serif' };
 
-      <Collapse open={open}>
-        <div style={{ padding:'0 14px 12px' }}>
-          {cards.length === 0 ? (
-            <div style={{ fontSize:fs(12), color:t.text4, fontStyle:'italic' }}>
-              No flashcards generated from this Review.
-            </div>
-          ) : cards.map((c,i)=>{
-            const added = deckAdded[`${i}:${c.front}`];
-            return (
-              <div key={i} style={{ background:t.surface2, border:`1px solid ${t.border}`,
-                borderRadius:8, padding:10, marginBottom:8 }}>
-                <input value={c.front} onChange={e=>update(i,'front',e.target.value)}
-                  placeholder="Front"
-                  style={{ width:'100%', background:'transparent', border:'none',
-                    color:t.text, fontSize:fs(13), fontWeight:600, outline:'none',
-                    fontFamily:'Inter,sans-serif', marginBottom:4 }} />
-                <input value={c.back} onChange={e=>update(i,'back',e.target.value)}
-                  placeholder="Back"
-                  style={{ width:'100%', background:'transparent', border:'none',
-                    color:t.text3, fontSize:fs(12.5), outline:'none',
-                    fontFamily:'Inter,sans-serif' }} />
-                <div style={{ display:'flex', gap:6, marginTop:8 }}>
-                  <button
-                    onClick={()=>onAddToDeck(c, i)}
-                    disabled={busy || added || !c.front.trim() || !c.back.trim()}
-                    style={{ fontSize:fs(11), fontWeight:600, fontFamily:'Inter,sans-serif',
-                      background: added ? t.okBg : `${accent}1f`,
-                      border:`1px solid ${added ? t.okBorder : accent+'55'}`,
-                      color: added ? t.ok : accent,
-                      borderRadius:6, padding:'4px 10px',
-                      cursor: (busy||added) ? 'default' : 'pointer',
-                      opacity: (!c.front.trim()||!c.back.trim()) ? .5 : 1 }}>
-                    {added ? '✓ In my deck' : '+ Add to my deck'}
-                  </button>
-                  <button onClick={()=>remove(i)}
-                    style={{ fontSize:fs(11), fontWeight:600, fontFamily:'Inter,sans-serif',
-                      background:t.surface3, border:`1px solid ${t.border}`,
-                      color:t.text4, borderRadius:6, padding:'4px 10px', cursor:'pointer' }}>
-                    Remove
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-          {cards.length > 0 && (
-            <div style={{ fontSize:fs(10.5), color:t.text4 }}>
-              "Add to my deck" copies a card into your permanent Flashcards.
-              Copies are yours; Re-analyze never touches them.
-            </div>
+  return (
+    <div className={STUDY_SCOPE_CLASS} onContextMenu={suppressContextMenu} style={{ fontFamily: 'Inter,sans-serif' }}>
+      {cards.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: fs(12.5), color: t.text3, flex: 1, minWidth: 0 }}>
+            {cards.length} suggested card{cards.length !== 1 ? 's' : ''}
+          </span>
+          {onAddAllToDeck && (
+            <button type="button" onClick={handleAddAll} disabled={busy || addingAll || pendingCount === 0}
+              title={pendingCount === 0 ? 'All cards are already in your deck' : `Add all ${pendingCount} to your deck`}
+              style={{ ...ghostBtn,
+                color: pendingCount === 0 ? t.ok : t.navActiveText,
+                background: pendingCount === 0 ? 'none' : t.navActiveBg,
+                borderColor: pendingCount === 0 ? t.border : t.navActiveBorder,
+                cursor: (busy || addingAll || pendingCount === 0) ? 'default' : 'pointer' }}>
+              {addingAll ? 'Adding…' : pendingCount === 0 ? <><IconCheck size={13} /> All in deck</> : <><IconPlus size={13} /> Add all ({pendingCount})</>}
+            </button>
           )}
         </div>
-      </Collapse>
+      )}
+
+      {cards.length === 0 ? (
+        <div style={{ fontSize: fs(12.5), color: t.text4 }}>No flashcards generated from this Review.</div>
+      ) : (
+        <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {cards.map((c, i) => {
+            const added = !!deckAdded[`${i}:${c.front}`];
+            const editing = editingIdx === i;
+            const complete = !!(c.front?.trim() && c.back?.trim());
+            return (
+              <li key={i} style={{ background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 12,
+                padding: '14px 16px', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
+                  <span style={label}>Question</span>
+                  <span style={{ ...label, marginLeft: 'auto', letterSpacing: 0, textTransform: 'none', fontWeight: 500 }}>
+                    {i + 1} / {cards.length}
+                  </span>
+                </div>
+                {editing ? (
+                  <AutoGrowTextarea value={c.front} onChange={e => update(i, 'front', e.target.value)} placeholder="Question"
+                    label={`Question ${i + 1}`} autoFocus style={{ ...field, fontSize: fs(14), fontWeight: 600 }} />
+                ) : (
+                  <div data-selectable="true" style={{ fontSize: fs(14), fontWeight: 600, color: t.text, lineHeight: 1.5,
+                    overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{c.front || <span style={{ color: t.text4, fontWeight: 400 }}>No question</span>}</div>
+                )}
+
+                <div style={{ height: 1, background: t.border, margin: '12px 0 10px' }} />
+
+                <div style={{ ...label, marginBottom: 6 }}>Answer</div>
+                {editing ? (
+                  <AutoGrowTextarea value={c.back} onChange={e => update(i, 'back', e.target.value)} placeholder="Answer"
+                    label={`Answer ${i + 1}`} style={{ ...field, fontSize: fs(13.5) }} />
+                ) : (
+                  <div data-selectable="true" style={{ fontSize: fs(13.5), color: t.text2, lineHeight: 1.6,
+                    overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{c.back || <span style={{ color: t.text4 }}>No answer</span>}</div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={() => onAddToDeck(c, i)} disabled={busy || added || !complete}
+                    style={{ ...ghostBtn,
+                      color: added ? t.ok : t.navActiveText,
+                      background: added ? 'none' : t.navActiveBg,
+                      borderColor: added ? t.okBorder : t.navActiveBorder,
+                      cursor: (busy || added || !complete) ? 'default' : 'pointer', opacity: complete ? 1 : .5 }}>
+                    {added ? <><IconCheck size={13} /> In my deck</> : <><IconPlus size={13} /> Add to my deck</>}
+                  </button>
+                  <span style={{ flex: 1 }} />
+                  <button type="button" onClick={() => setEditingIdx(editing ? null : i)} style={ghostBtn}
+                    aria-pressed={editing}>
+                    {editing ? <><IconCheck size={13} /> Done</> : <><IconEdit size={13} /> Edit</>}
+                  </button>
+                  <button type="button" onClick={() => remove(i)} style={{ ...ghostBtn, padding: 0, width: 32, justifyContent: 'center' }}
+                    aria-label={`Remove card ${i + 1}`} title="Remove card">
+                    <IconTrash size={14} />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {cards.length > 0 && (
+        <div style={{ fontSize: fs(11.5), color: t.text4, marginTop: 12, lineHeight: 1.5 }}>
+          "Add to my deck" copies a card into your permanent Flashcards. Copies are yours; Re-generate never touches them.
+        </div>
+      )}
     </div>
   );
 }
