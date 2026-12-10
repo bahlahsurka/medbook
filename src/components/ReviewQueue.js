@@ -32,6 +32,7 @@ import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction'
 import { toTitleCase } from '../lib/titleCase';
 import { sanitizeForStorage } from '../lib/bulletList';
 import HLPopover from './HLPopover';
+import ZoomableImage from './ZoomableImage';
 import useImageDims, { preloadImageDims } from '../lib/useImageDims';
 import { useElementWidth, useViewportHeight } from '../lib/useElementSize';
 import { planReviewLayout, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
@@ -144,13 +145,12 @@ function LbBtn({ onClick, title, style, children }) {
   );
 }
 
-// Arrow-navigable lightbox — matches DetailView.js's, restyled in the same
-// pass (batch 6) this file wasn't part of at the time. Swipe-to-navigate is
+// Arrow-navigable lightbox — matches DetailView.js's. Zoom is the viewer's
+// own (ZoomableImage: pinch, double-tap, drag, wheel, − / + buttons), not
+// the page's, which an iPhone home-screen app can't do. Swipe-to-navigate is
 // deliberately NOT wired up here (unlike DetailView.js's): in review mode
-// people routinely pinch-zoom into an image and then pan around it, and a
-// horizontal pan of more than 50px was being read as a swipe and yanking
-// them to the next/previous image mid-pan. Prev/Next stay available via
-// the on-screen buttons.
+// people routinely zoom into an image and pan around it. Prev/Next stay
+// available via the on-screen buttons.
 function Lightbox({ images, start, onClose }) {
   const [idx, setIdx] = useState(start);
   const prev = () => setIdx(i => (i - 1 + images.length) % images.length);
@@ -166,6 +166,8 @@ function Lightbox({ images, start, onClose }) {
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.92)', zIndex:Z.lightbox,
       display:'flex', alignItems:'center', justifyContent:'center', animation:`medbook-scrim-in ${MOTION.normal} ${MOTION.ease}` }}>
+      <ZoomableImage key={idx} src={images[idx]} maxWidth="90vw" maxHeight="85vh" radius={RADIUS.md}
+        onBackdropTap={onClose} animation={`medbook-pop-in ${MOTION.normal} ${MOTION.ease}`} />
       <LbBtn onClick={onClose} title="Close" style={{ position:'absolute', top:16, right:20,
         width:40, height:40, borderRadius:RADIUS.circle }}><IconX size={18} /></LbBtn>
       {images.length > 1 && <>
@@ -178,11 +180,6 @@ function Lightbox({ images, start, onClose }) {
         <LbBtn onClick={next} title="Next image" style={{ position:'absolute', right:12,
           width:44, height:44, borderRadius:RADIUS.circle }}><IconChevronRight size={22} /></LbBtn>
       </>}
-      <img key={idx} src={images[idx]} alt=""
-        style={{ maxWidth:'90vw', maxHeight:'85vh', borderRadius:RADIUS.md, objectFit:'contain', display:'block',
-          animation:`medbook-pop-in ${MOTION.normal} ${MOTION.ease}` }}
-        onClick={e => e.stopPropagation()} />
-      <div onClick={onClose} style={{ position:'absolute', inset:0, zIndex:-1 }} />
     </div>
   );
 }

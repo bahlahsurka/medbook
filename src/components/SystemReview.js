@@ -22,6 +22,7 @@ import { adjustHighlights, matchHighlightShortcutEditing, matchRichShortcut,
 import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import HLPopover from './HLPopover';
+import ZoomableImage from './ZoomableImage';
 
 // Renders notes with the same highlight colours the entry has in its
 // system view. Formatting and highlight colour are composed in ONE pass
@@ -36,21 +37,28 @@ function RenderedNotes({ text, highlights, isDark }) {
   );
 }
 
-// Arrow-navigable lightbox — matches the one in DetailView.js. Swipe-to-
-// navigate is deliberately NOT wired up here (unlike DetailView.js's): in
-// review mode people routinely pinch-zoom into an image and then pan
-// around it, and a horizontal pan of more than 50px was being read as a
-// swipe and yanking them to the next/previous image mid-pan. Prev/Next
-// stay available via the on-screen buttons.
+// Arrow-navigable lightbox — matches the one in DetailView.js. Zoom is the
+// viewer's own (ZoomableImage: pinch, double-tap, drag, wheel, − / +), not
+// the page's. Swipe-to-navigate is deliberately NOT wired up here (unlike
+// DetailView.js's): in review mode people routinely zoom into an image and
+// pan around it. Prev/Next stay available via the on-screen buttons.
 function Lightbox({ images, start, onClose }) {
   const [idx, setIdx] = useState(start);
   const prev = () => setIdx(i => (i - 1 + images.length) % images.length);
   const next = () => setIdx(i => (i + 1) % images.length);
 
+  // Esc closes the viewer (the screen's own keyboard is off while it's open).
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.92)', zIndex:400,
       display:'flex', alignItems:'center', justifyContent:'center' }}>
-      <button onClick={onClose} style={{ position:'absolute', top:16, right:20,
+      <ZoomableImage key={idx} src={images[idx]} maxWidth="90vw" maxHeight="88vh" radius={8} onBackdropTap={onClose} />
+      <button onClick={onClose} aria-label="Close" style={{ position:'absolute', top:16, right:20,
         background:'rgba(255,255,255,.15)', border:'none', color:'#fff', fontSize:fs(20),
         cursor:'pointer', width:40, height:40, borderRadius:'50%',
         display:'flex', alignItems:'center', justifyContent:'center' }}>✕</button>
@@ -66,10 +74,6 @@ function Lightbox({ images, start, onClose }) {
           border:'none', color:'#fff', fontSize:fs(28), cursor:'pointer', width:44, height:44,
           borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center' }}>›</button>
       </>}
-      <img src={images[idx]} alt=""
-        style={{ maxWidth:'90vw', maxHeight:'88vh', borderRadius:8, objectFit:'contain', display:'block' }}
-        onClick={e => e.stopPropagation()} />
-      <div onClick={onClose} style={{ position:'absolute', inset:0, zIndex:-1 }} />
     </div>
   );
 }
