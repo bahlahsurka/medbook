@@ -12,6 +12,7 @@ import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, Icon
   IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare, IconCards } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import HLPopover from './HLPopover';
+import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
 import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
@@ -168,9 +169,15 @@ function LbBtn({ onClick, title, style, children }) {
 
 function Lightbox({ images, start, onClose }) {
   const [idx, setIdx] = useState(start);
-  const tx = useRef(null);
   const prev = () => setIdx(i=>(i-1+images.length)%images.length);
   const next = () => setIdx(i=>(i+1)%images.length);
+
+  // Esc closes the viewer (the screen's own keyboard is off while it's open).
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const download = async () => {
     try {
@@ -186,13 +193,14 @@ function Lightbox({ images, start, onClose }) {
   return (
     <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.92)',zIndex:Z.lightbox,
       display:'flex',alignItems:'center',justifyContent:'center',
-      animation:'medbook-scrim-in 180ms ease'}}
-      onTouchStart={e=>{tx.current=e.touches[0].clientX;}}
-      onTouchEnd={e=>{
-        if(!tx.current)return;
-        const dx=e.changedTouches[0].clientX-tx.current;
-        if(dx<-50)next();else if(dx>50)prev();tx.current=null;
-      }}>
+      animation:'medbook-scrim-in 180ms ease'}}>
+      {/* The viewer's own zoom (pinch, double-tap, drag, wheel, − / +); a
+          swipe changes image only while not zoomed, so panning a zoomed
+          image never jumps to the next one. key={idx}: a fresh element per
+          image, so the pop-in replays and the zoom resets on prev/next. */}
+      <ZoomableImage key={idx} src={images[idx]} maxWidth="90vw" maxHeight="85vh" radius={RADIUS.md}
+        onBackdropTap={onClose} onSwipe={images.length>1 ? (dir => (dir>0 ? next() : prev())) : undefined}
+        animation="medbook-pop-in 200ms cubic-bezier(0.4,0,0.2,1)" />
       <LbBtn onClick={onClose} title="Close" style={{position:'absolute',top:16,right:20,
         fontSize:fs(20),width:40,height:40,borderRadius:RADIUS.circle}}>
         <IconX size={18} />
@@ -216,15 +224,6 @@ function Lightbox({ images, start, onClose }) {
           <IconChevronRight size={22} />
         </LbBtn>
       </>}
-      {/* key={idx} — a fresh element per image means the pop-in animation
-          below replays on every prev/next, not just the initial open, so
-          navigating between images gets a lightweight transition instead
-          of an instant swap. */}
-      <img key={idx} src={images[idx]} alt=""
-        style={{maxWidth:'90vw',maxHeight:'85vh',borderRadius:RADIUS.md,objectFit:'contain',
-          display:'block',animation:'medbook-pop-in 200ms cubic-bezier(0.4,0,0.2,1)'}}
-        onClick={e=>e.stopPropagation()} />
-      <div onClick={onClose} style={{position:'absolute',inset:0,zIndex:-1}} />
     </div>
   );
 }

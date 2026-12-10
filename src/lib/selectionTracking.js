@@ -70,11 +70,39 @@ export function trackTextSelection({ read, onRange, onRect, onClear, mirror = is
   let settleTimer = null;
   const registry = mirror ? highlightRegistry() : null;
 
-  const clearMirror = () => { if (registry) registry.delete(LIVE_SELECTION_HIGHLIGHT); };
+  // Safari doesn't always repaint text when a highlight is removed, so a
+  // cancelled selection's tint could linger until something re-rendered
+  // the notes (e.g. applying a highlight). Clearing therefore empties the
+  // highlight, removes it, and nudges the painted text to repaint.
+  let paintedEl = null;
+  const nudged = new Set(); // elements with a restore pending (never nudge twice, or 0.999 would stick)
+  const repaint = (el) => {
+    if (!el || !el.style || nudged.has(el)) return;
+    nudged.add(el);
+    const prev = el.style.opacity;
+    el.style.opacity = '0.999';
+    const restore = () => { el.style.opacity = prev; nudged.delete(el); };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restore); else restore();
+  };
+  const clearMirror = () => {
+    if (!registry || !registry.has(LIVE_SELECTION_HIGHLIGHT)) return;
+    try { registry.set(LIVE_SELECTION_HIGHLIGHT, new Highlight()); } catch { /* unsupported */ }
+    registry.delete(LIVE_SELECTION_HIGHLIGHT);
+    repaint(paintedEl);
+    paintedEl = null;
+  };
   const paintMirror = (range) => {
     if (!registry || !range) return;
-    try { registry.set(LIVE_SELECTION_HIGHLIGHT, new Highlight(range.cloneRange())); } catch { /* unsupported */ }
+    try { registry.set(LIVE_SELECTION_HIGHLIGHT, new Highlight(range.cloneRange())); } catch { return; /* unsupported */ }
+    const node = range.commonAncestorContainer;
+    paintedEl = node && (node.nodeType === 1 ? node : node.parentElement);
   };
+  // A new touch or click anywhere but the highlight toolbar starts a new
+  // gesture: drop the tint now (iOS doesn't always report a tap that
+  // dismisses a selection). A selection that's still there repaints it on
+  // its next change.
+  const onToolbar = (target) => !!(target && target.closest
+    && target.closest('[role="toolbar"][aria-label="Highlight selection"]'));
   const cancelSettle = () => { if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; } };
 
   const sync = () => {
@@ -95,8 +123,8 @@ export function trackTextSelection({ read, onRange, onRect, onClear, mirror = is
     }
   };
 
-  const onMouseDown = () => { down = true; touchDown = false; };
-  const onTouchStart = () => { down = true; touchDown = true; };
+  const onMouseDown = (e) => { down = true; touchDown = false; if (!onToolbar(e && e.target)) clearMirror(); };
+  const onTouchStart = (e) => { down = true; touchDown = true; if (!onToolbar(e && e.target)) clearMirror(); };
   const onUp = () => { cancelSettle(); down = false; touchDown = false; sync(); };
   const onTouchUp = (e) => {
     // Another finger is still on the screen: the gesture isn't over yet.

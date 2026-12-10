@@ -145,3 +145,67 @@ describe('live-selection mirror (iPhone/iPad)', () => {
     tracker.stop();
   });
 });
+
+describe('live-selection tint is cleared visibly (it used to linger after cancelling)', () => {
+  let registry;
+  beforeEach(() => {
+    registry = new Map();
+    global.CSS = { highlights: registry };
+    global.Highlight = class { constructor(r) { this.range = r; } };
+  });
+  afterEach(() => { delete global.CSS; delete global.Highlight; });
+  const rangeIn = (el) => ({ commonAncestorContainer: el, cloneRange() { return this; } });
+
+  test('clearing forces the painted text to repaint, then restores it', () => {
+    const notes = document.createElement('div'); document.body.appendChild(notes);
+    const { tracker, select } = setup({ mirror: true });
+    select({ start: 0, end: 5, rect: RECT, range: rangeIn(notes) });
+    select(null);
+    expect(registry.has(LIVE_SELECTION_HIGHLIGHT)).toBe(false);
+    expect(notes.style.opacity).toBe('0.999');      // nudged to repaint
+    jest.advanceTimersByTime(50);
+    expect(notes.style.opacity).toBe('');           // and put back
+    tracker.stop(); notes.remove();
+  });
+
+  test('a new touch or click outside the toolbar drops the tint at once', () => {
+    const notes = document.createElement('div'); document.body.appendChild(notes);
+    const { tracker, select } = setup({ mirror: true });
+    select({ start: 0, end: 5, rect: RECT, range: rangeIn(notes) });
+    notes.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    expect(registry.has(LIVE_SELECTION_HIGHLIGHT)).toBe(false);
+    select({ start: 0, end: 5, rect: RECT, range: rangeIn(notes) }); // still selected → back
+    expect(registry.has(LIVE_SELECTION_HIGHLIGHT)).toBe(true);
+    notes.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(registry.has(LIVE_SELECTION_HIGHLIGHT)).toBe(false);
+    tracker.stop(); notes.remove();
+  });
+
+  test('using the highlight toolbar keeps the tint (the selection is still being acted on)', () => {
+    const notes = document.createElement('div');
+    const bar = document.createElement('div'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Highlight selection');
+    const btn = document.createElement('button'); bar.appendChild(btn);
+    document.body.append(notes, bar);
+    const { tracker, select } = setup({ mirror: true });
+    select({ start: 0, end: 5, rect: RECT, range: rangeIn(notes) });
+    btn.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    expect(registry.has(LIVE_SELECTION_HIGHLIGHT)).toBe(true);
+    tracker.stop(); notes.remove(); bar.remove();
+  });
+});
+
+test('two clears in one frame never leave the text at the nudge opacity', () => {
+  const registry = new Map();
+  global.CSS = { highlights: registry };
+  global.Highlight = class { constructor(r) { this.range = r; } };
+  const notes = document.createElement('div'); document.body.appendChild(notes);
+  const rangeIn = (el) => ({ commonAncestorContainer: el, cloneRange() { return this; } });
+  const { tracker, select } = setup({ mirror: true });
+  select({ start: 0, end: 5, rect: RECT, range: rangeIn(notes) });
+  select(null);                                                     // nudge #1
+  select({ start: 0, end: 5, rect: RECT, range: rangeIn(notes) });
+  notes.dispatchEvent(new Event('touchstart', { bubbles: true }));  // clear again, same frame
+  jest.advanceTimersByTime(50);
+  expect(notes.style.opacity).toBe('');
+  tracker.stop(); notes.remove(); delete global.CSS; delete global.Highlight;
+});
