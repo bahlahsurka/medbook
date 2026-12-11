@@ -25,6 +25,7 @@ import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconX, IconCheck, IconPin, IconTrash } from '../lib/icons';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
 import RichRuns from '../lib/RichRuns';
+import { ensureDarkContrastFloor } from '../lib/colorContrast';
 import FilterChips from './FilterChips';
 
 // One comfortable reading column: wide enough for a thumbnail, a title and a
@@ -206,7 +207,7 @@ const STAGGER_MS = 24;
 // reason it was before: with hundreds of entries, this stops every card
 // re-rendering on each keystroke/selection change. Parent must keep passing
 // stable callback props.
-const EntryCard = React.memo(function EntryCard({ t, entry, index, bulkMode, isSelected, onOpen, onToggleSelect, onStartBulk, isMobile }) {
+const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index, bulkMode, isSelected, onOpen, onToggleSelect, onStartBulk, isMobile }) {
   const timer = useRef(null);
   const moved = useRef(false);
   const fired = useRef(false);
@@ -244,11 +245,14 @@ const EntryCard = React.memo(function EntryCard({ t, entry, index, bulkMode, isS
       aria-label={`${entry.title}${isDue ? ', due for review' : ''}${entry.pinned ? ', pinned' : ''}`}
       className={`mb-sh-card${isSelected ? ' mb-sh-card--sel' : ''}${pressed ? ' mb-sh-card--pressed' : ''}`}
       style={{ animationDelay:`${Math.min(index, STAGGER_MAX) * STAGGER_MS}ms`,
-        padding: isMobile ? '12px 12px' : '12px 16px 12px 12px', gap: isMobile ? 12 : 16 }}
+        padding: isMobile ? '12px 12px 12px 16px' : '12px 16px', gap: isMobile ? 12 : 16 }}
       onClick={handleClick} onKeyDown={onKeyDown}
       onContextMenu={e=>{e.preventDefault();fired.current=true;onStartBulk(entry.id);}}
       onMouseDown={()=>setPressed(true)} onMouseUp={()=>setPressed(false)} onMouseLeave={()=>setPressed(false)}
       onTouchStart={startPress} onTouchEnd={endPress} onTouchMove={trackMove} onTouchCancel={cancelPress}>
+
+      {/* The system's colour as a thin, softened marker on the left edge. */}
+      <span aria-hidden className="mb-sh-mark" style={{ background:ensureDarkContrastFloor(color, isDark) }} />
 
       {bulkMode && (
         <span aria-hidden style={{ width:20, height:20, flexShrink:0, alignSelf:'center', borderRadius:RADIUS.sm, boxSizing:'border-box',
@@ -350,6 +354,8 @@ export default function SystemHome({
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
           animation: mb-sh-in 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
           transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-sh-mark { position: absolute; left: 6px; top: 26%; bottom: 26%; width: 3px; border-radius: 2px;
+          opacity: ${isDark ? 0.55 : 0.45}; pointer-events: none; }
         .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #fff;
           box-shadow: inset 0 0 0 1px ${t.border}; }
         .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -468,7 +474,7 @@ export default function SystemHome({
           <div key={`${search}-${difficultyFilter}-${pinnedOnly}-${sortMode}`}
             style={{ display:'flex', flexDirection:'column', gap:SPACE.sm, paddingTop:SPACE.xs }}>
             {shown.map((entry, i) => (
-              <EntryCard key={entry.id} t={t} entry={entry} index={i} bulkMode={bulkMode} isMobile={isMobile}
+              <EntryCard key={entry.id} t={t} entry={entry} color={color} isDark={isDark} index={i} bulkMode={bulkMode} isMobile={isMobile}
                 isSelected={selected2.has(entry.id)} onOpen={onOpen}
                 onToggleSelect={toggleSelect} onStartBulk={onStartBulk} />
             ))}
