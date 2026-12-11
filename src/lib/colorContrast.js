@@ -112,3 +112,15 @@ export function barFillGradient(hex, isDark) {
   const richer = rgbToHex(hslToRgb({ ...hsl, l: Math.max(0, hsl.l * 0.88) }));
   return `linear-gradient(90deg, ${richer} 0%, ${floored} 100%)`;
 }
+
+// A quieter fill for long lists of per-system bars (System Progress): the
+// same gentle within-hue sweep as barFillGradient, drawn at reduced
+// strength, so ten system colours stacked down a list read as identity
+// rather than a rainbow. Returns a CSS `background` value.
+export function softBarFill(hex, isDark) {
+  const floored = ensureDarkContrastFloor(hex, isDark);
+  const hsl = rgbToHsl(hexToRgb(floored));
+  const richer = rgbToHex(hslToRgb({ ...hsl, l: Math.max(0, hsl.l * 0.9) }));
+  const [from, to] = isDark ? ['9e', 'd1'] : ['8c', 'c2']; // ~62% -> 82% dark, ~55% -> 76% light
+  return `linear-gradient(90deg, ${richer}${from} 0%, ${floored}${to} 100%)`;
+}

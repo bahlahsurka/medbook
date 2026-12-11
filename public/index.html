@@ -137,16 +137,6 @@
       .mb-detailimg:hover { transform: scale(1.03); box-shadow: 0 4px 12px rgba(0,0,0,.12); }
       body.medbook-dark .mb-detailimg:hover { box-shadow: 0 4px 14px rgba(0,0,0,.45); }
 
-      /* View-mode gallery thumbnails specifically (DetailView.js's
-         GalleryThumb) get a more noticeable hover zoom than the 1.03 above
-         — that shared rule also covers the edit-mode existing/new-image
-         thumbnails, which this is deliberately NOT changing. The compound
-         selector (both classes) beats the bare .mb-detailimg:hover rule on
-         specificity, so this always wins for gallery thumbnails regardless
-         of source order. z-index lifts the scaled image above its
-         neighbours in the 2-up desktop grid instead of tucking under them. */
-      .mb-detailimg.mb-gallerythumb:hover { transform: scale(1.1); z-index: 2; box-shadow: 0 10px 28px rgba(0,0,0,.22); }
-      body.medbook-dark .mb-detailimg.mb-gallerythumb:hover { box-shadow: 0 10px 28px rgba(0,0,0,.55); }
 
       /* Entry detail responsive shell (tablet/laptop pass). Mobile is
          untouched below 768px — same single 680px column as before. From
@@ -212,9 +202,10 @@
         .mb-notes-measure { max-width: 860px; }
       }
 
-      /* Image gallery inside the detail screen — a horizontal scroll strip
-         on mobile (unchanged), a compact 2-up grid once it has room to
-         breathe in the sidebar rail. */
+      /* Image gallery inside the detail screen — a horizontal swipe strip
+         on mobile; from 768px up DetailView.js's EntryGallery sizes every
+         image itself (real aspect ratio, never above real size), so this is
+         only the stack of rows. */
       .mb-detail-images {
         display: flex; gap: 10px; overflow-x: auto;
         -webkit-overflow-scrolling: touch; padding-bottom: 8px;
@@ -222,16 +213,12 @@
       }
       .mb-detail-images img { height: 180px; width: auto; max-width: 80vw; flex-shrink: 0; scroll-snap-align: start; }
       @media (min-width: 768px) {
-        .mb-detail-images { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; overflow: visible; padding-bottom: 0; }
-        .mb-detail-images img { height: auto; width: 100%; max-width: none; aspect-ratio: 4 / 3; }
-        .mb-detail-images > :only-child { grid-column: 1 / -1; }
-        .mb-detail-images > :only-child img, .mb-detail-images img:only-child { aspect-ratio: auto; }
-        /* Under the Review: a denser row of same-size thumbnails (the column
-           count is set inline from entryLayout.js), even for a single image,
-           so one picture doesn't blow up to the full reading width. */
-        .mb-e-img--left .mb-detail-images > :only-child { grid-column: auto; }
-        .mb-e-img--left .mb-detail-images img:only-child { aspect-ratio: 4 / 3; }
+        .mb-detail-images { flex-direction: column; gap: 12px; overflow: visible; padding-bottom: 0; scroll-snap-type: none; }
+        .mb-detail-images img { max-width: 100%; }
       }
+      .mb-e-gimg { transition: box-shadow 120ms ease, opacity 180ms ease; }
+      .mb-e-gimg:hover { box-shadow: 0 8px 20px -10px rgba(0,0,0,.35); }
+      body.medbook-dark .mb-e-gimg:hover { box-shadow: 0 8px 22px -10px rgba(0,0,0,.7); }
 
       .mb-detail-card { padding: 18px 20px; }
       @media (min-width: 768px) {

@@ -20,7 +20,7 @@
 // hover sweep) — never a new hue or a decorative background wash.
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { formatCoveragePct } from '../lib/syllabusProgress';
-import { ensureDarkContrastFloor, barFillGradient } from '../lib/colorContrast';
+import { ensureDarkContrastFloor, barFillGradient, softBarFill } from '../lib/colorContrast';
 
 const SANS = 'Inter,sans-serif';
 
@@ -45,8 +45,8 @@ export function OverallSyllabusProgress({ colors: c, total, reviewed, unreviewed
     <div style={{ fontFamily:SANS }}>
       <div style={{ display:'flex', alignItems:'baseline', gap:compact?10:14, flexWrap:'wrap' }}>
         <div style={{
-          fontSize: compact ? fs(32) : FONT.size.display, fontWeight:FONT.weight.bold, color:c.text,
-          lineHeight:1, letterSpacing:-1, fontVariantNumeric:'tabular-nums' }}>
+          fontSize: compact ? fs(32) : FONT.size.display, fontWeight:FONT.weight.semibold, color:c.text,
+          lineHeight:1, letterSpacing:'-0.02em', fontVariantNumeric:'tabular-nums' }}>
           {pctLabel}
         </div>
         <div style={{ fontSize:FONT.size.sm, color:c.text3, fontWeight:FONT.weight.medium,
@@ -54,16 +54,16 @@ export function OverallSyllabusProgress({ colors: c, total, reviewed, unreviewed
           <span style={{ color:c.text2 }}>{reviewed.toLocaleString()}</span> / {total.toLocaleString()} reviewed
         </div>
         {systemCount > 0 && (
-          <div style={{ fontSize:FONT.size.xs, color:c.text4 }}>
+          <div style={{ fontSize:FONT.size.sm, color:c.text4 }}>
             across {systemCount} system{systemCount===1?'':'s'}
           </div>
         )}
-        <div style={{ fontSize:FONT.size.xs, color:c.text3, marginLeft:'auto', fontVariantNumeric:'tabular-nums' }}>
+        <div style={{ fontSize:FONT.size.sm, color:c.text3, marginLeft:'auto', fontVariantNumeric:'tabular-nums' }}>
           {unreviewed.toLocaleString()} remaining
         </div>
       </div>
 
-      <div style={{ marginTop: compact ? 10 : 14, height: compact ? 6 : 8,
+      <div style={{ marginTop: compact ? 12 : 16, height: compact ? 6 : 8,
         background:trackColor, borderRadius:RADIUS.pill, overflow:'hidden' }}>
         <div style={{
           height:'100%', borderRadius:RADIUS.pill, background:barFillGradient(c.accent, isDark),
@@ -76,14 +76,13 @@ export function OverallSyllabusProgress({ colors: c, total, reviewed, unreviewed
 
 // ─── System Progress Register ──────────────────────────────────────────────
 
-const GROUP_LABEL = { 'in-progress':'In Progress', 'not-started':'Not Started', 'completed':'Completed' };
+const GROUP_LABEL = { 'in-progress':'In progress', 'not-started':'Not started', 'completed':'Completed' };
 const GROUP_ORDER = ['in-progress', 'not-started', 'completed'];
 
 function GroupLabel({ colors: c, label, count }) {
   return (
-    <div style={{ fontSize:FONT.size.micro, color:c.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-      textTransform:'uppercase', padding:'10px 2px 6px' }}>
-      {label} <span style={{ fontVariantNumeric:'tabular-nums' }}>· {count}</span>
+    <div style={{ fontSize:FONT.size.sm, color:c.text3, fontWeight:FONT.weight.medium, padding:'12px 8px 4px' }}>
+      {label} <span style={{ color:c.text4, fontVariantNumeric:'tabular-nums' }}>· {count}</span>
     </div>
   );
 }
@@ -95,24 +94,24 @@ function GroupLabel({ colors: c, label, count }) {
 function FilterPills({ colors: c, counts, active, onChange }) {
   const pills = [
     { key:'all', label:'All', count:counts.all },
-    { key:'in-progress', label:'In Progress', count:counts['in-progress'] },
-    { key:'not-started', label:'Not Started', count:counts['not-started'] },
+    { key:'in-progress', label:'In progress', count:counts['in-progress'] },
+    { key:'not-started', label:'Not started', count:counts['not-started'] },
     { key:'completed', label:'Completed', count:counts.completed },
   ];
   return (
-    <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+    <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
       {pills.map(p => {
         const isActive = active === p.key;
         return (
           <button key={p.key} type="button" className="mb-syl-pill" onClick={() => onChange(p.key)}
             aria-pressed={isActive} style={{
-              fontSize:FONT.size.xs, fontWeight:FONT.weight.semibold, fontFamily:SANS,
+              fontSize:FONT.size.sm, fontWeight: isActive ? FONT.weight.semibold : FONT.weight.medium, fontFamily:SANS,
               background: isActive ? c.accentBg : 'transparent',
               color: isActive ? c.accent : c.text3,
               border:`1px solid ${isActive ? c.accentBorder : c.border}`,
-              borderRadius:RADIUS.pill, padding:'5px 11px', cursor:'pointer',
-              minHeight:28, fontVariantNumeric:'tabular-nums' }}>
-            {p.label} <span style={{ opacity:.75 }}>({p.count})</span>
+              borderRadius:RADIUS.pill, padding:'0 12px', cursor:'pointer',
+              minHeight:32, fontVariantNumeric:'tabular-nums', display:'inline-flex', alignItems:'center', gap:6 }}>
+            {p.label} <span style={{ opacity:.75 }}>{p.count}</span>
           </button>
         );
       })}
@@ -132,14 +131,14 @@ function SystemRow({ colors: c, row, onClick, selected, muted, isDark, completed
   const rowStyle = {
     display:'block', width:'100%', textAlign:'left', background: selected ? c.accentBg : 'transparent',
     border:`1px solid ${selected ? c.accentBorder : 'transparent'}`,
-    borderRadius:RADIUS.sm, padding:'11px 10px', minHeight:44, position:'relative', overflow:'hidden',
+    borderRadius:RADIUS.md, padding:'12px 8px', minHeight:44, position:'relative', overflow:'hidden',
     cursor: onClick ? 'pointer' : 'default',
     opacity: muted ? .6 : 1,
     transition:`background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, opacity ${MOTION.fast} ${MOTION.ease}`,
   };
   const barFill = completed
     ? (isDark ? `${dotColor}72` : `${dotColor}6e`) // ~45%/43% opacity — desaturated-reading without a new color
-    : barFillGradient(row.color, isDark);
+    : softBarFill(row.color, isDark);
 
   if (row.total === 0) {
     return (
@@ -148,7 +147,7 @@ function SystemRow({ colors: c, row, onClick, selected, muted, isDark, completed
           <span style={{ width:7, height:7, borderRadius:RADIUS.circle, background:dotColor, flexShrink:0, opacity:.5 }} />
           <span style={{ flex:1, fontSize:FONT.size.sm, color:c.text3, fontWeight:FONT.weight.medium,
             overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{row.name}</span>
-          <span style={{ fontSize:FONT.size.xs, color:c.text4 }}>No entries</span>
+          <span style={{ fontSize:FONT.size.sm, color:c.text4 }}>No entries</span>
         </div>
       </div>
     );
@@ -163,15 +162,15 @@ function SystemRow({ colors: c, row, onClick, selected, muted, isDark, completed
           block<->none) per breakpoint; an inline display here would always
           win over that media-query rule regardless of viewport width. */}
       <div className="mb-syl-row-desktop" style={{
-        gridTemplateColumns:'10px minmax(56px,1fr) 80px 56px minmax(70px,140px) 92px',
+        gridTemplateColumns:'8px minmax(56px,1fr) 64px 56px minmax(72px,140px) 96px',
         alignItems:'center', columnGap:12 }}>
-        <span style={{ width:7, height:7, borderRadius:RADIUS.circle, background:dotColor, flexShrink:0 }} />
-        <span style={{ fontSize:FONT.size.sm, color:c.text, fontWeight:FONT.weight.semibold,
+        <span style={{ width:8, height:8, borderRadius:RADIUS.circle, background:dotColor, flexShrink:0 }} />
+        <span style={{ fontSize:FONT.size.base, color:c.text, fontWeight:FONT.weight.medium,
           overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{row.name}</span>
-        <span style={{ fontSize:FONT.size.xs, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap', textAlign:'right' }}>
+        <span style={{ fontSize:FONT.size.sm, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap', textAlign:'right' }}>
           <span style={{ color:c.text2 }}>{row.reviewed}</span><span style={{ color:c.text3 }}>/{row.total}</span>
         </span>
-        <span style={{ fontSize:FONT.size.xs, color:c.text, fontWeight:FONT.weight.semibold,
+        <span style={{ fontSize:FONT.size.sm, color:c.text, fontWeight:FONT.weight.medium,
           fontVariantNumeric:'tabular-nums', textAlign:'right' }}>
           {pctLabel}
         </span>
@@ -180,7 +179,7 @@ function SystemRow({ colors: c, row, onClick, selected, muted, isDark, completed
             width:`${fillPct}%`, minWidth: row.reviewed > 0 ? 2 : 0,
             transition:`width ${MOTION.slow} ${MOTION.ease}` }} />
         </span>
-        <span style={{ fontSize:FONT.size.micro, color:c.text3, fontVariantNumeric:'tabular-nums', textAlign:'right' }}>
+        <span style={{ fontSize:FONT.size.sm, color:c.text3, fontVariantNumeric:'tabular-nums', textAlign:'right', whiteSpace:'nowrap' }}>
           {row.unreviewed === 0 ? 'complete' : `${row.unreviewed} remaining`}
         </span>
       </div>
@@ -188,18 +187,18 @@ function SystemRow({ colors: c, row, onClick, selected, muted, isDark, completed
       {/* Mobile: two lines — identity+coverage, then bar+compact sublabel. */}
       <div className="mb-syl-row-mobile">
         <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-          <span style={{ width:7, height:7, borderRadius:RADIUS.circle, background:dotColor, flexShrink:0 }} />
-          <span style={{ flex:1, fontSize:FONT.size.sm, color:c.text, fontWeight:FONT.weight.semibold,
+          <span style={{ width:8, height:8, borderRadius:RADIUS.circle, background:dotColor, flexShrink:0 }} />
+          <span style={{ flex:1, fontSize:FONT.size.base, color:c.text, fontWeight:FONT.weight.medium,
             overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{row.name}</span>
-          <span style={{ fontSize:FONT.size.xs, color:c.text, fontWeight:FONT.weight.semibold,
+          <span style={{ fontSize:FONT.size.sm, color:c.text, fontWeight:FONT.weight.medium,
             fontVariantNumeric:'tabular-nums', flexShrink:0 }}>{pctLabel}</span>
         </div>
-        <div style={{ height:5, background:trackColor, borderRadius:RADIUS.pill, overflow:'hidden', margin:'7px 0 4px' }}>
+        <div style={{ height:5, background:trackColor, borderRadius:RADIUS.pill, overflow:'hidden', margin:'8px 0 4px' }}>
           <div style={{ height:'100%', borderRadius:RADIUS.pill, background:barFill,
             width:`${fillPct}%`, minWidth: row.reviewed > 0 ? 2 : 0,
             transition:`width ${MOTION.slow} ${MOTION.ease}` }} />
         </div>
-        <div style={{ fontSize:FONT.size.micro, color:c.text3, fontVariantNumeric:'tabular-nums' }}>
+        <div style={{ fontSize:FONT.size.sm, color:c.text3, fontVariantNumeric:'tabular-nums' }}>
           <span style={{ color:c.text2 }}>{row.reviewed}</span>/{row.total} · {row.unreviewed === 0 ? 'complete' : `${row.unreviewed} remaining`}
         </div>
       </div>
@@ -259,20 +258,29 @@ export function SystemProgressRegister({ colors: c, register, onRowClick, select
           .mb-syl-row-desktop { display:grid; }
           .mb-syl-row-mobile { display:none; }
         }
-        /* Left-to-right hover/focus sweep — a restrained light pass, never
-           a colored wash. Pseudo-element so it layers over the row's own
-           background (incl. the selected-state tint) without replacing it. */
+        /* Hover/focus: a plain surface tint (layered over the selected-state
+           tint, so a selected row still reads as selected). */
         .mb-syl-row::after {
-          content:''; position:absolute; inset:0; pointer-events:none;
-          background: linear-gradient(90deg, rgba(255,255,255,0.04) 0%, transparent 90%);
+          content:''; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+          background: ${c.surfaceHover || 'rgba(127,127,127,0.08)'};
           opacity:0; transition: opacity ${MOTION.fast} ${MOTION.ease};
         }
         .mb-syl-row:hover::after, .mb-syl-row:focus-visible::after { opacity:1; }
+        /* The tint sits under the row's content: the row is its own
+           stacking context, the tint at z 0 and the content above it. */
+        .mb-syl-row { isolation:isolate; }
+        .mb-syl-row::after { z-index:0; }
+        .mb-syl-row > * { position:relative; z-index:1; }
         .mb-syl-row:focus-visible { outline:2px solid ${c.accent}; outline-offset:2px; }
         .mb-syl-row:active { transform:scale(0.995); }
         .mb-syl-row-complete { opacity:.58; }
         .mb-syl-row-complete:hover, .mb-syl-row-complete:focus-visible { opacity:1; }
-        .mb-syl-pill:hover { filter:brightness(1.08); }
+        /* Pills draw at 32px but take taps across 44px: the invisible
+           ::before reaches 6px above and below (the 8px gap keeps
+           neighbours' hit areas apart). Hover is a plain surface tint. */
+        .mb-syl-pill { position:relative; transition: background-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-syl-pill::before { content:''; position:absolute; inset:-6px -4px; }
+        .mb-syl-pill[aria-pressed="false"]:hover { background:${c.surfaceHover || 'rgba(127,127,127,0.08)'} !important; }
         .mb-syl-pill:focus-visible { outline:2px solid ${c.accent}; outline-offset:2px; }
       `}</style>
 
@@ -297,7 +305,7 @@ export function SystemProgressRegister({ colors: c, register, onRowClick, select
 
       {totalRows === 0 && (
         <div style={{ fontSize:FONT.size.sm, color:c.text4, padding:'12px 2px' }}>
-          No systems in this group.
+          No systems in this group
         </div>
       )}
 
