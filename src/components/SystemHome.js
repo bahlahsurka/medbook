@@ -21,13 +21,17 @@
 // from next_review/review_count that already exist) and a client-side sort
 // mode that doesn't touch persistence.
 import React, { useState, useMemo, useRef } from 'react';
-import { SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
-import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconListBullet } from '../lib/icons';
+import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
+import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconX, IconCheck, IconPin, IconTrash, IconImages } from '../lib/icons';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
+import RichRuns from '../lib/RichRuns';
 import FilterChips from './FilterChips';
-import EntryCard from './EntryCard';
 
-const CONTENT_MAX_WIDTH = 1040;
+// Wide enough that a laptop or landscape tablet lays the entries out as two
+// ruled columns (see ENTRY_COL_MIN) instead of one long strip with empty
+// margins either side.
+const CONTENT_MAX_WIDTH = 1240;
+const ENTRY_COL_MIN = 440;
 const COLLAGE_MAX_IMAGES = 10;
 
 // ── Continue Studying — derived, not fabricated: the entry that's overdue
@@ -97,89 +101,70 @@ function HeroCollageBackground({ t, isDark, images, isMobile }) {
 // The header itself. Deliberately not one enclosing card/panel — the real-
 // photo collage (if any) is a background layer filling this whole block,
 // faded low so it reads as texture; the text sits on top of it like the
-// opening of a chapter: a small eyebrow label, the system name, a one-line
+// opening of a chapter: a small label, the system name, a one-line
 // description, the review-state line, then actions.
-function SystemHero({ t, isDark, system, color, total, progress, onAdd, onReview, continueInfo, onOpen, heroImages, isMobile }) {
+function SystemHero({ t, system, color, total, progress, onAdd, onReview, continueInfo, onOpen, heroImages, isDark, isMobile }) {
   const blurb = SYSTEM_BLURBS[system];
   const hasCollage = heroImages.length > 0;
-
-  const eyebrow = (
-    <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:12 }}>
-      <span style={{ width:6, height:6, borderRadius:RADIUS.circle, background:color, flexShrink:0 }} />
-      <span style={{ fontSize:FONT.size.micro, fontWeight:FONT.weight.semibold,
-        letterSpacing:'0.14em', textTransform:'uppercase', color:t.text4 }}>System</span>
-    </div>
-  );
-
-  const titleEl = (
-    <h1 style={{ margin:0, fontSize: isMobile?fs(28):fs(38), fontWeight:FONT.weight.bold,
-      color:t.text, letterSpacing:'-0.02em', lineHeight:1.08 }}>
-      {system}
-    </h1>
-  );
-
-  const blurbEl = blurb && (
-    <p style={{ margin:'12px 0 0', fontSize:FONT.size.md, color:t.text3,
-      lineHeight:FONT.leading.relaxed, maxWidth:460 }}>
-      {blurb}
-    </p>
-  );
-
-  const statsEl = (
-    <div style={{ fontSize:FONT.size.sm, color:t.text4 }}>
-      {total} {total===1?'entry':'entries'}
-      {total > 0 && (<>
-        {progress.due > 0 && <span style={{ color, fontWeight:FONT.weight.semibold }}> · {progress.due} due for review</span>}
-        {' · '}{progress.reviewed} of {total} reviewed
-      </>)}
-    </div>
-  );
-
-  const actionsEl = (
-    <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm+2, flexWrap:'wrap' }}>
-      <button className="mb-hero-cta" onClick={onAdd} style={{
-        background:color, color:'#fff', border:'none', borderRadius:RADIUS.md,
-        padding:'11px 20px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
-        cursor:'pointer', display:'inline-flex', alignItems:'center', gap:7,
-        boxShadow:`0 4px 14px ${color}35` }}>
-        <IconPlus size={14} /> Add Entry
-      </button>
-      {total > 0 && (
-        <button className="mb-hero-ghost" onClick={onReview} style={{
-          background: hasCollage ? 'rgba(255,255,255,0.06)' : 'transparent',
-          backdropFilter: hasCollage ? 'blur(8px)' : 'none', WebkitBackdropFilter: hasCollage ? 'blur(8px)' : 'none',
-          color:t.text2, border:`1px solid ${hasCollage ? 'rgba(255,255,255,0.14)' : t.borderStrong}`,
-          borderRadius:RADIUS.md, padding:'11px 18px', fontSize:FONT.size.base,
-          fontWeight:FONT.weight.semibold, cursor:'pointer',
-          display:'inline-flex', alignItems:'center', gap:7 }}>
-          <IconRepeat size={14} /> Review
-        </button>
-      )}
-      {continueInfo && (
-        <button className="mb-continue-link" onClick={()=>onOpen(continueInfo.entry)} style={{
-          background:'none', border:'none', padding:'6px 2px', cursor:'pointer',
-          display:'inline-flex', alignItems:'center', gap:6, fontSize:FONT.size.base, color:t.text4, minWidth:0 }}>
-          <span style={{ flexShrink:0 }}>{continueInfo.reason==='due' ? 'Continue' : 'Pick up next'}:</span>
-          <span style={{ color:t.text2, fontWeight:FONT.weight.semibold,
-            maxWidth:180, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-            {continueInfo.entry.title}
-          </span>
-          <IconChevronRight size={13} style={{ flexShrink:0 }} />
-        </button>
-      )}
-    </div>
-  );
 
   return (
     <div style={{ position:'relative', minHeight: hasCollage ? (isMobile?240:300) : 'auto' }}>
       <HeroCollageBackground t={t} isDark={isDark} images={heroImages} isMobile={isMobile} />
       <div style={{ position:'relative', maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto',
-        padding: isMobile ? `${SPACE.xl2}px ${SPACE.lg}px 0` : `${SPACE.xl4}px ${SPACE.xl2}px 0` }}>
-        {eyebrow}
-        {titleEl}
-        {blurbEl}
-        <div style={{ marginTop:18 }}>{statsEl}</div>
-        <div style={{ marginTop: isMobile?16:22 }}>{actionsEl}</div>
+        padding: isMobile ? `${SPACE.xl2}px ${SPACE.lg}px 0` : `${SPACE.xl4}px ${SPACE.xl3}px 0` }}>
+        <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm, marginBottom:SPACE.md }}>
+          <span style={{ width:8, height:8, borderRadius:RADIUS.circle, background:color, flexShrink:0 }} />
+          <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, color:t.text3 }}>System</span>
+        </div>
+
+        <h1 style={{ margin:0, fontSize: isMobile?fs(28):fs(40), fontWeight:FONT.weight.semibold,
+          color:t.text, letterSpacing:'-0.02em', lineHeight:1.1 }}>
+          {system}
+        </h1>
+
+        {blurb && (
+          <p style={{ margin:`${SPACE.md}px 0 0`, fontSize:FONT.size.md, color:t.text3,
+            lineHeight:FONT.leading.relaxed, maxWidth:480 }}>
+            {blurb}
+          </p>
+        )}
+
+        <div style={{ marginTop:SPACE.lg, fontSize:FONT.size.sm, color:t.text3, fontVariantNumeric:'tabular-nums' }}>
+          {total} {total===1?'entry':'entries'}
+          {total > 0 && (<>
+            {progress.due > 0 && <span style={{ color:t.text, fontWeight:FONT.weight.medium }}> · {progress.due} due</span>}
+            {' · '}{progress.reviewed} of {total} reviewed
+          </>)}
+        </div>
+
+        <div style={{ marginTop: isMobile ? SPACE.lg : SPACE.xl, display:'flex', alignItems:'center', gap:SPACE.sm, flexWrap:'wrap' }}>
+          <button className="mb-sh-primary" onClick={onAdd} style={{
+            height:40, padding:'0 16px', background:color, color:'#fff', border:'none', borderRadius:RADIUS.lg,
+            fontSize:FONT.size.base, fontWeight:FONT.weight.semibold, cursor:'pointer',
+            display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
+            <IconPlus size={16} /> Add entry
+          </button>
+          {total > 0 && (
+            <button className="mb-sh-btn" onClick={onReview} style={{
+              height:40, padding:'0 16px', background:t.surface, color:t.text2, border:`1px solid ${t.border}`,
+              borderRadius:RADIUS.lg, fontSize:FONT.size.base, fontWeight:FONT.weight.medium, cursor:'pointer',
+              display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
+              <IconRepeat size={16} /> Review
+            </button>
+          )}
+          {continueInfo && (
+            <button className="mb-sh-continue" onClick={()=>onOpen(continueInfo.entry)} style={{
+              height:40, background:'none', border:'none', padding:'0 4px', cursor:'pointer', minWidth:0,
+              display:'inline-flex', alignItems:'center', gap:6, fontSize:FONT.size.base, color:t.text3 }}>
+              <span style={{ flexShrink:0 }}>{continueInfo.reason==='due' ? 'Continue' : 'Pick up next'}</span>
+              <span className="mb-sh-continue-title" style={{ color:t.text, fontWeight:FONT.weight.medium,
+                maxWidth: isMobile ? 200 : 240, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                {continueInfo.entry.title}
+              </span>
+              <IconChevronRight size={14} style={{ flexShrink:0, color:t.text4 }} />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -207,13 +192,19 @@ function sortEntries(list, sortMode) {
   return arr;
 }
 
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day:'2-digit', month:'short' });
+
+// One entry as a row on the ruled sheet: title, a two-line notes preview and
+// a quiet meta line (due, reviewed, date), with the entry's first image shown
+// whole on the right. Rows without a photo simply have no image column, so
+// every title still starts on the same line.
+//
 // Long-press (touch) / right-click (desktop) enters bulk-select mode —
-// verbatim behaviour from the previous inline version in App.js (including
-// the overlay-badge checkbox treatment), just relocated to where it's
-// actually used, and memoised for the same reason it was before: with
-// hundreds of cards, this stops every card re-rendering on each keystroke/
-// selection change. Parent must keep passing stable callback props.
-const SelectableCard = React.memo(function SelectableCard({ t, entry, color, bulkMode, isSelected, onOpen, onToggleSelect, onStartBulk }) {
+// verbatim behaviour from the earlier card version, memoised for the same
+// reason it was before: with hundreds of entries, this stops every row
+// re-rendering on each keystroke/selection change. Parent must keep passing
+// stable callback props.
+const EntryRow = React.memo(function EntryRow({ t, entry, bulkMode, isSelected, onOpen, onToggleSelect, onStartBulk, isMobile }) {
   const timer = useRef(null);
   const moved = useRef(false);
   const fired = useRef(false);
@@ -240,34 +231,96 @@ const SelectableCard = React.memo(function SelectableCard({ t, entry, color, bul
 
   const tap = () => { if (bulkMode) onToggleSelect(entry.id); else onOpen(entry); };
   const handleClick = () => { if (fired.current) { fired.current = false; return; } tap(); };
+  const onKeyDown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } };
+
+  const isDue = entry.next_review && new Date(entry.next_review) <= new Date();
+  const imgCount = entry.images?.length || 0;
+  const thumbW = isMobile ? 80 : 112;
+  const cols = `${bulkMode ? '20px ' : ''}minmax(0,1fr)${imgCount ? ` ${thumbW}px` : ''}`;
+  const dot = <span aria-hidden style={{ color:t.text4 }}>·</span>;
 
   return (
-    <div data-bulk-card style={{ position:'relative', outline:isSelected?`2px solid ${color}`:'none',
-      borderRadius:RADIUS.md, cursor:'pointer',
-      WebkitUserSelect:'none', userSelect:'none',
-      transform: pressed ? 'scale(0.985)' : 'scale(1)',
-      transition:`outline ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}` }}
-      onClick={handleClick}
+    <div data-bulk-card role="button" tabIndex={0} aria-pressed={bulkMode ? isSelected : undefined}
+      className={`mb-sh-row${isSelected ? ' mb-sh-row--sel' : ''}`}
+      style={{ position:'relative', display:'grid', gridTemplateColumns:cols, columnGap: isMobile ? SPACE.md : SPACE.lg,
+        alignItems:'start', padding:`${isMobile ? SPACE.md : SPACE.lg}px ${SPACE.sm}px`, borderRadius:RADIUS.lg,
+        cursor:'pointer', WebkitUserSelect:'none', userSelect:'none',
+        transform: pressed ? 'scale(0.99)' : 'none' }}
+      onClick={handleClick} onKeyDown={onKeyDown}
       onContextMenu={e=>{e.preventDefault();fired.current=true;onStartBulk(entry.id);}}
       onMouseDown={()=>setPressed(true)} onMouseUp={()=>setPressed(false)} onMouseLeave={()=>setPressed(false)}
       onTouchStart={startPress} onTouchEnd={endPress} onTouchMove={trackMove} onTouchCancel={cancelPress}>
+
       {bulkMode && (
-        <div style={{ position:'absolute', top:10, left:10, zIndex:10, width:22, height:22,
-          borderRadius:RADIUS.sm, background:isSelected?color:t.surface,
-          border:`2px solid ${isSelected?color:t.borderStrong}`,
-          display:'flex', alignItems:'center', justifyContent:'center',
-          boxShadow:elevation(t,'sm'), pointerEvents:'none',
+        <span aria-hidden style={{ width:20, height:20, marginTop:2, borderRadius:RADIUS.sm, boxSizing:'border-box',
+          background:isSelected ? t.accent : t.surface, border:`1.5px solid ${isSelected ? t.accent : t.borderStrong}`,
+          color:'#fff', display:'flex', alignItems:'center', justifyContent:'center',
           transition:`background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}` }}>
-          {isSelected && <span style={{ color:'#fff', fontSize:FONT.size.sm, fontWeight:FONT.weight.bold }}>✓</span>}
+          {isSelected && <IconCheck size={13} />}
+        </span>
+      )}
+
+      <div style={{ minWidth:0 }}>
+        <div className="mb-sh-clamp" style={{ WebkitLineClamp:2, fontSize: isMobile ? FONT.size.md : FONT.size.lg,
+          fontWeight:FONT.weight.medium, color:t.text, lineHeight:1.3 }}>
+          {entry.pinned && (
+            <IconPin size={13} aria-label="Pinned" style={{ color:t.text3, verticalAlign:'-1px', marginRight:6 }} />
+          )}
+          {entry.title}
+        </div>
+
+        {entry.notes && (
+          <div className="mb-sh-clamp" style={{ WebkitLineClamp:2, marginTop:SPACE.xs, fontSize:FONT.size.base,
+            color:t.text3, lineHeight:1.5 }}>
+            {/* Strips/renders the rich-paste markers (bold, italic, size —
+                see lib/RichRuns.js) left in the raw text, so a pasted note's
+                preview doesn't show the literal marker characters. */}
+            <RichRuns text={entry.notes} />
+          </div>
+        )}
+
+        <div style={{ marginTop:SPACE.sm, display:'flex', alignItems:'center', flexWrap:'wrap', columnGap:6, rowGap:2,
+          fontSize:FONT.size.xs, color:t.text4, fontVariantNumeric:'tabular-nums', lineHeight:1.4 }}>
+          {isDue && (<>
+            <span style={{ display:'inline-flex', alignItems:'center', gap:5, color:t.accent, fontWeight:FONT.weight.medium }}>
+              <span aria-hidden style={{ width:6, height:6, borderRadius:RADIUS.circle, background:t.accent }} />Due
+            </span>
+            {dot}
+          </>)}
+          <span>{entry.review_count > 0 ? `Reviewed ${entry.review_count}×` : 'Not reviewed yet'}</span>
+          {dot}
+          <span>{fmtDay(entry.created_at)}</span>
+          {imgCount > 1 && (<>
+            {dot}
+            <span style={{ display:'inline-flex', alignItems:'center', gap:4 }}>
+              <IconImages size={12} aria-hidden /> {imgCount} images
+            </span>
+          </>)}
+        </div>
+      </div>
+
+      {imgCount > 0 && (
+        <div style={{ width:thumbW, height:Math.round(thumbW * 0.75), borderRadius:RADIUS.md, overflow:'hidden',
+          background:'#fff', outline:`1px solid ${t.border}`, outlineOffset:-1 }}>
+          <img src={entry.images[0]} alt="" loading="lazy" decoding="async"
+            style={{ width:'100%', height:'100%', objectFit:'contain', display:'block' }} />
         </div>
       )}
-      <EntryCard entry={entry} color={color} />
     </div>
   );
 });
-function bulkBtnStyle(color) {
-  return { fontSize:FONT.size.sm, background:`${color}10`, border:`1px solid ${color}30`,
-    color, borderRadius:RADIUS.sm, padding:'5px 10px', cursor:'pointer', fontWeight:FONT.weight.semibold };
+
+function EmptyState({ t, text, children }) {
+  return (
+    <div style={{ textAlign:'center', padding:`${SPACE.xl6}px ${SPACE.xl}px`, animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}` }}>
+      <div style={{ width:48, height:48, borderRadius:RADIUS.xl, background:t.surface2, border:`1px solid ${t.border}`,
+        display:'flex', alignItems:'center', justifyContent:'center', margin:`0 auto ${SPACE.md}px` }}>
+        <IconInbox size={20} style={{ color:t.text3 }} />
+      </div>
+      <div style={{ fontSize:FONT.size.md, color:t.text2 }}>{text}</div>
+      {children}
+    </div>
+  );
 }
 
 export default function SystemHome({
@@ -282,116 +335,139 @@ export default function SystemHome({
   const continueInfo = useMemo(() => (total > 0 ? pickContinueEntry(allEntries) : null), [allEntries, total]);
   const shown = useMemo(() => sortEntries(sysEntries, sortMode), [sysEntries, sortMode]);
   const heroImages = useMemo(() => pickHeroImages(allEntries, COLLAGE_MAX_IMAGES), [allEntries]);
+  const filtered = shown.length !== total;
+  const pad = isMobile ? SPACE.lg : SPACE.xl3;
+
+  const control = { height:40, boxSizing:'border-box', borderRadius:RADIUS.lg, border:`1px solid ${t.border}`,
+    background:t.surface, color:t.text2, fontSize:FONT.size.base, fontFamily:'inherit' };
+  const bulkBtn = (danger) => ({ ...control, height:36, padding:'0 12px', cursor:'pointer', flexShrink:0,
+    display:'inline-flex', alignItems:'center', gap:6, fontWeight:FONT.weight.medium,
+    color: danger ? t.danger : t.text2 });
 
   return (
     <div>
       <style>{`
-        .mb-hero-cta { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
-        .mb-hero-cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
-        .mb-hero-cta:active { transform: scale(0.97); }
-        .mb-hero-ghost:hover { filter: brightness(1.2); border-color: ${t.text4}; }
-        .mb-hero-ghost:active { transform: scale(0.97); }
-        .mb-continue-link:hover span:nth-child(2) { color: ${color}; }
-        .mb-sorttoggle:hover { background: ${t.surface2}; }
+        .mb-sh-primary { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+        .mb-sh-primary:hover { filter: brightness(${isDark ? 1.1 : 0.94}); }
+        .mb-sh-primary:active, .mb-sh-btn:active { transform: scale(0.97); }
+        .mb-sh-btn { transition: background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+        .mb-sh-btn:hover { background: ${t.surface2} !important; border-color: ${t.borderStrong} !important; color: ${t.text} !important; }
+        .mb-sh-btn[aria-pressed="true"] { background: ${t.navActiveBg} !important; border-color: ${t.navActiveBorder} !important; color: ${t.navActiveText} !important; }
+        .mb-sh-continue:hover .mb-sh-continue-title { text-decoration: underline; text-underline-offset: 3px; }
+        .mb-sh-primary:focus-visible, .mb-sh-btn:focus-visible, .mb-sh-continue:focus-visible, .mb-sh-field:focus-visible {
+          outline: 2px solid ${t.accent}; outline-offset: 2px; }
+        .mb-sh-search { transition: border-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-sh-search:focus { border-color: ${t.navActiveBorder} !important; outline: none; }
+        .mb-sh-search::placeholder { color: ${t.text4}; }
+        .mb-sh-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        .mb-sh-row { outline: none; transition: background ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+        .mb-sh-row::after { content: ''; position: absolute; left: ${SPACE.sm}px; right: ${SPACE.sm}px; bottom: 0; height: 1px; background: ${t.border}; }
+        .mb-sh-row:hover { background: ${t.surface}; }
+        .mb-sh-row--sel, .mb-sh-row--sel:hover { background: ${t.navActiveBg}; }
+        .mb-sh-row:focus-visible { box-shadow: inset 0 0 0 2px ${t.accent}; }
       `}</style>
 
       <SystemHero t={t} isDark={isDark} system={system} color={color} total={total} progress={progress}
         onAdd={onAdd} onReview={onReview} continueInfo={continueInfo} onOpen={onOpen}
         heroImages={heroImages} isMobile={isMobile} />
 
-      {total > 0 && (
-        <div style={{ maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto', padding: isMobile?`0 ${SPACE.lg}px`:`0 ${SPACE.xl2}px` }}>
-          <div style={{ height:1, background:t.border, margin: isMobile?`${SPACE.xl2}px 0 ${SPACE.xl}px`:`${SPACE.xl4}px 0 ${SPACE.xl}px` }} />
-        </div>
-      )}
-
-      <div style={{ maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto',
-        padding: isMobile ? `0 ${SPACE.lg}px ${SPACE.xl2}px` : `0 ${SPACE.xl2}px ${SPACE.xl2}px` }}>
+      <div style={{ maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto', boxSizing:'border-box',
+        padding:`0 ${pad}px ${SPACE.xl3}px` }}>
 
         {total > 0 && (
           <>
-            <div style={{ display:'flex', alignItems:'baseline', justifyContent:'space-between', marginBottom:16 }}>
-              <span style={{ fontSize:FONT.size.micro, fontWeight:FONT.weight.semibold,
-                letterSpacing:'0.14em', textTransform:'uppercase', color:t.text4 }}>Your Knowledge</span>
+            <div style={{ height:1, background:t.border, margin:`${isMobile ? SPACE.xl2 : SPACE.xl3}px 0 ${SPACE.xl}px` }} />
+
+            <div style={{ display:'flex', alignItems:'baseline', gap:SPACE.sm, marginBottom:SPACE.md }}>
+              <h2 style={{ margin:0, fontSize:FONT.size.lg, fontWeight:FONT.weight.semibold, color:t.text }}>Entries</h2>
+              <span style={{ fontSize:FONT.size.sm, color:t.text4, fontVariantNumeric:'tabular-nums' }}>
+                {filtered ? `${shown.length} of ${total}` : total}
+              </span>
             </div>
 
-            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:12, flexWrap:'wrap' }}>
-              <input value={search} onChange={e=>setSearch(e.target.value)} placeholder={`Search ${system}…`}
-                style={{ flex: isMobile ? '1 1 auto' : '1 1 220px', minWidth: isMobile?0:160,
-                  background:t.surface2, border:`1px solid ${t.border}`,
-                  borderRadius:RADIUS.xl, color:t.text, padding: isMobile?'10px 14px':'9px 14px',
-                  fontSize:FONT.size.base, outline:'none' }} />
-
-              <button className="mb-bulkbtn" onClick={()=>setBulkMode(p=>!p)} style={{
-                fontSize:FONT.size.sm, flexShrink:0,
-                background:bulkMode?t.navActiveBg:t.surface3, border:`1px solid ${bulkMode?t.navActiveBorder:t.border}`,
-                borderRadius:RADIUS.sm, padding:'7px 12px', cursor:'pointer',
-                color:bulkMode?t.navActiveText:t.text3, fontWeight:FONT.weight.semibold }}>
-                {bulkMode ? `☑ ${selected2.size} selected` : '☑ Select'}
-              </button>
+            <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm, marginBottom:SPACE.md, flexWrap:'wrap' }}>
+              <label style={{ position:'relative', flex:'1 1 240px', minWidth:0, display:'block' }}>
+                <span className="mb-sr-only">Search {system}</span>
+                <IconSearch size={16} style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)',
+                  color:t.text4, pointerEvents:'none' }} />
+                <input className="mb-sh-search" value={search} onChange={e=>setSearch(e.target.value)}
+                  onKeyDown={e=>{ if (e.key==='Escape' && search) { e.preventDefault(); setSearch(''); } }}
+                  placeholder={`Search ${system}`} type="search" autoComplete="off" enterKeyHint="search"
+                  style={{ ...control, width:'100%', padding:'0 36px 0 38px', color:t.text, outline:'none' }} />
+                {search && (
+                  <button type="button" onClick={()=>setSearch('')} aria-label="Clear search"
+                    style={{ position:'absolute', right:4, top:'50%', transform:'translateY(-50%)', width:32, height:32,
+                      border:'none', background:'none', color:t.text4, cursor:'pointer', borderRadius:RADIUS.md,
+                      display:'flex', alignItems:'center', justifyContent:'center' }}>
+                    <IconX size={14} />
+                  </button>
+                )}
+              </label>
 
               {!bulkMode && !isMobile && (
-                <div style={{ display:'flex', alignItems:'center', gap:6, flexShrink:0 }}>
-                  <IconListBullet size={13} style={{ color:t.text4 }} />
-                  <select value={sortMode} onChange={e=>setSortMode(e.target.value)} className="mb-sorttoggle"
-                    style={{ fontSize:FONT.size.sm, border:`1px solid ${t.border}`, borderRadius:RADIUS.sm,
-                      padding:'6px 9px', cursor:'pointer', color:t.text2, background:t.surface }}>
-                    {SORT_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
-                  </select>
-                </div>
+                <select className="mb-sh-field" value={sortMode} onChange={e=>setSortMode(e.target.value)} aria-label="Sort entries"
+                  style={{ ...control, padding:'0 8px 0 12px', cursor:'pointer', flexShrink:0 }}>
+                  {SORT_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+                </select>
               )}
 
-              {bulkMode && selected2.size > 0 && (<>
-                <button className="mb-bulkbtn" onClick={()=>bulkPin(true)} style={bulkBtnStyle(t.warn)}>📌 Pin</button>
-                <button className="mb-bulkbtn" onClick={()=>bulkPin(false)} style={bulkBtnStyle(t.text3)}>Unpin</button>
-                <select onChange={e=>{ if (e.target.value) { bulkMove(e.target.value); e.target.value=''; } }}
-                  defaultValue="" style={{ fontSize:FONT.size.sm, border:`1px solid ${t.border}`, borderRadius:RADIUS.sm,
-                    padding:'5px 10px', cursor:'pointer', color:t.text2, background:t.surface }}>
-                  <option value="" disabled>Move to…</option>
-                  {userSystems.filter(s=>s.name!==system).map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
-                </select>
-                <button className="mb-bulkbtn" onClick={bulkDelete} style={bulkBtnStyle(t.danger)}>🗑 Delete</button>
-              </>)}
-              {bulkMode && selected2.size === 0 && (
-                <span style={{ fontSize:FONT.size.sm, color:t.text4 }}>
-                  {isMobile ? 'Tap cards to select' : 'Click or right-click to select'}
-                </span>
-              )}
+              <button type="button" className="mb-sh-btn" onClick={()=>setBulkMode(p=>!p)} aria-pressed={bulkMode}
+                style={{ ...control, padding:'0 14px', cursor:'pointer', flexShrink:0, fontWeight:FONT.weight.medium,
+                  display:'inline-flex', alignItems:'center', gap:6 }}>
+                <IconCheck size={15} /> {bulkMode ? 'Done' : 'Select'}
+              </button>
             </div>
+
+            {bulkMode && (
+              <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm, flexWrap:'wrap', marginBottom:SPACE.md, minHeight:36 }}>
+                {selected2.size > 0 ? (<>
+                  <span style={{ fontSize:FONT.size.base, color:t.text, fontWeight:FONT.weight.medium,
+                    fontVariantNumeric:'tabular-nums', marginRight:SPACE.xs }}>{selected2.size} selected</span>
+                  <button className="mb-sh-btn" onClick={()=>bulkPin(true)} style={bulkBtn(false)}><IconPin size={14} /> Pin</button>
+                  <button className="mb-sh-btn" onClick={()=>bulkPin(false)} style={bulkBtn(false)}>Unpin</button>
+                  <select className="mb-sh-field" onChange={e=>{ if (e.target.value) { bulkMove(e.target.value); e.target.value=''; } }}
+                    defaultValue="" aria-label="Move selected entries to another system"
+                    style={{ ...bulkBtn(false), padding:'0 8px 0 12px' }}>
+                    <option value="" disabled>Move to…</option>
+                    {userSystems.filter(s=>s.name!==system).map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
+                  </select>
+                  <button className="mb-sh-btn" onClick={bulkDelete} style={bulkBtn(true)}><IconTrash size={14} /> Delete</button>
+                </>) : (
+                  <span style={{ fontSize:FONT.size.base, color:t.text3 }}>
+                    {isMobile ? 'Tap entries to select them' : 'Click or right-click entries to select them'}
+                  </span>
+                )}
+              </div>
+            )}
 
             <FilterChips t={t} difficultyFilter={difficultyFilter} setDifficultyFilter={setDifficultyFilter}
               pinnedOnly={pinnedOnly} setPinnedOnly={setPinnedOnly} disabled={bulkMode} />
-            <div style={{ height:SPACE.md }} />
+            <div style={{ height:SPACE.sm }} />
           </>
         )}
 
         {total === 0 ? (
-          <div style={{ textAlign:'center', padding:'60px 20px', animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}` }}>
-            <div style={{ width:56, height:56, borderRadius:RADIUS.xl2, background:t.surface3,
-              display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 14px' }}>
-              <IconInbox size={24} style={{ color:t.text4 }} />
-            </div>
-            <div style={{ fontSize:FONT.size.base, color:t.text3 }}>No entries yet for {system}</div>
-            <button className="mb-hero-cta" onClick={onAdd} style={{ marginTop:16,
-              background:color, color:'#fff', border:'none', borderRadius:RADIUS.md,
-              padding:'10px 22px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold, cursor:'pointer',
-              display:'inline-flex', alignItems:'center', gap:7 }}>
-              <IconPlus size={14} /> Add First Entry
+          <EmptyState t={t} text={`No entries yet for ${system}`}>
+            <button className="mb-sh-primary" onClick={onAdd} style={{ marginTop:SPACE.lg, height:40, padding:'0 16px',
+              background:color, color:'#fff', border:'none', borderRadius:RADIUS.lg,
+              fontSize:FONT.size.base, fontWeight:FONT.weight.semibold, cursor:'pointer',
+              display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
+              <IconPlus size={16} /> Add first entry
             </button>
-          </div>
+          </EmptyState>
         ) : shown.length === 0 ? (
-          <div style={{ textAlign:'center', padding:'60px 20px', animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}` }}>
-            <div style={{ width:56, height:56, borderRadius:RADIUS.xl2, background:t.surface3,
-              display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 14px' }}>
-              <IconInbox size={24} style={{ color:t.text4 }} />
-            </div>
-            <div style={{ fontSize:FONT.size.base, color:t.text3 }}>No entries match your search and filters</div>
-          </div>
+          <EmptyState t={t} text="No entries match your search and filters" />
         ) : (
+          // A ruled sheet: rows separated by hairlines, flowing into two
+          // columns once there's room. The negative margin lets each row's
+          // hover/selection background extend a little past the text, while
+          // the text itself lines up with the toolbar above.
           <div key={`${search}-${difficultyFilter}-${pinnedOnly}-${sortMode}`}
-            style={{ display:'flex', flexDirection:'column', gap:8, animation:`medbook-fade-in ${MOTION.fast} ${MOTION.ease}` }}>
+            style={{ display:'grid', margin:`0 -${SPACE.sm}px`,
+              gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : `repeat(auto-fill, minmax(min(100%, ${ENTRY_COL_MIN}px), 1fr))`,
+              columnGap:SPACE.xl3 - SPACE.lg, animation:`medbook-fade-in ${MOTION.fast} ${MOTION.ease}` }}>
             {shown.map(entry => (
-              <SelectableCard key={entry.id} t={t} entry={entry} color={color} bulkMode={bulkMode}
+              <EntryRow key={entry.id} t={t} entry={entry} bulkMode={bulkMode} isMobile={isMobile}
                 isSelected={selected2.has(entry.id)} onOpen={onOpen}
                 onToggleSelect={toggleSelect} onStartBulk={onStartBulk} />
             ))}

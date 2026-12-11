@@ -139,7 +139,10 @@ export const MOTION = {
 // scattered across 200/300/400, toast/lightbox near 900-1000). Values match
 // current call sites so adopting this doesn't change any existing stacking —
 // it just gives future components a scale to pick from instead of guessing.
-export const Z = { mobileScrim:40, sidebar:50, dropdown:60, overlay:200, modal:300, modalStack:400, toast:900, lightbox:1000 };
+// `fab` (the phone's floating add button) sits below the navigation's scrim
+// (sidebar - 2), so an open drawer or Systems Explorer covers and dims it
+// like the rest of the page instead of the button floating over the drawer.
+export const Z = { mobileScrim:40, fab:45, sidebar:50, dropdown:60, overlay:200, modal:300, modalStack:400, toast:900, lightbox:1000 };
 
 // Responsive breakpoints. Previously a single 768px cutoff did double duty
 // for "phone vs. everything else", so a tablet in portrait got the exact

@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconMenu, IconX, IconLayers } from '../../lib/icons';
 import { MOTION } from '../../lib/theme';
+import { ensureDarkContrastFloor } from '../../lib/colorContrast';
 import { monogram, compactCount } from '../../lib/navSystems';
 import { NAV_ITEMS } from './navItems';
 import { useRailTooltip, RailTooltip, ThemeGlyph, Avatar, AccountMenu } from './navParts';
@@ -46,7 +47,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
   const label = (text, active) => !compact && (
     // Fixed pixel size: the rail's width is fixed, so its labels don't follow
     // the app text-size setting (the expanded panel's labels do).
-    <span style={{ fontSize: 10.5, lineHeight: 1, fontWeight: active ? 650 : 550, letterSpacing: 0.1, whiteSpace: 'nowrap' }}>{text}</span>
+    <span style={{ fontSize: 11, lineHeight: 1, fontWeight: active ? 600 : 500, whiteSpace: 'nowrap' }}>{text}</span>
   );
 
   return (
@@ -83,7 +84,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
                 <Icon size={20} />
                 {due && (
                   <span aria-hidden style={{ position: 'absolute', top: -6, left: 13, minWidth: 16, height: 16, padding: '0 4px',
-                    boxSizing: 'border-box', borderRadius: 8, background: t.accent, color: '#fff', fontSize: 9.5, fontWeight: 700,
+                    boxSizing: 'border-box', borderRadius: 8, background: t.accent, color: '#fff', fontSize: 10, fontWeight: 600,
                     lineHeight: '16px', textAlign: 'center', boxShadow: `0 0 0 2px ${t.surface}`, fontVariantNumeric: 'tabular-nums' }}>
                     {compactCount(dueTotal)}
                   </span>
@@ -114,11 +115,11 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
                 <button key={s.name} type="button" className="mb-nav-btn mb-nav-btn--on" onClick={() => { hide(); onOpenSystem(s.name); }}
                   aria-label={`${s.name}${s.dueCount ? `, ${s.dueCount} due` : ''}`} aria-current={active ? 'page' : undefined}
                   {...bind(s.dueCount ? `${s.name} · ${s.dueCount} due` : s.name)}
-                  style={{ width: 36, height: 36, borderRadius: 11, cursor: 'pointer', flexShrink: 0, padding: 0,
-                    border: `1.5px solid ${active ? s.color : `${s.color}66`}`,
-                    background: active ? s.color : `${s.color}${isDark ? '24' : '14'}`,
-                    color: active ? '#fff' : s.color, fontFamily: 'Inter,sans-serif', fontSize: 12.5, fontWeight: 700,
-                    letterSpacing: 0.2, position: 'relative' }}>
+                  style={{ width: 36, height: 36, borderRadius: 10, cursor: 'pointer', flexShrink: 0, padding: 0, boxSizing: 'border-box',
+                    border: `1px solid ${active ? s.color : t.border}`,
+                    background: active ? s.color : t.surface2,
+                    color: active ? '#fff' : ensureDarkContrastFloor(s.color, isDark), fontFamily: 'Inter,sans-serif', fontSize: 12, fontWeight: 600,
+                    position: 'relative' }}>
                   {monogram(s.name)}
                   {s.dueCount > 0 && !active && (
                     <span aria-hidden style={{ position: 'absolute', top: -3, right: -3, width: 8, height: 8, borderRadius: 4,

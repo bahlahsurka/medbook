@@ -156,6 +156,14 @@ export default function App() {
   const [showSysReview, setSysReview] = useState(false);
   const [selected2, setSelected2]     = useState(new Set());
   const [bulkMode, setBulkMode]       = useState(false);
+  // The System page's Select/Done toggle. Leaving select mode drops the
+  // selection, as every other way out of it does, so a later Select starts
+  // fresh instead of silently carrying old picks into the next bulk action.
+  const toggleBulkMode = useCallback((v) => {
+    const next = typeof v === 'function' ? v(bulkMode) : v;
+    setBulkMode(next);
+    if (!next) setSelected2(new Set());
+  }, [bulkMode]);
 
   const toastRef  = useRef();
   const importRef = useRef();
@@ -1005,7 +1013,7 @@ export default function App() {
                     search={search} setSearch={setSearch}
                     difficultyFilter={difficultyFilter} setDifficultyFilter={setDifficultyFilter}
                     pinnedOnly={pinnedOnly} setPinnedOnly={setPinnedOnly}
-                    bulkMode={bulkMode} setBulkMode={setBulkMode}
+                    bulkMode={bulkMode} setBulkMode={toggleBulkMode}
                     selected2={selected2} toggleSelect={toggleSelect}
                     onOpen={openEntry} onStartBulk={startBulk}
                     onAdd={()=>{ setView('add'); closeNavAfterNavigate(); }}
@@ -1019,7 +1027,7 @@ export default function App() {
                     <button className="mb-hero-cta" onClick={()=>setQuickAdd(true)} style={{
                       position:'fixed',bottom:24,right:20,width:56,height:56,
                       borderRadius:RADIUS.circle,background:color,color:'#fff',border:'none',
-                      cursor:'pointer',boxShadow:elevation(t,'lg'),zIndex:100,
+                      cursor:'pointer',boxShadow:elevation(t,'lg'),zIndex:Z.fab,
                       display:'flex',alignItems:'center',justifyContent:'center',
                       transition:`transform ${MOTION.fast} ${MOTION.ease}`}}>
                       <IconPlus size={22} />
