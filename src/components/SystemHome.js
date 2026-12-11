@@ -22,16 +22,14 @@
 // mode that doesn't touch persistence.
 import React, { useState, useMemo, useRef } from 'react';
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
-import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconX, IconCheck, IconPin, IconTrash, IconImages } from '../lib/icons';
+import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconX, IconCheck, IconPin, IconTrash } from '../lib/icons';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
 import RichRuns from '../lib/RichRuns';
 import FilterChips from './FilterChips';
 
-// Wide enough that a laptop or landscape tablet shows four entry tiles per
-// row (see TILE_MIN) instead of one long strip with empty margins.
-const CONTENT_MAX_WIDTH = 1240;
-const TILE_MIN = 240;
-const TILE_MIN_PHONE = 148;
+// One comfortable reading column: wide enough for a thumbnail, a title and a
+// line of notes side by side, narrow enough that the eye never travels far.
+const CONTENT_MAX_WIDTH = 1040;
 const COLLAGE_MAX_IMAGES = 10;
 
 // ── Continue Studying — derived, not fabricated: the entry that's overdue
@@ -193,23 +191,22 @@ function sortEntries(list, sortMode) {
 }
 
 const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day:'2-digit', month:'short' });
-// Only the first screenful of tiles staggers in; anything further down just
+// Only the first screenful of cards staggers in; anything further down just
 // fades, so a long list never makes you wait for it.
-const STAGGER_MAX = 16;
-const STAGGER_MS = 28;
+const STAGGER_MAX = 14;
+const STAGGER_MS = 24;
 
-// One entry as a gallery tile: a cover on top and only the title plus one
-// quiet line below. The cover is the entry's first image, shown whole on
-// white. An entry without a photo gets its own notes as the cover, set
-// small and fading out like the top of a notebook page, so every tile has
-// the same shape and the grid stays calm.
+// One entry as a compact card in a single list: a small thumbnail (the
+// whole image, over a soft blurred fill of itself), the title, one line of
+// notes, and on the right only the date and whether it's due. Entries
+// without a photo simply have no thumbnail, as before.
 //
 // Long-press (touch) / right-click (desktop) enters bulk-select mode —
 // verbatim behaviour from the earlier card version, memoised for the same
-// reason it was before: with hundreds of entries, this stops every tile
+// reason it was before: with hundreds of entries, this stops every card
 // re-rendering on each keystroke/selection change. Parent must keep passing
 // stable callback props.
-const EntryTile = React.memo(function EntryTile({ t, entry, color, index, bulkMode, isSelected, onOpen, onToggleSelect, onStartBulk }) {
+const EntryCard = React.memo(function EntryCard({ t, entry, index, bulkMode, isSelected, onOpen, onToggleSelect, onStartBulk, isMobile }) {
   const timer = useRef(null);
   const moved = useRef(false);
   const fired = useRef(false);
@@ -239,61 +236,60 @@ const EntryTile = React.memo(function EntryTile({ t, entry, color, index, bulkMo
   const onKeyDown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } };
 
   const isDue = entry.next_review && new Date(entry.next_review) <= new Date();
-  const imgCount = entry.images?.length || 0;
-  const badge = { position:'absolute', height:24, minWidth:24, boxSizing:'border-box', padding:'0 6px', borderRadius:RADIUS.md,
-    background:t.surface, color:t.text2, border:`1px solid ${t.border}`, display:'inline-flex', alignItems:'center',
-    justifyContent:'center', gap:4, fontSize:FONT.size.xs, fontWeight:FONT.weight.medium, fontVariantNumeric:'tabular-nums' };
+  const img = entry.images?.[0];
+  const thumbW = isMobile ? 64 : 80;
 
   return (
     <div data-bulk-card role="button" tabIndex={0} aria-pressed={bulkMode ? isSelected : undefined}
       aria-label={`${entry.title}${isDue ? ', due for review' : ''}${entry.pinned ? ', pinned' : ''}`}
-      className={`mb-sh-tile${isSelected ? ' mb-sh-tile--sel' : ''}${pressed ? ' mb-sh-tile--pressed' : ''}`}
-      style={{ animationDelay:`${Math.min(index, STAGGER_MAX) * STAGGER_MS}ms` }}
+      className={`mb-sh-card${isSelected ? ' mb-sh-card--sel' : ''}${pressed ? ' mb-sh-card--pressed' : ''}`}
+      style={{ animationDelay:`${Math.min(index, STAGGER_MAX) * STAGGER_MS}ms`,
+        padding: isMobile ? '12px 12px' : '12px 16px 12px 12px', gap: isMobile ? 12 : 16 }}
       onClick={handleClick} onKeyDown={onKeyDown}
       onContextMenu={e=>{e.preventDefault();fired.current=true;onStartBulk(entry.id);}}
       onMouseDown={()=>setPressed(true)} onMouseUp={()=>setPressed(false)} onMouseLeave={()=>setPressed(false)}
       onTouchStart={startPress} onTouchEnd={endPress} onTouchMove={trackMove} onTouchCancel={cancelPress}>
 
-      <div className="mb-sh-cover" style={{ background: imgCount ? '#fff' : t.surface2 }}>
-        {imgCount > 0 ? (<>
-          {/* The same image, blurred and enlarged, fills whatever space the
-              whole (uncropped) image leaves at its sides — no hard white
-              bars when its shape doesn't match the tile's. */}
-          <img className="mb-sh-ambient" src={entry.images[0]} alt="" aria-hidden loading="lazy" decoding="async" />
-          <img className="mb-sh-img" src={entry.images[0]} alt="" loading="lazy" decoding="async" />
-        </>) : (
-          <div className="mb-sh-page" style={{ color:t.text3, paddingRight: entry.pinned ? 40 : 14,
-            backgroundImage:`linear-gradient(180deg, ${color}14, ${color}00 70%)` }}>
-            {entry.notes ? <RichRuns text={entry.notes} /> : <span style={{ color:t.text4 }}>No notes yet</span>}
-          </div>
-        )}
+      {bulkMode && (
+        <span aria-hidden style={{ width:20, height:20, flexShrink:0, alignSelf:'center', borderRadius:RADIUS.sm, boxSizing:'border-box',
+          background:isSelected ? t.accent : t.surface, border:`1.5px solid ${isSelected ? t.accent : t.borderStrong}`,
+          color:'#fff', display:'flex', alignItems:'center', justifyContent:'center',
+          transition:`background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}` }}>
+          {isSelected && <IconCheck size={13} />}
+        </span>
+      )}
 
-        {bulkMode && (
-          <span aria-hidden style={{ ...badge, top:8, left:8, padding:0, width:24,
-            background:isSelected ? t.accent : t.surface, borderColor:isSelected ? t.accent : t.borderStrong, color:'#fff' }}>
-            {isSelected && <IconCheck size={14} />}
-          </span>
-        )}
-        {entry.pinned && (
-          <span style={{ ...badge, top:8, right:8, padding:0, width:24 }} title="Pinned"><IconPin size={13} /></span>
-        )}
-        {imgCount > 1 && (
-          <span style={{ ...badge, bottom:8, right:8 }} title={`${imgCount} images`}><IconImages size={12} /> {imgCount}</span>
+      {img && (
+        <div className="mb-sh-thumb" style={{ width:thumbW, height:Math.round(thumbW * 0.75) }}>
+          {/* The same image, blurred, fills whatever space the whole
+              (uncropped) image leaves at its sides. */}
+          <img className="mb-sh-ambient" src={img} alt="" aria-hidden loading="lazy" decoding="async" />
+          <img className="mb-sh-img" src={img} alt="" loading="lazy" decoding="async" />
+        </div>
+      )}
+
+      <div style={{ flex:1, minWidth:0, alignSelf:'center' }}>
+        <div className="mb-sh-title" style={{ WebkitLineClamp: isMobile ? 2 : 1, color:t.text }}>
+          {entry.title}
+          {entry.pinned && <IconPin size={13} aria-hidden style={{ color:t.text4, marginLeft:6, verticalAlign:'-1px' }} />}
+        </div>
+        {entry.notes && (
+          <div className="mb-sh-notes" style={{ color:t.text3 }}>
+            {/* Strips/renders the rich-paste markers (bold, italic, size —
+                see lib/RichRuns.js) left in the raw text. */}
+            <RichRuns text={entry.notes} />
+          </div>
         )}
       </div>
 
-      <div style={{ padding:`${SPACE.md}px ${SPACE.md}px ${SPACE.md}px` }}>
-        <div className="mb-sh-title" style={{ color:t.text }}>{entry.title}</div>
-        <div style={{ marginTop:6, display:'flex', alignItems:'center', gap:6, fontSize:FONT.size.xs, color:t.text4,
-          fontVariantNumeric:'tabular-nums', lineHeight:1.4 }}>
-          {isDue && (<>
-            <span style={{ display:'inline-flex', alignItems:'center', gap:5, color:t.accent, fontWeight:FONT.weight.medium }}>
-              <span aria-hidden className="mb-sh-duedot" style={{ background:t.accent }} />Due
-            </span>
-            <span aria-hidden>·</span>
-          </>)}
-          <span>{fmtDay(entry.created_at)}</span>
-        </div>
+      <div style={{ flexShrink:0, alignSelf:'flex-start', display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6,
+        paddingTop:2, fontSize:FONT.size.xs, color:t.text4, fontVariantNumeric:'tabular-nums', lineHeight:1.3 }}>
+        <span>{fmtDay(entry.created_at)}</span>
+        {isDue && (
+          <span style={{ display:'inline-flex', alignItems:'center', gap:5, color:t.accent, fontWeight:FONT.weight.medium }}>
+            <span aria-hidden style={{ width:6, height:6, borderRadius:'50%', background:t.accent }} />Due
+          </span>
+        )}
       </div>
     </div>
   );
@@ -348,35 +344,31 @@ export default function SystemHome({
         .mb-sh-search { transition: border-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-search:focus { border-color: ${t.navActiveBorder} !important; outline: none; }
         .mb-sh-search::placeholder { color: ${t.text4}; }
-        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-        .mb-sh-tile { position: relative; display: flex; flex-direction: column; min-width: 0; cursor: pointer; outline: none;
-          background: ${t.surface}; border: 1px solid ${t.border}; border-radius: ${RADIUS.xl}px; overflow: hidden;
+        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        .mb-sh-card { position: relative; display: flex; align-items: center; min-width: 0; cursor: pointer; outline: none;
+          background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 12px;
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
-          animation: mb-sh-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-          transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
-        .mb-sh-cover { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-bottom: 1px solid ${t.border}; }
-        .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block;
-          transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1); }
+          animation: mb-sh-in 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+          transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #fff;
+          box-shadow: inset 0 0 0 1px ${t.border}; }
+        .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
         .mb-sh-ambient { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-          filter: blur(18px) saturate(1.1); transform: scale(1.25); opacity: .55; pointer-events: none; }
-        .mb-sh-page { position: absolute; inset: 0; padding: 14px 14px 0; font-size: ${FONT.size.xs}; line-height: 1.6;
-          overflow: hidden; overflow-wrap: anywhere;
-          -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 96%); mask-image: linear-gradient(180deg, #000 45%, transparent 96%); }
-        .mb-sh-title { font-size: ${FONT.size.md}; font-weight: ${FONT.weight.medium}; line-height: 1.35; min-height: 2.7em;
-          display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-        .mb-sh-duedot { width: 6px; height: 6px; border-radius: 50%; }
+          filter: blur(10px) saturate(1.1); transform: scale(1.3); opacity: .5; pointer-events: none; }
+        .mb-sh-title { font-size: ${FONT.size.md}; font-weight: ${FONT.weight.medium}; line-height: 1.35;
+          display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        .mb-sh-notes { margin-top: 4px; font-size: ${FONT.size.sm}; line-height: 1.45;
+          overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         @media (hover: hover) {
-          .mb-sh-tile:hover { transform: translateY(-3px); border-color: ${t.borderStrong};
-            box-shadow: 0 14px 32px -16px ${t.shadowStrong}, 0 2px 6px -2px ${t.shadow}; }
-          .mb-sh-tile:hover .mb-sh-img { transform: scale(1.04); }
+          .mb-sh-card:hover { transform: translateY(-1px); border-color: ${t.borderStrong};
+            box-shadow: 0 8px 20px -12px ${t.shadowStrong}; }
         }
-        .mb-sh-tile--pressed { transform: scale(0.98) !important; }
-        .mb-sh-tile--sel { border-color: ${t.accent}; box-shadow: 0 0 0 1px ${t.accent}; }
-        .mb-sh-tile:focus-visible { box-shadow: 0 0 0 2px ${t.bg}, 0 0 0 4px ${t.accent}; }
+        .mb-sh-card--pressed { transform: scale(0.99) !important; }
+        .mb-sh-card--sel { border-color: ${t.accent}; box-shadow: 0 0 0 1px ${t.accent}; }
+        .mb-sh-card:focus-visible { box-shadow: 0 0 0 2px ${t.bg}, 0 0 0 4px ${t.accent}; }
         @media (prefers-reduced-motion: reduce) {
-          .mb-sh-tile { animation: none; transition: none; }
-          .mb-sh-img { transition: none; }
-          .mb-sh-tile:hover, .mb-sh-tile:hover .mb-sh-img { transform: none; }
+          .mb-sh-card { animation: none; transition: none; }
+          .mb-sh-card:hover { transform: none; }
         }
       `}</style>
 
@@ -471,14 +463,12 @@ export default function SystemHome({
         ) : shown.length === 0 ? (
           <EmptyState t={t} text="No entries match your search and filters" />
         ) : (
-          // A gallery: one cover and one title per entry, four to a row on a
-          // laptop, two on a phone. Re-keyed on every filter/sort change so
-          // the tiles settle in again from the top.
+          // One list, one card per entry. Re-keyed on every filter/sort
+          // change so the cards settle in again from the top.
           <div key={`${search}-${difficultyFilter}-${pinnedOnly}-${sortMode}`}
-            style={{ display:'grid', gap: isMobile ? SPACE.md : SPACE.lg, paddingTop:SPACE.sm,
-              gridTemplateColumns:`repeat(auto-fill, minmax(min(100%, ${isMobile ? TILE_MIN_PHONE : TILE_MIN}px), 1fr))` }}>
+            style={{ display:'flex', flexDirection:'column', gap:SPACE.sm, paddingTop:SPACE.xs }}>
             {shown.map((entry, i) => (
-              <EntryTile key={entry.id} t={t} entry={entry} color={color} index={i} bulkMode={bulkMode}
+              <EntryCard key={entry.id} t={t} entry={entry} index={i} bulkMode={bulkMode} isMobile={isMobile}
                 isSelected={selected2.has(entry.id)} onOpen={onOpen}
                 onToggleSelect={toggleSelect} onStartBulk={onStartBulk} />
             ))}
