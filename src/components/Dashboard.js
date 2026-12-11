@@ -1,88 +1,288 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
-import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
-import { computeSystemStats } from '../lib/systemStats';
+import { useMemo, useState, useEffect } from 'react';
+import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
+import { computeOverallProgress, fetchDailyActivity, formatTimeSpent, formatCoveragePct } from '../lib/syllabusProgress';
+import { buildForecast, oldestDueDays, buildSystemRows, filterSystemRows, sortSystemRows, countByFilter,
+  addedSince, recentEntries, SYSTEM_FILTERS } from '../lib/dashboardModel';
+import { ensureDarkContrastFloor, softBarFill } from '../lib/colorContrast';
 import { SYS_COLOR } from '../lib/constants';
-import { computeOverallProgress, buildSystemRegister, fetchDailyActivity, formatTimeSpent } from '../lib/syllabusProgress';
-import { OverallSyllabusProgress, SystemProgressRegister } from './SyllabusProgress';
-import { IconPlus, IconChart, IconChevronDown } from '../lib/icons';
+import { IconPlus, IconChart, IconChevronDown, IconChevronRight } from '../lib/icons';
 
-const RECENT_EXPANDED_KEY = 'medbook_dash_recent_expanded';
+// ─── Dashboard ───────────────────────────────────────────────────────────
+//
+// A study home in three bands, most urgent first:
+//   1. Today: what's due now with the one primary action (Start review),
+//      beside a 7-day forecast of what's scheduled next, so the student
+//      sees today's load in the context of the week.
+//   2. Four figures: syllabus coverage (with its bar), reviews and study
+//      time today, and entries added this week.
+//   3. Systems: ONE sortable, filterable table holding both what's due and
+//      how covered each system is (these used to be two separate lists of
+//      the same systems), beside the most recently added entries.
+//
+// The chrome stays neutral; colour is used where it means something: the
+// accent marks what's due (today's bar, the due counts, Start review) and
+// each system keeps its own colour on its dot and coverage bar.
+// All data comes from lib/dashboardModel.js (pure, unit tested).
 
-// The one card surface every Dashboard card shares: the theme surface, a
-// hairline border, 12px corners and 20px padding all round. Depth on light
-// comes from a small neutral shadow; on dark from the surface step and
-// hairline alone (no sheen, no brighter top edge). No card carries a
-// colour of its own: the accent lives in the content (the coverage bar,
-// the due figure and Start Review).
-const CARD_RADIUS = 12;
-function neutralCardSurface(t, isDark) {
-  return {
-    background: t.surface,
-    border: `1px solid ${t.border}`,
-    borderRadius: CARD_RADIUS,
-    padding: SPACE.xl,
-    boxShadow: isDark ? 'none' : elevation(t, 'sm'),
-  };
+const CARD_RADIUS = 14;
+const SYSTEMS_PREVIEW = 8;
+const SORTS = { name: 'name', due: 'due', coverage: 'coverage', entries: 'entries' };
+
+function shortDate(d) {
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
-// A single system row inside Today's Focus — a real <button> (keyboard-
-// accessible, comfortable touch height) rather than a clickable <div>.
-// Clicking launches a due-review session filtered to that one system —
-// see onReviewSystem's wiring in App.js (the same prop Insights.js already
-// uses for its own "review this system" rows).
-function FocusSystemRow({ t, system, count, onClick }) {
+// ── Today: due figure + actions ─────────────────────────────────────────
+function DueNow({ t, forecast, dueSystems, oldestDays, nextDue, onStartReview, onAddEntry }) {
+  const due = forecast.dueNow;
+  const meta = [];
+  if (due > 0) {
+    meta.push(`${dueSystems} system${dueSystems === 1 ? '' : 's'}`);
+    if (oldestDays > 0) meta.push(`oldest waiting ${oldestDays} day${oldestDays === 1 ? '' : 's'}`);
+  }
+  if (forecast.laterToday > 0) meta.push(`${forecast.laterToday} more later today`);
   return (
-    <button type="button" className="mb-dash-focusrow" onClick={onClick} style={{
-      display:'flex', alignItems:'center', gap:SPACE.sm, width:'100%', textAlign:'left',
-      background:'none', border:'none', borderRadius:RADIUS.md, padding:'0 8px', cursor:'pointer',
-      minHeight:44, position:'relative', overflow:'hidden' }}>
-      <div style={{ width:8, height:8, borderRadius:RADIUS.circle, background:system.color, flexShrink:0 }} />
-      <div style={{ flex:1, minWidth:0, fontSize:FONT.size.base, color:t.text2, fontWeight:FONT.weight.medium,
-        overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{system.name}</div>
-      <span style={{ fontSize:FONT.size.sm, color:t.text3, flexShrink:0, fontVariantNumeric:'tabular-nums' }}>
-        {count} due
-      </span>
+    <div className="mb-db-due">
+      <div style={{ fontSize: FONT.size.base, color: t.text3, fontWeight: FONT.weight.medium }}>
+        {due > 0 ? 'Due now' : 'All caught up'}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: SPACE.sm, marginTop: SPACE.sm }}>
+        <span style={{ fontSize: fs(56), lineHeight: 1, fontWeight: FONT.weight.semibold, color: t.text,
+          letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>{due.toLocaleString()}</span>
+        <span style={{ fontSize: FONT.size.md, color: t.text3 }}>{due === 1 ? 'review' : 'reviews'}</span>
+      </div>
+      <div style={{ fontSize: FONT.size.sm, color: t.text3, marginTop: SPACE.sm, minHeight: 18 }}>
+        {due > 0 || forecast.laterToday > 0
+          ? meta.join(' · ')
+          : nextDue ? `Next review ${shortDate(nextDue)}` : 'Rate entries in the review queue to start scheduling'}
+      </div>
+      <div className="mb-db-actions" style={{ display: 'flex', gap: SPACE.sm, marginTop: SPACE.xl, flexWrap: 'wrap' }}>
+        <button type="button" className={due > 0 ? 'mb-db-primary' : 'mb-db-secondary'} onClick={onStartReview}>
+          {due > 0 ? 'Start review' : 'Open review queue'}
+          <IconChevronRight size={16} />
+        </button>
+        <button type="button" className="mb-db-secondary" onClick={onAddEntry}>
+          <IconPlus size={16} /> Add entry
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Today: 7-day forecast chart ─────────────────────────────────────────
+// One series, so one accent: today's bar (solid for what's due now, a
+// lighter step for what becomes due later today); the rest of the week in
+// neutral ink. Counts sit on the bars; days on a hairline baseline.
+function Forecast({ t, isDark, forecast }) {
+  const max = Math.max(1, ...forecast.days.map(d => d.count));
+  const H = 132;
+  const ink = isDark ? 'rgba(255,255,255,0.2)' : 'rgba(17,24,39,0.16)';
+  const later = isDark ? 'rgba(59,130,246,0.45)' : 'rgba(37,99,235,0.35)';
+  return (
+    <div className="mb-db-forecast" role="img"
+      aria-label={`Reviews scheduled for the next 7 days: ${forecast.days.map(d => `${d.isToday ? 'today' : d.date.toLocaleDateString('en-GB', { weekday: 'long' })} ${d.count}`).join(', ')}`}>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: SPACE.sm }}>
+        <div style={{ fontSize: FONT.size.base, color: t.text2, fontWeight: FONT.weight.medium }}>Next 7 days</div>
+        <div style={{ fontSize: FONT.size.sm, color: t.text3, fontVariantNumeric: 'tabular-nums' }}>
+          {forecast.total.toLocaleString()} scheduled
+        </div>
+      </div>
+      <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: SPACE.sm,
+        marginTop: SPACE.lg, alignItems: 'end', height: H + 22, borderBottom: `1px solid ${t.border}` }}>
+        {forecast.days.map((d, i) => {
+          const h = d.count > 0 ? Math.max(4, Math.round((d.count / max) * H)) : 0;
+          const nowH = d.isToday && d.count > 0 ? Math.round(h * (forecast.dueNow / d.count)) : h;
+          return (
+            <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', minWidth: 0 }}>
+              <div style={{ fontSize: FONT.size.sm, marginBottom: 6, fontVariantNumeric: 'tabular-nums',
+                color: d.count === 0 ? t.text4 : d.isToday ? t.text : t.text2,
+                fontWeight: d.isToday ? FONT.weight.semibold : FONT.weight.regular }}>
+                {d.count === 0 ? '–' : d.count.toLocaleString()}
+              </div>
+              <div style={{ width: '100%', maxWidth: 44, height: h, display: 'flex', flexDirection: 'column',
+                borderRadius: '6px 6px 0 0', overflow: 'hidden', transition: `height ${MOTION.slow} ${MOTION.ease}` }}>
+                {d.isToday ? (
+                  <>
+                    <div style={{ height: h - nowH, background: later }} />
+                    <div style={{ height: nowH, background: t.accent }} />
+                  </>
+                ) : <div style={{ height: h, background: ink }} />}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: SPACE.sm, marginTop: SPACE.sm }}>
+        {forecast.days.map((d, i) => (
+          <div key={i} style={{ textAlign: 'center', fontSize: FONT.size.sm, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            color: d.isToday ? t.text : t.text3, fontWeight: d.isToday ? FONT.weight.medium : FONT.weight.regular }}>
+            {d.isToday ? 'Today' : <>{d.date.toLocaleDateString('en-GB', { weekday: 'short' })}<span className="mb-db-daynum"> {d.date.getDate()}</span></>}
+          </div>
+        ))}
+      </div>
+      {forecast.laterToday > 0 && (
+        <div style={{ display: 'flex', gap: SPACE.lg, marginTop: SPACE.md, fontSize: FONT.size.sm, color: t.text3 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 2, background: t.accent }} />Due now</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 2, background: later }} />Later today</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Figures ─────────────────────────────────────────────────────────────
+function Figure({ t, label, value, note, wide, children }) {
+  return (
+    <div className={`mb-db-card mb-db-fig${wide ? ' mb-db-fig--wide' : ''}`}>
+      <div style={{ fontSize: FONT.size.sm, color: t.text3, fontWeight: FONT.weight.medium }}>{label}</div>
+      <div className="mb-db-figval" style={{ fontSize: FONT.size.xl3, lineHeight: 1.1, fontWeight: FONT.weight.semibold, color: t.text,
+        letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', marginTop: SPACE.sm }}>{value}</div>
+      {note && <div className="mb-db-fignote" style={{ fontSize: FONT.size.sm, color: t.text3, marginTop: SPACE.xs }}>{note}</div>}
+      {children}
+    </div>
+  );
+}
+
+// ── Systems table ───────────────────────────────────────────────────────
+function SortHeader({ t, label, k, sort, onSort, align = 'left', className = '' }) {
+  const active = sort.key === k;
+  return (
+    <button type="button" className={`mb-db-th ${className}`} onClick={() => onSort(k)}
+      aria-label={`Sort by ${label.toLowerCase()}`} aria-pressed={active}
+      style={{ justifyContent: align === 'right' ? 'flex-end' : 'flex-start', color: active ? t.text2 : t.text3 }}>
+      {label}
+      <IconChevronDown size={12} style={{ opacity: active ? 1 : 0, flexShrink: 0,
+        transform: active && sort.dir === 'reverse' ? 'rotate(180deg)' : 'none', transition: `transform ${MOTION.fast} ${MOTION.ease}` }} />
     </button>
   );
 }
 
-// One Recent Review Entries row — Dashboard-local (not the shared
-// EntryCard, which is also reused by SystemHome/Search/the marketing
-// landing page and shouldn't change shape just for this one compact
-// drawer). Title/meta always start at the same left edge regardless of
-// whether the entry has an image; a small uniform thumbnail sits near the
-// date on the right instead of shifting anything on the left. In dark
-// mode, a bright white-background thumbnail (a textbook screenshot) gets a
-// mild brightness/contrast pull-down plus a soft inner border so it sits
-// comfortably in the card instead of glaring.
-function RecentEntryRow({ t, isDark, entry, color, onClick }) {
-  const hasImage = entry.images?.length > 0;
+function SystemRow({ t, isDark, row, onOpen, onReview }) {
+  const color = row.color ? ensureDarkContrastFloor(row.color, isDark) : t.text4;
+  const pct = formatCoveragePct(row.reviewed, row.total);
+  const fill = row.total > 0 ? (row.reviewed / row.total) * 100 : 0;
+  const track = isDark ? 'rgba(255,255,255,0.07)' : t.surface3;
+  const done = row.reviewed === row.total;
   return (
-    <button type="button" className="mb-dash-row" onClick={onClick} style={{
-      display:'flex', alignItems:'center', gap:SPACE.md, width:'100%', textAlign:'left',
-      background:'none', border:'none', borderRadius:RADIUS.md, padding:'8px', cursor:'pointer',
-      minHeight:44 }}>
-      <span aria-hidden="true" style={{ width:4, alignSelf:'stretch', borderRadius:RADIUS.pill,
-        background:color, flexShrink:0 }} />
-      <div style={{ flex:1, minWidth:0 }}>
-        <div style={{ fontSize:FONT.size.base, fontWeight:FONT.weight.medium, color:t.text,
-          overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{entry.title}</div>
-        <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:2 }}>
-          {entry.system}{entry.review_count > 0 ? ` · reviewed ×${entry.review_count}` : ''}
+    <div className="mb-db-row" onClick={onOpen || undefined} style={{ cursor: onOpen ? 'pointer' : 'default' }}>
+      {onOpen ? (
+        <button type="button" className="mb-db-name" onClick={(e) => { e.stopPropagation(); onOpen(); }}>
+          <span className="mb-db-dot" style={{ background: color }} />
+          <span className="mb-db-ellipsis">{row.name}</span>
+        </button>
+      ) : (
+        <div className="mb-db-name">
+          <span className="mb-db-dot" style={{ background: color }} />
+          <span className="mb-db-ellipsis" style={{ color: t.text3 }}>{row.name}</span>
+        </div>
+      )}
+      <div className="mb-db-col-due">
+        {row.due > 0 && onReview ? (
+          <button type="button" className="mb-db-duebtn" onClick={(e) => { e.stopPropagation(); onReview(); }}
+            aria-label={`Review ${row.due} due in ${row.name}`}>
+            {row.due.toLocaleString()}
+          </button>
+        ) : row.due > 0 ? (
+          <span style={{ color: t.text2, fontVariantNumeric: 'tabular-nums' }}>{row.due}</span>
+        ) : <span style={{ color: t.text4 }}>–</span>}
+      </div>
+      <div className="mb-db-col-cov">
+        <div className="mb-db-bar" style={{ background: track }}>
+          <div style={{ width: `${fill}%`, height: '100%', borderRadius: 'inherit',
+            background: done ? (row.color ? `${color}8c` : t.text4) : softBarFill(row.color || '#64748b', isDark),
+            transition: `width ${MOTION.slow} ${MOTION.ease}` }} />
+        </div>
+        <span style={{ width: 52, textAlign: 'right', flexShrink: 0, color: done ? t.text3 : t.text2, fontVariantNumeric: 'tabular-nums' }}>{pct}</span>
+      </div>
+      <div className="mb-db-col-entries" style={{ color: t.text3, fontVariantNumeric: 'tabular-nums' }}>
+        {row.reviewed}<span style={{ color: t.text4 }}> / {row.total}</span>
+      </div>
+    </div>
+  );
+}
+
+function SystemsTable({ t, isDark, rows, onNavigateSystem, onReviewSystem }) {
+  const [filter, setFilter] = useState('all');
+  const [sort, setSort] = useState({ key: SORTS.due, dir: 'natural' });
+  const [expanded, setExpanded] = useState(false);
+  const counts = useMemo(() => countByFilter(rows), [rows]);
+  const shown = useMemo(() => sortSystemRows(filterSystemRows(rows, filter), sort.key, sort.dir), [rows, filter, sort]);
+  const visible = expanded ? shown : shown.slice(0, SYSTEMS_PREVIEW);
+  const onSort = (k) => setSort(s => (s.key === k ? { key: k, dir: s.dir === 'natural' ? 'reverse' : 'natural' } : { key: k, dir: 'natural' }));
+
+  return (
+    <section className="mb-db-card mb-db-systems" aria-label="Systems">
+      <div className="mb-db-systems-head">
+        <h2 className="mb-db-h2">Systems <span style={{ color: t.text4, fontWeight: FONT.weight.regular }}>{rows.length}</span></h2>
+        <div className="mb-db-seg" role="group" aria-label="Filter systems">
+          {SYSTEM_FILTERS.map(f => (
+            <button key={f.key} type="button" className="mb-db-segbtn" aria-pressed={filter === f.key}
+              onClick={() => { setFilter(f.key); setExpanded(false); }} disabled={f.key !== 'all' && counts[f.key] === 0}>
+              {f.label}<span className="mb-db-segcount">{counts[f.key]}</span>
+            </button>
+          ))}
         </div>
       </div>
-      <div style={{ flexShrink:0, display:'flex', alignItems:'center', gap:8 }}>
-        <span style={{ fontSize:FONT.size.sm, color:t.text3, fontVariantNumeric:'tabular-nums' }}>
-          {new Date(entry.created_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}
-        </span>
-        {hasImage && (
-          <img src={entry.images[0]} alt="" loading="lazy" decoding="async" style={{
-            width:36, height:36, borderRadius:RADIUS.sm, objectFit:'cover', flexShrink:0,
-            filter: isDark ? 'brightness(0.9) contrast(0.95)' : 'none',
-            border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : t.border}` }} />
+
+      <div className="mb-db-thead">
+        <SortHeader t={t} label="System" k={SORTS.name} sort={sort} onSort={onSort} />
+        <SortHeader t={t} label="Due" k={SORTS.due} sort={sort} onSort={onSort} align="right" className="mb-db-col-due" />
+        <SortHeader t={t} label="Coverage" k={SORTS.coverage} sort={sort} onSort={onSort} className="mb-db-col-cov" />
+        <SortHeader t={t} label="Reviewed" k={SORTS.entries} sort={sort} onSort={onSort} align="right" className="mb-db-col-entries" />
+      </div>
+
+      <div>
+        {visible.map(r => (
+          <SystemRow key={r.name} t={t} isDark={isDark} row={r}
+            onOpen={r.uncategorized ? null : () => onNavigateSystem(r.name)}
+            onReview={r.uncategorized || !onReviewSystem ? null : () => onReviewSystem(r.name)} />
+        ))}
+        {visible.length === 0 && (
+          <div style={{ padding: `${SPACE.xl}px 0`, textAlign: 'center', fontSize: FONT.size.sm, color: t.text3 }}>No systems here</div>
         )}
       </div>
-    </button>
+
+      {shown.length > SYSTEMS_PREVIEW && (
+        <button type="button" className="mb-db-more" onClick={() => setExpanded(e => !e)} aria-expanded={expanded}>
+          {expanded ? 'Show fewer' : `Show all ${shown.length} systems`}
+          <IconChevronDown size={14} style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: `transform ${MOTION.fast} ${MOTION.ease}` }} />
+        </button>
+      )}
+    </section>
+  );
+}
+
+// ── Recently added ──────────────────────────────────────────────────────
+function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
+  return (
+    <section className="mb-db-card mb-db-recent" aria-label="Recently added">
+      <h2 className="mb-db-h2" style={{ marginBottom: SPACE.sm }}>Recently added</h2>
+      <div className="mb-db-recent-list">
+        {list.map(e => {
+          const color = ensureDarkContrastFloor(colorOf(e.system), isDark);
+          const img = e.images?.[0];
+          return (
+            <button key={e.id} type="button" className="mb-db-entry" onClick={() => onOpenEntry(e)}>
+              <span className="mb-db-thumb" style={{ background: img ? '#fff' : t.surface2 }}>
+                {img
+                  ? <img src={img} alt="" loading="lazy" decoding="async" />
+                  : <span className="mb-db-dot" style={{ background: color }} />}
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="mb-db-ellipsis" style={{ display: 'block', fontSize: FONT.size.base, color: t.text, fontWeight: FONT.weight.medium }}>{e.title}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, fontSize: FONT.size.sm, color: t.text3, minWidth: 0 }}>
+                  <span className="mb-db-dot" style={{ background: color, width: 6, height: 6 }} />
+                  <span className="mb-db-ellipsis">{e.system}</span>
+                  <span style={{ color: t.text4, flexShrink: 0 }}>· {shortDate(new Date(e.created_at))}</span>
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -90,24 +290,9 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
   onReviewSystem, onStartReview, onAddEntry }) {
   const { t, isDark } = useTheme();
 
-  // Always-current entries for the daily-activity fetch below, without
-  // making that effect re-run (and re-query review_log) on every entries
-  // change — same pattern ReviewQueue.js uses for its own entriesRef.
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
-
-  // Daily activity — reviews today, active study time today, and a 7-day
-  // consistency strip, all from review_log (see
-  // SUPABASE_MIGRATION_INSIGHTS.sql), written by every review path
-  // (ReviewQueue/SystemReview's rate(), DetailView's markReviewed). See
-  // lib/syllabusProgress.js's fetchDailyActivity for the exact, schema-
-  // constrained Time Spent formula. Deliberately NOT derived from
-  // entries.last_reviewed (a single overwritten timestamp per entry that
-  // can't distinguish "reviewed once today" from "reviewed three times
-  // today").
-  // undefined=loading (card renders with a neutral placeholder, no layout
-  // shift), null=table unavailable (card omitted entirely rather than
-  // showing a guessed number), object=real counts for the viewer's LOCAL day.
+  // Today's reviews and study time, from review_log (lib/syllabusProgress.js
+  // fetchDailyActivity). undefined = loading (figures show "–"), null = the
+  // table isn't available (those two figures are left out, never guessed).
   const [dailyActivity, setDailyActivity] = useState(undefined);
   useEffect(() => {
     if (!userId) return;
@@ -117,7 +302,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
       if (result.reviewedActionsToday === null) {
         if (process.env.NODE_ENV !== 'production') {
           // eslint-disable-next-line no-console
-          console.warn('[Dashboard] review_log unavailable, hiding Daily Activity — has SUPABASE_MIGRATION_INSIGHTS.sql been run?');
+          console.warn('[Dashboard] review_log unavailable, hiding today\'s activity — has SUPABASE_MIGRATION_INSIGHTS.sql been run?');
         }
         setDailyActivity(null);
         return;
@@ -127,320 +312,223 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
     return () => { cancelled = true; };
   }, [userId]);
 
-  // Everything below is read straight off fields the rest of the app already
-  // populates (next_review / review_count / created_at) — the same "due"
-  // definition ReviewQueue uses, nothing new invented.
-  const stats = useMemo(() => {
-    const all = Object.values(entries).flat();
+  const model = useMemo(() => {
     const now = new Date();
-
-    const due = all.filter(e => e.next_review && new Date(e.next_review) <= now);
-    const upcoming = all
-      .filter(e => e.next_review && new Date(e.next_review) > now)
-      .map(e => new Date(e.next_review))
-      .sort((a, b) => a - b);
-    const recent = [...all].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 4);
-
-    const bySystem = computeSystemStats(entries, userSystems, t.accent).filter(s => s.count > 0);
-
-    // EVERY system with due work, most-due first — Today's Focus shows the
-    // top 5 by default with an explicit expand toggle for the rest, rather
-    // than silently dropping systems past a hardcoded slice.
-    const dueSystemsAll = bySystem
-      .filter(s => s.dueCount > 0)
-      .sort((a, b) => b.dueCount - a.dueCount);
-
+    const forecast = buildForecast(entries, now, 7);
+    const rows = buildSystemRows(entries, userSystems, t.accent, now);
+    let nextDue = null;
+    for (const list of Object.values(entries || {})) for (const e of list) {
+      if (!e.next_review) continue;
+      const d = new Date(e.next_review);
+      if (d > now && (!nextDue || d < nextDue)) nextDue = d;
+    }
     return {
-      total: all.length,
-      dueCount: due.length,
-      nextDue: upcoming[0] || null,
-      recent,
-      bySystem,
-      dueSystemsAll,
+      forecast, rows, nextDue,
+      oldestDays: oldestDueDays(entries, now) || 0,
+      dueSystems: rows.filter(r => r.due > 0).length,
+      added: addedSince(entries, now, 7),
+      recent: recentEntries(entries, 6),
+      overall: computeOverallProgress(entries),
     };
   }, [entries, userSystems, t.accent]);
 
-  // Syllabus progress — Reviewed/Total/Coverage, overall and per system.
-  // See lib/syllabusProgress.js for the shared definitions/ranking rules
-  // (the exact same module Review Queue's compact version reads).
-  const overallProgress = useMemo(() => computeOverallProgress(entries), [entries]);
-  const register = useMemo(() => buildSystemRegister(entries, userSystems, t.accent), [entries, userSystems, t.accent]);
-  const [registerExpanded, setRegisterExpanded] = useState(false);
-  const [registerGroup, setRegisterGroup] = useState('all');
+  const colorOf = (name) => userSystems?.find(s => s.name === name)?.color || SYS_COLOR[name] || t.accent;
 
-  const [focusExpanded, setFocusExpanded] = useState(false);
-
-  // Recent Review Entries — collapsed by default, state persisted across
-  // visits so a user who opens it once doesn't have to again every time.
-  const [recentExpanded, setRecentExpanded] = useState(() => {
-    try { return localStorage.getItem(RECENT_EXPANDED_KEY) === '1'; } catch { return false; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem(RECENT_EXPANDED_KEY, recentExpanded ? '1' : '0'); } catch {}
-  }, [recentExpanded]);
-
-  // Maps this screen's global theme onto the small flat shape
-  // SyllabusProgress.js's components expect — see that file's own header
-  // comment for why (Dashboard's `t` and Review Queue's `rt` don't share
-  // field names).
-  const syllabusColors = useMemo(() => ({
-    text:t.text, text2:t.text2, text3:t.text3, text4:t.text4,
-    border:t.border, borderStrong:t.borderStrong,
-    surface:t.surface, surfaceTrack:t.surface3, surfaceHover:t.surface2,
-    accent:t.accent, accentBg:t.navActiveBg, accentBorder:t.navActiveBorder,
-  }), [t]);
-
-  const card = neutralCardSurface(t, isDark);
-  // Card titles: sentence case, secondary text, no tracking, no icon.
-  const capLabel = { fontSize:FONT.size.base, color:t.text2, fontWeight:FONT.weight.medium,
-    marginBottom:SPACE.md, display:'flex', alignItems:'center', gap:6 };
-
-  // Brand-new account — nothing to summarise yet. A stats/progress dashboard
-  // with all-zero tiles would just be noise, so this is a distinct state
-  // rather than the same layout with empty cards everywhere.
-  if (stats.total === 0) {
+  // Brand-new account: nothing to summarise yet.
+  if (model.overall.total === 0) {
     return (
-      <div style={{ maxWidth:520, margin:'0 auto', textAlign:'center', paddingTop:'12vh' }}>
+      <div style={{ maxWidth: 520, margin: '0 auto', textAlign: 'center', paddingTop: '12vh' }}>
         <style>{`
-          .mb-dash-cta { transition: background ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+          .mb-dash-cta { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+          .mb-dash-cta:hover { filter: brightness(1.06); }
           .mb-dash-cta:active { transform: scale(0.97); }
         `}</style>
-        <div style={{ width:56, height:56, borderRadius:RADIUS.xl2, background:t.navActiveBg,
-          display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 18px' }}>
-          <IconChart size={24} style={{ color:t.accent }} />
+        <div style={{ width: 56, height: 56, borderRadius: RADIUS.xl, background: t.navActiveBg,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+          <IconChart size={24} style={{ color: t.accent }} />
         </div>
-        <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold, color:t.text, marginBottom:8 }}>
-          Welcome to MedBook
+        <div style={{ fontSize: FONT.size.xl2, fontWeight: FONT.weight.semibold, color: t.text, marginBottom: 8 }}>
+          Your study home
         </div>
-        <div style={{ fontSize:FONT.size.base, color:t.text3, marginBottom:24, lineHeight:FONT.leading.relaxed }}>
-          Your dashboard fills in once you start capturing what you're learning:
-          due reviews, recent entries, and study progress will all show up here.
+        <div style={{ fontSize: FONT.size.base, color: t.text3, marginBottom: 24, lineHeight: FONT.leading.relaxed }}>
+          Add what you're learning and this page shows what's due, the week ahead
+          and how much of each system you've covered.
         </div>
-        <button className="mb-dash-cta" onClick={onAddEntry} style={{ background:t.accent, color:'#fff',
-          border:'none', borderRadius:RADIUS.md, padding:'12px 26px', fontSize:FONT.size.base,
-          fontWeight:FONT.weight.semibold, cursor:'pointer', display:'inline-flex',
-          alignItems:'center', gap:8 }}>
-          <IconPlus size={15} /> Add your first entry
+        <button className="mb-dash-cta" onClick={onAddEntry} style={{ background: t.accent, color: '#fff',
+          border: 'none', borderRadius: RADIUS.md, padding: '0 24px', minHeight: 44, fontSize: FONT.size.base,
+          fontWeight: FONT.weight.semibold, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <IconPlus size={16} /> Add your first entry
         </button>
       </div>
     );
   }
 
-  const showDailyActivity = dailyActivity !== null;
-  const visibleFocusSystems = stats.dueSystemsAll.slice(0, focusExpanded ? undefined : 5);
+  const { forecast, overall } = model;
+  const showToday = dailyActivity !== null;
+  const smallFigs = showToday ? 3 : 1;
+  const loading = dailyActivity === undefined;
+  const coverPct = formatCoveragePct(overall.reviewed, overall.total) || '0.0%';
+  const coverFill = overall.total > 0 ? (overall.reviewed / overall.total) * 100 : 0;
+  const shadow = isDark ? 'none' : elevation(t, 'sm');
 
   return (
-    <div className="mb-dash-shell">
+    <div className="mb-db">
       <style>{`
-        .mb-dash-shell { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
-        @media (min-width:768px) { .mb-dash-shell { max-width:1160px; margin:0 auto; } }
+        .mb-db { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: ${SPACE.lg}px;
+          animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
+        .mb-db-card { background: ${t.surface}; border: 1px solid ${t.border}; border-radius: ${CARD_RADIUS}px;
+          box-shadow: ${shadow}; padding: ${SPACE.xl}px; min-width: 0; }
+        .mb-db-h2 { margin: 0; font-size: ${FONT.size.md}; font-weight: ${FONT.weight.semibold}; color: ${t.text};
+          display: flex; align-items: baseline; gap: 6px; }
+        .mb-db-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+        .mb-db-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+        .mb-db button { font-family: inherit; }
+        .mb-db button:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 2px; }
 
-        .mb-dash-card:hover { border-color: ${t.borderStrong}; }
-        .mb-dash-row:hover, .mb-dash-focusrow:hover { background: ${t.surface2}; }
-        .mb-dash-row:active, .mb-dash-focusrow:active { transform: scale(0.99); }
-        .mb-dash-row:focus-visible, .mb-dash-focusrow:focus-visible,
-        .mb-dash-collapse:focus-visible, .mb-dash-expand:focus-visible {
-          outline:2px solid ${t.accent}; outline-offset:2px;
+        /* Today */
+        .mb-db-today { display: grid; grid-template-columns: minmax(0, 1fr); gap: ${SPACE.xl2}px; padding: ${SPACE.xl2}px; }
+        .mb-db-forecast { padding-top: ${SPACE.xl}px; border-top: 1px solid ${t.border}; }
+        @media (min-width: 768px) {
+          .mb-db-today { grid-template-columns: minmax(240px, 5fr) minmax(0, 7fr); gap: 0; }
+          .mb-db-due { padding-right: ${SPACE.xl2}px; display: flex; flex-direction: column; justify-content: center; }
+          .mb-db-forecast { padding: 0 0 0 ${SPACE.xl2}px; border-top: none; border-left: 1px solid ${t.border}; }
         }
-        /* The primary action: the solid accent, no gradient or inner glow. */
-        .mb-hero-cta {
-          background: ${t.accent};
-          transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease};
-        }
-        .mb-hero-cta:hover { filter: brightness(1.05); }
-        .mb-hero-cta:active { transform: scale(0.97); }
-        .mb-ghost-cta:hover { background: ${t.surface2}; border-color: ${t.borderStrong}; }
-        .mb-ghost-cta:active { transform: scale(0.97); }
+        .mb-db-primary, .mb-db-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+          min-height: 44px; padding: 0 18px; border-radius: 10px; cursor: pointer; font-size: ${FONT.size.base};
+          font-weight: ${FONT.weight.semibold};
+          transition: filter ${MOTION.fast} ${MOTION.ease}, background-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+        .mb-db-primary { background: ${t.accent}; color: #fff; border: 1px solid transparent; }
+        .mb-db-primary:hover { filter: brightness(1.07); }
+        .mb-db-secondary { background: transparent; color: ${t.text2}; border: 1px solid ${t.borderStrong}; }
+        .mb-db-secondary:hover { background: ${t.surface2}; }
+        .mb-db-primary:active, .mb-db-secondary:active { transform: scale(0.97); }
+        @media (max-width: 479px) { .mb-db-actions > * { flex: 1; } .mb-db-daynum { display: none; } }
 
-        .mb-dash-progress { background:${t.surface}; border:1px solid ${t.border};
-          border-radius:${CARD_RADIUS}px; padding:${SPACE.xl}px; box-shadow:${isDark ? 'none' : elevation(t,'sm')};
-          margin-bottom:${SPACE.xl}px; }
+        /* Figures */
+        /* Coverage on its own row, the small figures in one even row below
+           it; from 1024px all in one row with coverage twice as wide. */
+        .mb-db-figs { display: grid; gap: ${SPACE.lg}px; grid-template-columns: repeat(${smallFigs}, minmax(0, 1fr)); }
+        .mb-db-fig--wide { grid-column: 1 / -1; }
+        @media (min-width: 1024px) {
+          .mb-db-figs { grid-template-columns: 2fr repeat(${smallFigs}, minmax(0, 1fr)); }
+          .mb-db-fig--wide { grid-column: auto; }
+        }
+        .mb-db-fig { padding: ${SPACE.lg}px ${SPACE.xl}px; }
+        @media (max-width: 559px) {
+          .mb-db-figs { gap: ${SPACE.sm}px; }
+          .mb-db-fig:not(.mb-db-fig--wide) { padding: ${SPACE.md}px; }
+          .mb-db-fig:not(.mb-db-fig--wide) .mb-db-fignote { display: none; }
+          .mb-db-fig:not(.mb-db-fig--wide) .mb-db-figval { font-size: ${FONT.size.xl2} !important; }
+        }
 
-        /* Two-zone workspace: left (~65%) System Progress + Recent Entries,
-           right (~35%) Today's Focus + Daily Activity, sticky on desktop
-           scroll. DOM order is rail-then-main specifically so the single-
-           column mobile layout (which just stacks this grid's children in
-           source order) puts Today's Focus/Daily Activity near the top,
-           per the brief — grid-area placement below re-positions them to
-           the right column on wider viewports regardless of DOM order. */
-        .mb-dash-grid {
-          display:grid; grid-template-columns:minmax(0,1fr); gap:20px;
-          grid-template-areas: "rail" "main";
+        /* Systems + recent */
+        .mb-db-split { display: grid; gap: ${SPACE.lg}px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+        @media (min-width: 1024px) { .mb-db-split { grid-template-columns: minmax(0, 1fr) 320px; } }
+        .mb-db-systems { padding: ${SPACE.xl}px ${SPACE.xl}px ${SPACE.sm}px; }
+        .mb-db-systems-head { display: flex; align-items: center; justify-content: space-between; gap: ${SPACE.md}px;
+          flex-wrap: wrap; margin-bottom: ${SPACE.lg}px; }
+        .mb-db-seg { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: ${isDark ? 'rgba(255,255,255,0.05)' : t.surface3};
+          overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+        .mb-db-segbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+          min-height: 32px; padding: 0 10px; border-radius: 8px; border: none; background: transparent; cursor: pointer;
+          font-size: ${FONT.size.sm}; font-weight: ${FONT.weight.medium}; color: ${t.text3};
+          transition: background-color ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-db-segbtn::before { content: ''; position: absolute; inset: -6px 0; }
+        .mb-db-segbtn:hover:not(:disabled) { color: ${t.text}; }
+        .mb-db-segbtn[aria-pressed="true"] { background: ${t.surface}; color: ${t.text};
+          box-shadow: ${isDark ? `0 0 0 1px ${t.borderStrong}` : `0 1px 2px rgba(0,0,0,.08), 0 0 0 1px ${t.border}`}; }
+        .mb-db-segbtn:disabled { opacity: .45; cursor: default; }
+        .mb-db-segcount { color: ${t.text4}; font-variant-numeric: tabular-nums; }
+        .mb-db-segbtn[aria-pressed="true"] .mb-db-segcount { color: ${t.text3}; }
+
+        .mb-db-thead, .mb-db-row { display: grid; align-items: center; column-gap: ${SPACE.lg}px;
+          grid-template-columns: minmax(0, 1fr) 56px minmax(140px, 240px) 72px; }
+        .mb-db-thead { padding: 0 ${SPACE.sm}px ${SPACE.sm}px; border-bottom: 1px solid ${t.border}; }
+        .mb-db-th { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 0;
+          min-height: 28px; cursor: pointer; font-size: ${FONT.size.sm}; font-weight: ${FONT.weight.medium}; }
+        .mb-db-th:hover { color: ${t.text} !important; }
+        .mb-db-row { position: relative; min-height: 48px; padding: 0 ${SPACE.sm}px; border-radius: 8px;
+          font-size: ${FONT.size.sm}; transition: background-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-db-row + .mb-db-row { box-shadow: inset 0 1px 0 ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(17,24,39,0.06)'}; }
+        .mb-db-row:hover { background: ${t.surface2}; box-shadow: none; }
+        .mb-db-row:hover + .mb-db-row { box-shadow: none; }
+        .mb-db-name { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0;
+          background: none; border: none; text-align: left; cursor: pointer; color: ${t.text};
+          font-size: ${FONT.size.base}; font-weight: ${FONT.weight.medium}; }
+        div.mb-db-name { cursor: default; }
+        .mb-db-col-due { display: flex; justify-content: flex-end; }
+        .mb-db-duebtn { min-width: 44px; min-height: 32px; padding: 0 10px; border-radius: 8px; border: none; cursor: pointer;
+          background: transparent; color: ${t.navActiveText}; font-size: ${FONT.size.base}; font-weight: ${FONT.weight.semibold};
+          font-variant-numeric: tabular-nums; text-align: right; position: relative;
+          transition: background-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-db-duebtn::before { content: ''; position: absolute; inset: -6px 0; }
+        .mb-db-duebtn:hover { background: ${t.navActiveBg}; }
+        .mb-db-col-cov { display: flex; align-items: center; gap: ${SPACE.md}px; min-width: 0; }
+        .mb-db-bar { flex: 1; height: 6px; border-radius: 3px; overflow: hidden; min-width: 40px; }
+        .mb-db-col-entries { text-align: right; }
+        .mb-db-more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px;
+          margin-top: ${SPACE.xs}px; background: none; border: none; border-top: 1px solid ${t.border}; cursor: pointer;
+          color: ${t.text2}; font-size: ${FONT.size.sm}; font-weight: ${FONT.weight.medium}; }
+        .mb-db-more:hover { color: ${t.text}; }
+        @media (max-width: 639px) {
+          .mb-db-systems { padding: ${SPACE.lg}px ${SPACE.md}px ${SPACE.xs}px; }
+          .mb-db-thead, .mb-db-row { grid-template-columns: minmax(0, 1fr) 48px 104px; column-gap: ${SPACE.md}px; }
+          .mb-db-col-entries { display: none; }
+          .mb-db-col-cov { gap: ${SPACE.sm}px; }
         }
-        @media (min-width:768px) {
-          .mb-dash-grid {
-            grid-template-columns:minmax(0,1fr) 360px; gap:20px; align-items:start;
-            grid-template-areas: "main rail";
-          }
-          .mb-dash-rail { position:sticky; top:${SPACE.lg}px; }
+
+        .mb-db-recent { padding: ${SPACE.xl}px ${SPACE.md}px ${SPACE.sm}px; }
+        @media (min-width: 640px) and (max-width: 1023px) {
+          .mb-db-recent-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: ${SPACE.sm}px; }
         }
-        .mb-dash-main { grid-area:main; display:flex; flex-direction:column; gap:20px; min-width:0; }
-        .mb-dash-rail { grid-area:rail; display:flex; flex-direction:column; gap:20px; min-width:0; }
+        .mb-db-recent .mb-db-h2 { padding: 0 ${SPACE.sm}px; }
+        .mb-db-entry { display: flex; align-items: center; gap: ${SPACE.md}px; width: 100%; min-height: 60px;
+          padding: ${SPACE.sm}px; border: none; border-radius: 10px; background: none; cursor: pointer; text-align: left;
+          transition: background-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-db-entry:hover { background: ${t.surface2}; }
+        .mb-db-thumb { width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0; overflow: hidden;
+          display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px ${t.border}; }
+        .mb-db-thumb img { width: 100%; height: 100%; object-fit: cover; display: block;
+          ${isDark ? 'filter: brightness(0.9) contrast(0.95);' : ''} }
       `}</style>
 
-      {/* Overall Syllabus Progress — one integrated composition (coverage %,
-          reviewed/total, active-systems context, a quiet remaining label,
-          one proportional bar), sitting immediately at the top of the
-          page — not a statistic tile, and not buried under a hero block.
-          See lib/syllabusProgress.js for the shared Reviewed/Total/
-          Coverage definitions this reads. */}
-      <div className="mb-dash-progress">
-        <div style={capLabel}>Overall syllabus progress</div>
-        <OverallSyllabusProgress colors={syllabusColors} isDark={isDark}
-          total={overallProgress.total} reviewed={overallProgress.reviewed}
-          unreviewed={overallProgress.unreviewed} systemCount={stats.bySystem.length} />
+      {/* 1. Today */}
+      <section className="mb-db-card mb-db-today" aria-label="Today">
+        <DueNow t={t} forecast={forecast} dueSystems={model.dueSystems} oldestDays={model.oldestDays}
+          nextDue={model.nextDue} onStartReview={onStartReview} onAddEntry={onAddEntry} />
+        <Forecast t={t} isDark={isDark} forecast={forecast} />
+      </section>
+
+      {/* 2. Figures */}
+      <div className="mb-db-figs">
+        <Figure t={t} wide label="Syllabus coverage" value={coverPct}
+          note={`${overall.reviewed.toLocaleString()} of ${overall.total.toLocaleString()} entries reviewed · ${overall.unreviewed.toLocaleString()} to go`}>
+          <div style={{ height: 6, borderRadius: 3, background: isDark ? 'rgba(255,255,255,0.07)' : t.surface3, marginTop: SPACE.md, overflow: 'hidden' }}>
+            <div style={{ width: `${coverFill}%`, height: '100%', borderRadius: 3, background: t.accent,
+              transition: `width ${MOTION.slow} ${MOTION.ease}` }} />
+          </div>
+        </Figure>
+        {showToday && (
+          <Figure t={t} label="Reviewed today"
+            value={loading ? '–' : dailyActivity.reviewedActionsToday.toLocaleString()}
+            note={loading ? 'Loading' : dailyActivity.reviewedActionsToday === 1 ? 'rating recorded' : 'ratings recorded'} />
+        )}
+        {showToday && (
+          <Figure t={t} label="Study time today"
+            value={loading ? '–' : formatTimeSpent(dailyActivity.timeSpentTodaySeconds)}
+            note="active review time" />
+        )}
+        <Figure t={t} label="Added this week" value={model.added.toLocaleString()}
+          note={model.added === 1 ? 'new entry' : 'new entries'} />
       </div>
 
-      <div className="mb-dash-grid">
-
-        {/* ── Right rail (sticky): Today's Focus, then Daily Activity ── */}
-        <div className="mb-dash-rail">
-
-          {/* Today's Focus — the true, uncapped due count across every
-              system (no "50+" display cap here — see the brief's explicit
-              call for exact math), the primary Start Review action, and
-              the systems actually carrying that work, each one a real,
-              keyboard-accessible button that launches a due session
-              filtered to just that system. */}
-          <div style={card}>
-            <div style={capLabel}>Today's focus</div>
-
-            {stats.dueCount > 0 ? (
-              <>
-                <div style={{ fontSize:FONT.size.xl3, fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.1,
-                  letterSpacing:'-0.01em', fontVariantNumeric:'tabular-nums' }}>
-                  {stats.dueCount.toLocaleString()} due
-                </div>
-                <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:4, marginBottom:SPACE.lg }}>
-                  {stats.dueSystemsAll.length > 0
-                    ? `across ${stats.dueSystemsAll.length} system${stats.dueSystemsAll.length===1?'':'s'}`
-                    : 'ready to review now'}
-                </div>
-                <button className="mb-hero-cta" onClick={onStartReview} style={{
-                  width:'100%', color:'#fff', border:'none', minHeight:44,
-                  borderRadius:RADIUS.md, padding:'0 16px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
-                  cursor:'pointer', marginBottom: visibleFocusSystems.length>0 ? SPACE.md : 0 }}>
-                  Start Review
-                </button>
-                {visibleFocusSystems.length > 0 && (
-                  <>
-                    <div style={{ display:'flex', flexDirection:'column', gap:2 }}>
-                      {visibleFocusSystems.map(s => (
-                        <FocusSystemRow key={s.name} t={t} system={s} count={s.dueCount}
-                          onClick={() => onReviewSystem?.(s.name)} />
-                      ))}
-                    </div>
-                    {stats.dueSystemsAll.length > 5 && (
-                      <button type="button" className="mb-dash-expand" onClick={() => setFocusExpanded(e => !e)} style={{
-                        display:'block', width:'100%', textAlign:'center', marginTop:SPACE.xs, background:'none',
-                        border:'none', color:t.navActiveText, fontSize:FONT.size.sm, fontWeight:FONT.weight.medium,
-                        cursor:'pointer', padding:'0', minHeight:40 }}>
-                        {focusExpanded ? 'Show less' : `View all ${stats.dueSystemsAll.length} due systems`}
-                      </button>
-                    )}
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.semibold, color:t.text, marginBottom:4 }}>
-                  All caught up
-                </div>
-                <div style={{ fontSize:FONT.size.sm, color:t.text3, marginBottom:SPACE.lg }}>
-                  {stats.nextDue
-                    ? `Next due ${stats.nextDue.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}`
-                    : 'Rate entries in Review Queue to start scheduling'}
-                </div>
-                <button className="mb-ghost-cta" onClick={onStartReview} style={{
-                  width:'100%', background:t.surface3, color:t.text2, border:`1px solid ${t.border}`, minHeight:44,
-                  borderRadius:RADIUS.md, padding:'0 16px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
-                  cursor:'pointer', transition:`background ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}` }}>
-                  Review Queue
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Daily Activity — two balanced counts for TODAY only (reviews
-              completed, active study time), plus a 7-day consistency
-              strip. Deliberately separate from Overall Syllabus Progress
-              above — that's cumulative coverage, this is just today.
-              Omitted entirely (not rendered as 0) when review_log isn't
-              reachable, so this card never shows a guess. */}
-          {showDailyActivity && (
-            <div style={card}>
-              <div style={capLabel}>Daily activity</div>
-              <div style={{ display:'flex', gap:SPACE.xl2 }}>
-                <div>
-                  <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.1,
-                    fontVariantNumeric:'tabular-nums' }}>
-                    {dailyActivity === undefined ? '–' : dailyActivity.reviewedActionsToday.toLocaleString()}
-                  </div>
-                  <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:4 }}>
-                    {dailyActivity === undefined ? 'Loading…'
-                      : dailyActivity.reviewedActionsToday === 1 ? 'review today' : 'reviews today'}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.1,
-                    fontVariantNumeric:'tabular-nums' }}>
-                    {dailyActivity === undefined ? '–' : formatTimeSpent(dailyActivity.timeSpentTodaySeconds)}
-                  </div>
-                  <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:4 }}>
-                    {dailyActivity === undefined ? 'Loading…' : 'time spent'}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ── Main column: System Progress (primary), then Recent Review
-            Entries as a collapsible drawer beneath it ── */}
-        <div className="mb-dash-main">
-
-          {/* System Progress — the ranked register (In Progress / Not
-              Started / Completed), the primary thing this column exists
-              to show. Whole rows navigate to that system. */}
-          <div style={card}>
-            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
-              flexWrap:'wrap', gap:SPACE.sm, marginBottom:SPACE.md }}>
-              <div style={{ ...capLabel, marginBottom:0 }}>System progress</div>
-            </div>
-            <SystemProgressRegister colors={syllabusColors} register={register} isDark={isDark}
-              onRowClick={onNavigateSystem} maxRows={10} expanded={registerExpanded}
-              onToggleExpand={() => setRegisterExpanded(e => !e)}
-              filterPills activeGroup={registerGroup} onActiveGroupChange={setRegisterGroup} />
-          </div>
-
-          {/* Recent Review Entries — collapsed by default (state persisted
-              in localStorage), so this drawer doesn't compete with System
-              Progress for the top of the column on a return visit. */}
-          <div style={card}>
-            <button type="button" className="mb-dash-collapse" onClick={() => setRecentExpanded(e => !e)}
-              aria-expanded={recentExpanded} style={{
-                display:'flex', alignItems:'center', width:'100%', background:'none', border:'none',
-                cursor:'pointer', padding:0, minHeight:44, margin:'-12px 0', color:'inherit', textAlign:'left' }}>
-              <div style={{ ...capLabel, marginBottom:0, flex:1 }}>
-                Recent review entries
-                <span style={{ fontVariantNumeric:'tabular-nums', color:t.text4, fontWeight:FONT.weight.regular }}>· {stats.recent.length}</span>
-              </div>
-              <IconChevronDown size={16} style={{ color:t.text4, flexShrink:0,
-                transform: recentExpanded ? 'rotate(180deg)' : 'none',
-                transition:`transform ${MOTION.fast} ${MOTION.ease}` }} />
-            </button>
-            {recentExpanded && (
-              <div style={{ display:'flex', flexDirection:'column', gap:2, marginTop:SPACE.lg }}>
-                {stats.recent.map(e => (
-                  <RecentEntryRow key={e.id} t={t} isDark={isDark} entry={e}
-                    color={userSystems?.find(s=>s.name===e.system)?.color || SYS_COLOR[e.system] || t.accent}
-                    onClick={() => onOpenEntry(e)} />
-                ))}
-              </div>
-            )}
-          </div>
-
-        </div>
+      {/* 3. Systems + recently added */}
+      <div className="mb-db-split">
+        <SystemsTable t={t} isDark={isDark} rows={model.rows}
+          onNavigateSystem={onNavigateSystem} onReviewSystem={onReviewSystem} />
+        {model.recent.length > 0 && (
+          <RecentList t={t} isDark={isDark} list={model.recent} colorOf={colorOf} onOpenEntry={onOpenEntry} />
+        )}
       </div>
     </div>
   );
