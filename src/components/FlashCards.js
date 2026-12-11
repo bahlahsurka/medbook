@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
 import { SYS_COLOR } from '../lib/constants';
-import { IconLayers, IconPlay, IconPlus, IconEdit, IconTrash, IconCheck, IconChevronLeft } from '../lib/icons';
+import { IconLayers, IconPlay, IconPlus, IconEdit, IconTrash, IconCheck, IconChevronLeft, IconChevronRight } from '../lib/icons';
 import DeckBrowser from './ImportedDecks/DeckBrowser';
 import ImportWizard from './ImportedDecks/ImportWizard';
 import StudySession from './ImportedDecks/StudySession';
@@ -506,6 +506,12 @@ export default function FlashCards({ userId, userSystems }) {
     .mb-fc-row:hover { border-color: ${t.borderStrong}; transform: translateY(-1px); }
     .mb-fc-row:active { transform: scale(0.99); }
     .mb-fc-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
+    /* My Cards folder list: one grouped list, a surface step on hover
+       instead of a lift, and a visible keyboard focus ring. */
+    .mb-fc-folder { background-color: transparent; transition: background-color ${MOTION.fast} ${MOTION.ease}; }
+    .mb-fc-folder:hover { background-color: ${t.surface2}; }
+    .mb-fc-folder:active { background-color: ${t.surface3}; }
+    .mb-fc-folder:focus-visible { outline: 2px solid ${t.accent}; outline-offset: -2px; }
   `;
 
   // ── Imported Decks area ─────────────────────────────────────────────
@@ -861,38 +867,61 @@ export default function FlashCards({ userId, userSystems }) {
           <Btn t={t} tone="primary" icon={<IconPlus size={13} />} onClick={openAdd}>Add First Card</Btn>
         </div>
       ) : (
-        <div style={{ display:'flex', flexDirection:'column', gap:SPACE.sm }}>
-          {folders.map(f => (
-            <button key={f.key} className="mb-fc-row" onClick={()=>openFolder(f.key)} style={{
-              display:'flex', alignItems:'center', gap:SPACE.md, textAlign:'left',
-              background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.md,
-              padding:'14px 18px', cursor:'pointer', boxShadow:elevation(t,'sm'),
-              fontFamily:'Inter,sans-serif' }}>
-              <div style={{ width:9, height:9, borderRadius:RADIUS.circle, background:f.color, flexShrink:0 }} />
-              <div style={{ flex:1, minWidth:0 }}>
-                <div style={{ fontSize:FONT.size.md, fontWeight:FONT.weight.semibold,
-                  color: f.key===UNCAT ? t.text3 : t.text,
-                  fontStyle: f.key===UNCAT ? 'italic' : 'normal' }}>
-                  {f.label}
-                </div>
-                {/* Stage 1 item 2 — New/Learning/Due per folder, not just a
-                    total. Only the non-zero segments show, so a folder
-                    nobody has studied yet doesn't read as "0 · 0 · 0". */}
-                {(f.srs.new + f.srs.learning + f.srs.due) > 0 && (
-                  <div style={{ fontSize:FONT.size.micro, color:t.text4, marginTop:2 }}>
-                    {[
-                      f.srs.due > 0 && `${f.srs.due} due`,
-                      f.srs.learning > 0 && `${f.srs.learning} learning`,
-                      f.srs.new > 0 && `${f.srs.new} new`,
-                    ].filter(Boolean).join(' · ')}
-                  </div>
-                )}
-              </div>
-              <span style={{ fontSize:FONT.size.xs, color:t.text4, background:t.surface3,
-                borderRadius:RADIUS.pill, padding:'2px 9px', fontWeight:FONT.weight.semibold }}>{f.count}</span>
-              <IconChevronLeft size={13} style={{ color:t.text4, transform:'rotate(180deg)' }} />
-            </button>
-          ))}
+        // One grouped list (an index-card box with a divider per system),
+        // not a stack of separately shadowed cards. Every row is the same
+        // height: a folder with nothing scheduled says so instead of
+        // dropping its status line. The due count is the one accented
+        // figure; the system colour dot is the row's only other colour.
+        <div role="group" aria-label="Folders" style={{ background:t.surface, border:`1px solid ${t.border}`,
+          borderRadius:RADIUS.xl, overflow:'hidden' }}>
+          {folders.map((f, i) => {
+            const isUncat = f.key === UNCAT;
+            const rest = [
+              f.srs.learning > 0 && `${f.srs.learning} learning`,
+              f.srs.new > 0 && `${f.srs.new} new`,
+            ].filter(Boolean);
+            const scheduled = f.srs.due + f.srs.learning + f.srs.new > 0;
+            const cardsLabel = `${f.count} card${f.count !== 1 ? 's' : ''}`;
+            const status = scheduled
+              ? [f.srs.due > 0 && `${f.srs.due} due`, ...rest].filter(Boolean).join(', ')
+              : 'nothing due';
+            return (
+              <button key={f.key} className="mb-fc-folder" onClick={()=>openFolder(f.key)}
+                aria-label={`${f.label}, ${cardsLabel}, ${status}`}
+                style={{ display:'flex', alignItems:'center', gap:SPACE.md, width:'100%', minHeight:60,
+                  padding:`${SPACE.md}px ${SPACE.lg}px`, boxSizing:'border-box', textAlign:'left',
+                  // Divider drawn inside the row, so every row is the same height.
+                  border:'none', boxShadow: i > 0 ? `inset 0 1px 0 ${t.border}` : 'none',
+                  borderRadius:0, cursor:'pointer', fontFamily:'Inter,sans-serif' }}>
+                {/* Centred on the name's line, not between the two lines. */}
+                <span aria-hidden style={{ width:8, height:8, borderRadius:RADIUS.circle, background:f.color, flexShrink:0,
+                  alignSelf:'flex-start', marginTop:`calc((${FONT.size.md} * 1.4 - 8px) / 2)` }} />
+                <span style={{ flex:1, minWidth:0 }}>
+                  <span style={{ display:'block', fontSize:FONT.size.md, fontWeight:FONT.weight.medium, lineHeight:1.4,
+                    color: isUncat ? t.text2 : t.text, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                    {f.label}
+                  </span>
+                  {/* New/Learning/Due per folder (Stage 1 item 2), only the
+                      non-zero parts; due leads, in the accent. */}
+                  <span style={{ display:'block', fontSize:FONT.size.sm, lineHeight:1.4, color:t.text3, marginTop:2,
+                    fontVariantNumeric:'tabular-nums', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                    {!scheduled ? 'Nothing due' : (
+                      <>
+                        {f.srs.due > 0 && (
+                          <span style={{ color:t.navActiveText, fontWeight:FONT.weight.medium }}>{f.srs.due} due</span>
+                        )}
+                        {f.srs.due > 0 && rest.length > 0 && ' · '}
+                        {rest.join(' · ')}
+                      </>
+                    )}
+                  </span>
+                </span>
+                <span style={{ fontSize:FONT.size.sm, color:t.text3, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap',
+                  flexShrink:0 }}>{cardsLabel}</span>
+                <IconChevronRight size={16} style={{ color:t.text4, flexShrink:0 }} />
+              </button>
+            );
+          })}
         </div>
       )}
 
