@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { compressImage } from '../lib/imageCompress';
 import { SYS_COLOR, DIFF_COLOR, DIFFICULTY } from '../lib/constants';
@@ -21,7 +21,8 @@ import { isKeyPointsStale, keyPointsRecord } from '../lib/keyPoints';
 import VisualLearningPanel from './visualization/VisualLearningPanel';
 import VisualizationService from '../services/visualization';
 import useMediaQuery from '../lib/useMediaQuery';
-import { useAdaptiveImagePlacement } from '../lib/entryLayout';
+import { useAdaptiveImagePlacement, planEntryGallery, entryImageMaxH, GALLERY_GAP } from '../lib/entryLayout';
+import useImageDims from '../lib/useImageDims';
 import AIService, { normalizeSections, isAllEmpty } from '../services/ai';
 import { limitsFor } from '../services/ai/PromptBuilder';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
@@ -280,14 +281,64 @@ function ActionButton({ t, icon, label, onClick, tone='neutral', disabled, pulse
 // placeholder can't stand in for it without either guessing wrong or
 // causing a reflow once the real size is known — a plain opacity fade
 // avoids that without adding layout complexity.
-function GalleryThumb({ t, src, onClick }) {
-  const [loaded, setLoaded] = useState(false);
+// The entry's image gallery, laid out like the Review Queue's: every image
+// complete at its real aspect ratio and never above its real size, wide
+// images on a row of their own, portrait/square ones paired at one height
+// (lib/entryLayout.js planEntryGallery). No tile around the images, so there
+// is no letterbox band; the white holder only shows behind transparent
+// images. On phones (wide=false) it stays the horizontal swipe strip.
+function EntryGallery({ t, images, dims, wide, onOpen }) {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  const [vh, setVh] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 800));
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !wide) return undefined;
+    const read = () => { setWidth(Math.floor(el.clientWidth)); setVh(window.innerHeight); };
+    read();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [wide]);
+
+  // The hairline edge is an inset outline, not a border, so it never
+  // shrinks the image's box (a border would make `contain` letterbox it
+  // by a pixel and show the white holder as a sliver at the edges).
+  const imgStyle = { display:'block', objectFit:'contain', background:'#ffffff', cursor:'zoom-in',
+    outline:`1px solid ${t.border}`, outlineOffset:-1, borderRadius:RADIUS.md };
+
+  if (!wide) {
+    return (
+      <div ref={ref} className="mb-detail-images">
+        {images.map((url, i) => (
+          <img key={i} src={url} alt={`Entry image ${i + 1}`} className="mb-e-gimg" loading="lazy"
+            onClick={() => onOpen(i)} style={imgStyle} />
+        ))}
+      </div>
+    );
+  }
+
+  const plan = planEntryGallery(dims, width, entryImageMaxH(vh), GALLERY_GAP);
   return (
-    <img src={src} alt="" className="mb-detailimg mb-gallerythumb" onClick={onClick}
-      loading="lazy" onLoad={()=>setLoaded(true)}
-      style={{borderRadius:RADIUS.md,border:`1px solid ${t.border}`,cursor:'pointer',
-        objectFit:'contain',background:t.surface2,position:'relative',
-        opacity:loaded?1:0,transition:'opacity 200ms ease'}} />
+    <div ref={ref} className="mb-detail-images">
+      {plan.rows.map((row, r) => (
+        <div key={r} style={{ display:'flex', gap:GALLERY_GAP, alignItems:'flex-start' }}>
+          {row.items.map(it => (
+            <img key={it.index} src={images[it.index]} alt={`Entry image ${it.index + 1}`}
+              className="mb-e-gimg" onClick={() => onOpen(it.index)} decoding="async"
+              width={it.width} height={it.height}
+              style={{ ...imgStyle, width:it.width, height:it.height, maxWidth:'100%', flexShrink:0,
+                // Sized to its own aspect ratio (to the pixel): fill, so
+                // whole-pixel rounding can't leave a letterbox line.
+                objectFit: dims[it.index] ? 'fill' : 'contain',
+                // Hidden until its real size is known, so it never jumps from
+                // the 4:3 placeholder size to its own shape.
+                opacity: dims[it.index] ? 1 : 0, transition:`opacity ${MOTION.normal} ${MOTION.ease}` }} />
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -905,8 +956,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // the left column would otherwise end in a tall empty gap), or in the
   // right column for a long one. See lib/entryLayout.js.
   const entryLayoutRef = useRef(null);
+  const imageDims = useImageDims(entry.images || []);
   const imgPlan = useAdaptiveImagePlacement(entryLayoutRef, {
-    enabled: isWide && !editing, count: entry.images?.length || 0,
+    enabled: isWide && !editing, count: entry.images?.length || 0, dims: imageDims,
   });
   const imagesLeft = hasImages && imgPlan.side === 'left';
 
@@ -1362,22 +1414,21 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     </div>
   );
 
-  // The image gallery card. `left` = under the Review (wider column, so a
-  // denser grid of thumbnails; lib/entryLayout.js picks the column count).
+  // The image gallery card. `left` = under the Review, `right` = in the side
+  // column (lib/entryLayout.js picks the side); either way EntryGallery
+  // sizes the images to the column they're in.
   const imagesCard = (left) => (
     <div className={`mb-e-img${left ? ' mb-e-img--left' : ''}`}>
       <div className="mb-detail-card" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
         boxShadow:elevation(t,'sm')}}>
-        <div style={{display:'flex',alignItems:'center',gap:6,fontSize:FONT.size.micro,color:t.text4,
-          letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase',marginBottom:SPACE.lg}}>
-          <IconImages size={11} style={{flexShrink:0}} /> Images ({entry.images.length}) - tap to expand
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:SPACE.sm,marginBottom:SPACE.md}}>
+          <div style={{display:'flex',alignItems:'center',gap:6,fontSize:FONT.size.micro,color:t.text4,
+            letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>
+            <IconImages size={11} style={{flexShrink:0}} /> Images · {entry.images.length}
+          </div>
+          <div style={{fontSize:FONT.size.xs,color:t.text4}}>Tap an image to expand</div>
         </div>
-        <div className="mb-detail-images"
-          style={left ? {gridTemplateColumns:`repeat(${imgPlan.cols}, minmax(0, 1fr))`} : undefined}>
-          {entry.images.map((url,i)=>(
-            <GalleryThumb key={i} t={t} src={url} onClick={()=>setLb(i)} />
-          ))}
-        </div>
+        <EntryGallery t={t} images={entry.images} dims={imageDims} wide={isWide} onOpen={setLb} />
       </div>
     </div>
   );

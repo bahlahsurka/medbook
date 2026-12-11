@@ -4,32 +4,24 @@ import { computeSystemStats } from '../lib/systemStats';
 import { SYS_COLOR } from '../lib/constants';
 import { computeOverallProgress, buildSystemRegister, fetchDailyActivity, formatTimeSpent } from '../lib/syllabusProgress';
 import { OverallSyllabusProgress, SystemProgressRegister } from './SyllabusProgress';
-import { IconRepeat, IconPlus, IconChart, IconCheck, IconChevronDown } from '../lib/icons';
+import { IconPlus, IconChart, IconChevronDown } from '../lib/icons';
 
 const RECENT_EXPANDED_KEY = 'medbook_dash_recent_expanded';
 
-// Neutral (non-accented) card surface — Overall Progress / System Progress
-// / Recent Entries. In dark mode only, a top-lit hairline (brighter top
-// edge, quieter sides/bottom) plus a whisper-light top sheen give it a
-// touch of tactile depth; light mode is untouched (plain border + existing
-// shadow, exactly as before this pass).
+// The one card surface every Dashboard card shares: the theme surface, a
+// hairline border, 12px corners and 20px padding all round. Depth on light
+// comes from a small neutral shadow; on dark from the surface step and
+// hairline alone (no sheen, no brighter top edge). No card carries a
+// colour of its own: the accent lives in the content (the coverage bar,
+// the due figure and Start Review).
+const CARD_RADIUS = 12;
 function neutralCardSurface(t, isDark) {
   return {
     background: t.surface,
-    backgroundImage: isDark ? 'linear-gradient(180deg, rgba(255,255,255,0.018) 0%, transparent 48px)' : 'none',
-    borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.09)' : t.border}`,
-    borderLeft: `1px solid ${isDark ? 'rgba(255,255,255,0.05)' : t.border}`,
-    borderRight: `1px solid ${isDark ? 'rgba(255,255,255,0.05)' : t.border}`,
-    borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.05)' : t.border}`,
-    borderRadius: RADIUS.lg,
-    // Same padding rhythm as .mb-dash-progress's own card (below) — every
-    // card on this page now shares the exact same padding, not just "has
-    // some padding each" — that symmetry was the actual bug: this object
-    // previously had NO padding at all, so every card but Overall
-    // Syllabus Progress (which sets its own via a CSS class, untouched by
-    // this bug) rendered its content flush against the card edges.
-    padding: `${SPACE.lg}px ${SPACE.lg+2}px`,
-    boxShadow: elevation(t, 'sm'),
+    border: `1px solid ${t.border}`,
+    borderRadius: CARD_RADIUS,
+    padding: SPACE.xl,
+    boxShadow: isDark ? 'none' : elevation(t, 'sm'),
   };
 }
 
@@ -42,14 +34,12 @@ function FocusSystemRow({ t, system, count, onClick }) {
   return (
     <button type="button" className="mb-dash-focusrow" onClick={onClick} style={{
       display:'flex', alignItems:'center', gap:SPACE.sm, width:'100%', textAlign:'left',
-      background:'none', border:'none', borderRadius:RADIUS.sm, padding:'9px 8px', cursor:'pointer',
-      minHeight:40, position:'relative', overflow:'hidden' }}>
-      <div style={{ width:7, height:7, borderRadius:RADIUS.circle, background:system.color, flexShrink:0 }} />
-      <div style={{ flex:1, minWidth:0, fontSize:FONT.size.sm, color:t.text2, fontWeight:FONT.weight.medium,
+      background:'none', border:'none', borderRadius:RADIUS.md, padding:'0 8px', cursor:'pointer',
+      minHeight:44, position:'relative', overflow:'hidden' }}>
+      <div style={{ width:8, height:8, borderRadius:RADIUS.circle, background:system.color, flexShrink:0 }} />
+      <div style={{ flex:1, minWidth:0, fontSize:FONT.size.base, color:t.text2, fontWeight:FONT.weight.medium,
         overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{system.name}</div>
-      <span style={{ fontSize:FONT.size.micro, fontWeight:FONT.weight.semibold, color:t.accent,
-        background:t.navActiveBg, borderRadius:RADIUS.pill, padding:'2px 7px', flexShrink:0,
-        fontVariantNumeric:'tabular-nums' }}>
+      <span style={{ fontSize:FONT.size.sm, color:t.text3, flexShrink:0, fontVariantNumeric:'tabular-nums' }}>
         {count} due
       </span>
     </button>
@@ -70,19 +60,19 @@ function RecentEntryRow({ t, isDark, entry, color, onClick }) {
   return (
     <button type="button" className="mb-dash-row" onClick={onClick} style={{
       display:'flex', alignItems:'center', gap:SPACE.md, width:'100%', textAlign:'left',
-      background:'none', border:'none', borderRadius:RADIUS.sm, padding:'9px 8px', cursor:'pointer',
+      background:'none', border:'none', borderRadius:RADIUS.md, padding:'8px', cursor:'pointer',
       minHeight:44 }}>
       <span aria-hidden="true" style={{ width:4, alignSelf:'stretch', borderRadius:RADIUS.pill,
         background:color, flexShrink:0 }} />
       <div style={{ flex:1, minWidth:0 }}>
-        <div style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, color:t.text,
+        <div style={{ fontSize:FONT.size.base, fontWeight:FONT.weight.medium, color:t.text,
           overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{entry.title}</div>
-        <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:2 }}>
+        <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:2 }}>
           {entry.system}{entry.review_count > 0 ? ` · reviewed ×${entry.review_count}` : ''}
         </div>
       </div>
       <div style={{ flexShrink:0, display:'flex', alignItems:'center', gap:8 }}>
-        <span style={{ fontSize:FONT.size.micro, color:t.text4 }}>
+        <span style={{ fontSize:FONT.size.sm, color:t.text3, fontVariantNumeric:'tabular-nums' }}>
           {new Date(entry.created_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}
         </span>
         {hasImage && (
@@ -196,13 +186,14 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
   const syllabusColors = useMemo(() => ({
     text:t.text, text2:t.text2, text3:t.text3, text4:t.text4,
     border:t.border, borderStrong:t.borderStrong,
-    surface:t.surface, surfaceTrack:t.surface3,
+    surface:t.surface, surfaceTrack:t.surface3, surfaceHover:t.surface2,
     accent:t.accent, accentBg:t.navActiveBg, accentBorder:t.navActiveBorder,
   }), [t]);
 
   const card = neutralCardSurface(t, isDark);
-  const capLabel = { fontSize:FONT.size.xs, color:t.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-    textTransform:'uppercase', marginBottom:SPACE.md, display:'flex', alignItems:'center', gap:6 };
+  // Card titles: sentence case, secondary text, no tracking, no icon.
+  const capLabel = { fontSize:FONT.size.base, color:t.text2, fontWeight:FONT.weight.medium,
+    marginBottom:SPACE.md, display:'flex', alignItems:'center', gap:6 };
 
   // Brand-new account — nothing to summarise yet. A stats/progress dashboard
   // with all-zero tiles would just be noise, so this is a distinct state
@@ -218,7 +209,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 18px' }}>
           <IconChart size={24} style={{ color:t.accent }} />
         </div>
-        <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold, color:t.text, marginBottom:8 }}>
+        <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold, color:t.text, marginBottom:8 }}>
           Welcome to MedBook
         </div>
         <div style={{ fontSize:FONT.size.base, color:t.text3, marginBottom:24, lineHeight:FONT.leading.relaxed }}>
@@ -229,7 +220,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           border:'none', borderRadius:RADIUS.md, padding:'12px 26px', fontSize:FONT.size.base,
           fontWeight:FONT.weight.semibold, cursor:'pointer', display:'inline-flex',
           alignItems:'center', gap:8 }}>
-          <IconPlus size={15} /> Add Your First Entry
+          <IconPlus size={15} /> Add your first entry
         </button>
       </div>
     );
@@ -251,14 +242,9 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-dash-collapse:focus-visible, .mb-dash-expand:focus-visible {
           outline:2px solid ${t.accent}; outline-offset:2px;
         }
-        /* Tactile vertical depth — crisp blue top to a slightly deeper blue
-           bottom, with a thin inner highlight along the top edge, so the
-           primary action reads as a raised, pressable surface rather than
-           a flat color fill. Built from the app's own two accent blues
-           (dark-mode's #3B82F6, light-mode's #2563EB), not a new hue. */
+        /* The primary action: the solid accent, no gradient or inner glow. */
         .mb-hero-cta {
-          background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
-          box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+          background: ${t.accent};
           transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease};
         }
         .mb-hero-cta:hover { filter: brightness(1.05); }
@@ -266,11 +252,9 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-ghost-cta:hover { background: ${t.surface2}; border-color: ${t.borderStrong}; }
         .mb-ghost-cta:active { transform: scale(0.97); }
 
-        .mb-dash-progress { ${isDark
-          ? `background:${t.surface}; background-image:linear-gradient(180deg, rgba(255,255,255,0.018) 0%, transparent 48px); border-top:1px solid rgba(255,255,255,0.09); border-left:1px solid rgba(255,255,255,0.05); border-right:1px solid rgba(255,255,255,0.05); border-bottom:1px solid rgba(255,255,255,0.05);`
-          : `background:${t.surface}; border:1px solid ${t.border};` }
-          border-radius:${RADIUS.lg}px; padding:${SPACE.lg}px ${SPACE.lg+2}px; box-shadow:${elevation(t,'sm')};
-          margin-bottom:${SPACE.xl2}px; animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
+        .mb-dash-progress { background:${t.surface}; border:1px solid ${t.border};
+          border-radius:${CARD_RADIUS}px; padding:${SPACE.xl}px; box-shadow:${isDark ? 'none' : elevation(t,'sm')};
+          margin-bottom:${SPACE.xl}px; }
 
         /* Two-zone workspace: left (~65%) System Progress + Recent Entries,
            right (~35%) Today's Focus + Daily Activity, sticky on desktop
@@ -285,7 +269,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         }
         @media (min-width:768px) {
           .mb-dash-grid {
-            grid-template-columns:minmax(0,1fr) 360px; gap:24px; align-items:start;
+            grid-template-columns:minmax(0,1fr) 360px; gap:20px; align-items:start;
             grid-template-areas: "main rail";
           }
           .mb-dash-rail { position:sticky; top:${SPACE.lg}px; }
@@ -301,7 +285,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           See lib/syllabusProgress.js for the shared Reviewed/Total/
           Coverage definitions this reads. */}
       <div className="mb-dash-progress">
-        <div style={capLabel}>Overall Syllabus Progress</div>
+        <div style={capLabel}>Overall syllabus progress</div>
         <OverallSyllabusProgress colors={syllabusColors} isDark={isDark}
           total={overallProgress.total} reviewed={overallProgress.reviewed}
           unreviewed={overallProgress.unreviewed} systemCount={stats.bySystem.length} />
@@ -318,26 +302,23 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
               the systems actually carrying that work, each one a real,
               keyboard-accessible button that launches a due session
               filtered to just that system. */}
-          <div style={{ ...card, borderTop:`2px solid ${stats.dueCount>0?t.accent:t.ok}`,
-            backgroundImage: stats.dueCount>0
-              ? 'linear-gradient(180deg, rgba(59,130,246,0.055) 0%, transparent 56px)'
-              : card.backgroundImage }}>
-            <div style={capLabel}><IconRepeat size={12} /> Today's Focus</div>
+          <div style={card}>
+            <div style={capLabel}>Today's focus</div>
 
             {stats.dueCount > 0 ? (
               <>
-                <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold, color:t.text, lineHeight:1.1,
-                  fontVariantNumeric:'tabular-nums' }}>
+                <div style={{ fontSize:FONT.size.xl3, fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.1,
+                  letterSpacing:'-0.01em', fontVariantNumeric:'tabular-nums' }}>
                   {stats.dueCount.toLocaleString()} due
                 </div>
-                <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:3, marginBottom:SPACE.md }}>
+                <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:4, marginBottom:SPACE.lg }}>
                   {stats.dueSystemsAll.length > 0
                     ? `across ${stats.dueSystemsAll.length} system${stats.dueSystemsAll.length===1?'':'s'}`
                     : 'ready to review now'}
                 </div>
                 <button className="mb-hero-cta" onClick={onStartReview} style={{
-                  width:'100%', color:'#fff', border:'none',
-                  borderRadius:RADIUS.sm+1, padding:'10px 14px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold,
+                  width:'100%', color:'#fff', border:'none', minHeight:44,
+                  borderRadius:RADIUS.md, padding:'0 16px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
                   cursor:'pointer', marginBottom: visibleFocusSystems.length>0 ? SPACE.md : 0 }}>
                   Start Review
                 </button>
@@ -352,8 +333,8 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
                     {stats.dueSystemsAll.length > 5 && (
                       <button type="button" className="mb-dash-expand" onClick={() => setFocusExpanded(e => !e)} style={{
                         display:'block', width:'100%', textAlign:'center', marginTop:SPACE.xs, background:'none',
-                        border:'none', color:t.accent, fontSize:FONT.size.xs, fontWeight:FONT.weight.semibold,
-                        cursor:'pointer', padding:'6px 0', minHeight:32 }}>
+                        border:'none', color:t.navActiveText, fontSize:FONT.size.sm, fontWeight:FONT.weight.medium,
+                        cursor:'pointer', padding:'0', minHeight:40 }}>
                         {focusExpanded ? 'Show less' : `View all ${stats.dueSystemsAll.length} due systems`}
                       </button>
                     )}
@@ -362,17 +343,17 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
               </>
             ) : (
               <>
-                <div style={{ fontSize:FONT.size.lg, fontWeight:FONT.weight.bold, color:t.ok, marginBottom:4 }}>
-                  All caught up 🎉
+                <div style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.semibold, color:t.text, marginBottom:4 }}>
+                  All caught up
                 </div>
-                <div style={{ fontSize:FONT.size.xs, color:t.text4, marginBottom:SPACE.md }}>
+                <div style={{ fontSize:FONT.size.sm, color:t.text3, marginBottom:SPACE.lg }}>
                   {stats.nextDue
                     ? `Next due ${stats.nextDue.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}`
                     : 'Rate entries in Review Queue to start scheduling'}
                 </div>
                 <button className="mb-ghost-cta" onClick={onStartReview} style={{
-                  width:'100%', background:t.surface3, color:t.text2, border:`1px solid ${t.border}`,
-                  borderRadius:RADIUS.sm+1, padding:'9px 14px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold,
+                  width:'100%', background:t.surface3, color:t.text2, border:`1px solid ${t.border}`, minHeight:44,
+                  borderRadius:RADIUS.md, padding:'0 16px', fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
                   cursor:'pointer', transition:`background ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}` }}>
                   Review Queue
                 </button>
@@ -387,26 +368,25 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
               Omitted entirely (not rendered as 0) when review_log isn't
               reachable, so this card never shows a guess. */}
           {showDailyActivity && (
-            <div style={{ ...card, borderTop:`2px solid ${t.ok}`,
-              backgroundImage: 'linear-gradient(180deg, rgba(16,185,129,0.05) 0%, transparent 56px)' }}>
-              <div style={capLabel}><IconCheck size={12} /> Daily Activity</div>
-              <div style={{ display:'flex', gap:SPACE.lg }}>
+            <div style={card}>
+              <div style={capLabel}>Daily activity</div>
+              <div style={{ display:'flex', gap:SPACE.xl2 }}>
                 <div>
-                  <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold, color:t.text, lineHeight:1.1,
+                  <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.1,
                     fontVariantNumeric:'tabular-nums' }}>
                     {dailyActivity === undefined ? '–' : dailyActivity.reviewedActionsToday.toLocaleString()}
                   </div>
-                  <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:3 }}>
+                  <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:4 }}>
                     {dailyActivity === undefined ? 'Loading…'
                       : dailyActivity.reviewedActionsToday === 1 ? 'review today' : 'reviews today'}
                   </div>
                 </div>
                 <div>
-                  <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold, color:t.text, lineHeight:1.1,
+                  <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.1,
                     fontVariantNumeric:'tabular-nums' }}>
                     {dailyActivity === undefined ? '–' : formatTimeSpent(dailyActivity.timeSpentTodaySeconds)}
                   </div>
-                  <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:3 }}>
+                  <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:4 }}>
                     {dailyActivity === undefined ? 'Loading…' : 'time spent'}
                   </div>
                 </div>
@@ -425,7 +405,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           <div style={card}>
             <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
               flexWrap:'wrap', gap:SPACE.sm, marginBottom:SPACE.md }}>
-              <div style={{ ...capLabel, marginBottom:0 }}><IconChart size={12} /> System Progress</div>
+              <div style={{ ...capLabel, marginBottom:0 }}>System progress</div>
             </div>
             <SystemProgressRegister colors={syllabusColors} register={register} isDark={isDark}
               onRowClick={onNavigateSystem} maxRows={10} expanded={registerExpanded}
@@ -440,18 +420,17 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
             <button type="button" className="mb-dash-collapse" onClick={() => setRecentExpanded(e => !e)}
               aria-expanded={recentExpanded} style={{
                 display:'flex', alignItems:'center', width:'100%', background:'none', border:'none',
-                cursor:'pointer', padding:0, minHeight:32, color:'inherit', textAlign:'left' }}>
+                cursor:'pointer', padding:0, minHeight:44, margin:'-12px 0', color:'inherit', textAlign:'left' }}>
               <div style={{ ...capLabel, marginBottom:0, flex:1 }}>
-                Recent Review Entries
-                <span style={{ fontVariantNumeric:'tabular-nums', color:t.text4, fontWeight:FONT.weight.medium,
-                  textTransform:'none', letterSpacing:0 }}>· {stats.recent.length}</span>
+                Recent review entries
+                <span style={{ fontVariantNumeric:'tabular-nums', color:t.text4, fontWeight:FONT.weight.regular }}>· {stats.recent.length}</span>
               </div>
-              <IconChevronDown size={14} style={{ color:t.text4, flexShrink:0,
+              <IconChevronDown size={16} style={{ color:t.text4, flexShrink:0,
                 transform: recentExpanded ? 'rotate(180deg)' : 'none',
                 transition:`transform ${MOTION.fast} ${MOTION.ease}` }} />
             </button>
             {recentExpanded && (
-              <div style={{ display:'flex', flexDirection:'column', gap:2, marginTop:SPACE.sm }}>
+              <div style={{ display:'flex', flexDirection:'column', gap:2, marginTop:SPACE.lg }}>
                 {stats.recent.map(e => (
                   <RecentEntryRow key={e.id} t={t} isDark={isDark} entry={e}
                     color={userSystems?.find(s=>s.name===e.system)?.color || SYS_COLOR[e.system] || t.accent}
