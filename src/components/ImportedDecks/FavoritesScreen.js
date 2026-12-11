@@ -15,6 +15,7 @@ import * as favoritesApi from '../../lib/importedDecks/favorites';
 import { FLAG_COLORS } from '../../lib/importedDecks/flags';
 import { IconStar, IconPlay, IconSearch } from '../../lib/icons';
 import CardRenderer, { cardMediaFilenames } from './CardRenderer';
+import { useBackClose } from '../../lib/backStack';
 
 /** Mirrors BrowseDeck.js's own stripHtml — a one-line pure helper, cheaper
  *  to duplicate than to thread through a shared-utils import for. */
@@ -37,6 +38,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
   const [deckId, setDeckId] = useState('');
   const [tag, setTag] = useState('');
   const [openCard, setOpenCard] = useState(null);
+  useBackClose(!!openCard, () => setOpenCard(null)); // Back closes the open card
 
   const load = useCallback(async () => {
     setErr('');

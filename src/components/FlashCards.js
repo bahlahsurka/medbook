@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
@@ -12,6 +12,9 @@ import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction'
 import ImportedStats from './ImportedDecks/ImportedStats';
 import FavoritesScreen from './ImportedDecks/FavoritesScreen';
 import { loadActiveStudy, saveActiveStudy, clearActiveStudy } from '../lib/importedDecks/studySessionStore';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { parseAppPath, paths, pathForStudyPointer } from '../lib/appRoutes';
+import { useBackClose } from '../lib/backStack';
 import * as ownCardsApi from '../lib/ownCards/api';
 import OwnCardsStats from './OwnCardsStats';
 import StudyByTimePicker from './StudyByTimePicker';
@@ -177,35 +180,72 @@ export default function FlashCards({ userId, userSystems }) {
   // have no meaningful position to lose, and restoring into those too
   // would be a bigger behavior change than this bug fix calls for.
   const [restoredStudy] = useState(() => loadActiveStudy(userId));
-  const [area, setArea] = useState(() => restoredStudy?.area || 'own');
-  // { mode: 'study'|'browse', deck } | null — a restored pointer only ever
-  // carries enough to reconstruct the minimal deck shape StudySession
-  // itself actually reads (id + display_name; see that component). It
-  // deliberately does NOT refetch the real deck row here: that would be
-  // an extra request on every single reload just to repaint a name that's
-  // about to be replaced by StudySession's own fresh data anyway.
-  const [importedSub, setImportedSub] = useState(() => (
-    restoredStudy?.area === 'imported' && restoredStudy.mode === 'study'
-      ? { mode: 'study', deck: { id: restoredStudy.deckId, display_name: restoredStudy.displayName || '' } }
+
+  // Which Flashcards screen is showing comes from the URL (lib/appRoutes.js:
+  // /flashcards, /flashcards/folder/:system, /flashcards/decks/:id/study, …),
+  // so Back/Forward step between them and a refresh reopens the same one.
+  const location = useLocation();
+  const nav = useNavigate();
+  const cardsRoute = useMemo(
+    () => parseAppPath(location.pathname).cards || { area: 'own', screen: 'folders' },
+    [location.pathname],
+  );
+  const here = location.pathname + location.search;
+  // Opening a sub-screen adds a history entry that remembers where it came
+  // from; a screen's own Exit/Back steps back to it (or, after a refresh
+  // with nothing behind it, swaps itself for `fallback`).
+  const openScreen = (to, state = {}) => nav(to, { state: { ...state, from: here } });
+  const leaveScreen = (fallback) => {
+    if (location.state?.from) nav(-1);
+    else nav(fallback, { replace: true });
+  };
+
+  const area = cardsRoute.area;
+  const setArea = (next) => { if (next !== area) nav(paths.cards.area(next), { state: { from: here } }); };
+
+  // An imported deck's study/browse screen only needs the deck's id and
+  // name (see StudySession/BrowseDeck); the name travels with the history
+  // entry, or comes from the saved study pointer after a fresh launch.
+  const importedSub = useMemo(() => {
+    if (area !== 'imported' || cardsRoute.screen === 'decks') return null;
+    if (cardsRoute.screen === 'stats') return { mode: 'stats' };
+    const pointerName = restoredStudy?.deckId === cardsRoute.deckId ? restoredStudy.displayName : '';
+    const deck = { id: cardsRoute.deckId, display_name: location.state?.deckName || pointerName || '' };
+    return { mode: cardsRoute.screen, deck };
+  }, [area, cardsRoute, location.state?.deckName, restoredStudy]);
+  const onlyCardId = new URLSearchParams(location.search).get('card');
+  const favoritesStudyDeck = useMemo(() => (
+    area === 'favorites' && cardsRoute.screen === 'study'
+      ? { ...FAVORITES_DECK, ...(onlyCardId ? { onlyCardId } : {}) }
       : null
-  ));
-  const [favoritesStudyDeck, setFavoritesStudyDeck] = useState(() => (
-    restoredStudy?.area === 'favorites'
-      ? { ...FAVORITES_DECK, ...(restoredStudy.onlyCardId ? { onlyCardId: restoredStudy.onlyCardId } : {}) }
+  ), [area, cardsRoute.screen, onlyCardId]);
+  // Study-by-time limits ride along in the history entry, so a refresh
+  // mid-session keeps the same budget.
+  const studyLimit = location.state?.limit;
+  const studyTimed = !!location.state?.timed;
+  const ownStudyDeck = useMemo(() => (
+    area === 'own' && cardsRoute.screen === 'study'
+      ? ownCardsDeck(cardsRoute.scope, { limit: studyLimit, timed: studyTimed })
       : null
-  )); // FAVORITES_DECK-shaped object, or null
-  // My Cards' own study pointer — Stage 1 item 1, the same saveActiveStudy
-  // pattern above extended to `area: 'own'`. The restored pointer only
-  // carries the scope (all / uncategorized / one system), which is enough
-  // to rebuild the exact same virtual deck via ownCardsDeck() — StudySession
-  // re-fetches everything else itself.
-  const [ownStudyDeck, setOwnStudyDeck] = useState(() => (
-    restoredStudy?.area === 'own'
-      ? ownCardsDeck({ kind: restoredStudy.scopeKind || 'all', system: restoredStudy.system })
-      : null
-  ));
+  ), [area, cardsRoute, studyLimit, studyTimed]);
+  const showOwnStats = area === 'own' && cardsRoute.screen === 'stats';
+
+  // "Resume study after reload": opening Flashcards with a study session
+  // still in progress goes straight back into it, as before — now as its
+  // own history entry on top of that area's list, so Back (or Exit) from
+  // the session lands on the list rather than leaving Flashcards.
+  const resumeChecked = useRef(false);
+  useEffect(() => {
+    if (resumeChecked.current) return;
+    resumeChecked.current = true;
+    if (location.pathname !== paths.cards.home()) return;
+    const to = pathForStudyPointer(restoredStudy);
+    if (!to) return;
+    const areaPath = paths.cards.area(restoredStudy.area);
+    if (areaPath !== location.pathname) nav(areaPath, { replace: true, state: location.state });
+    nav(to, { state: { from: areaPath, deckName: restoredStudy.displayName } });
+  }, []);
   const [favoritesKey, setFavoritesKey] = useState(0); // bump to refresh FavoritesScreen after a Study Favorites round trip
-  const [showOwnStats, setShowOwnStats] = useState(false); // Stage 2 item 4 — My Cards' own Stats screen
   // Stage 3 item 7 — Study by time picker. { scope: {kind, system}, label } or null.
   const [studyByTimeTarget, setStudyByTimeTarget] = useState(null);
   const [showImportWizard, setShowImportWizard] = useState(false);
@@ -215,10 +255,16 @@ export default function FlashCards({ userId, userSystems }) {
   const [loading, setLoading] = useState(true);
 
   // 'folders' = top-level system browser (the landing view)
-  // 'list'    = cards inside one folder/system
-  // 'add' | 'edit' | 'study' | 'studyOne'
-  const [view, setView]           = useState('folders');
-  const [activeFolder, setAF]     = useState(null); // system name, or UNCAT, or null (top level)
+  // 'list'    = cards inside one folder/system (/flashcards/folder/:system)
+  // 'add' | 'edit' | 'studyOne' = a form or single-card preview on top of
+  // either; Back closes it (lib/backStack.js).
+  const [formView, setFormView]   = useState(null);
+  const activeFolder = cardsRoute.screen === 'folder'
+    ? (cardsRoute.folder.uncategorized ? UNCAT : cardsRoute.folder.system)
+    : null; // system name, or UNCAT, or null (top level)
+  const view = formView || (activeFolder !== null ? 'list' : 'folders');
+  useBackClose(!!formView, () => setFormView(null));
+  useEffect(() => { setFormView(null); }, [location.pathname]);
   // Stage 2 item 5 — search box inside a folder, question+answer text.
   const [folderSearch, setFolderSearch] = useState('');
 
@@ -234,6 +280,10 @@ export default function FlashCards({ userId, userSystems }) {
   // Stage 2 item 5 — in-app confirm dialog state. `{ message, onConfirm }`
   // or null; see ConfirmDialog's own comment above.
   const [confirmState, setConfirmState] = useState(null);
+  // Back closes these pop-ups first (lib/backStack.js).
+  useBackClose(!!studyByTimeTarget, () => setStudyByTimeTarget(null));
+  useBackClose(showImportWizard, () => setShowImportWizard(false));
+  useBackClose(!!confirmState, () => setConfirmState(null));
 
   const [studyIdx, setStudyIdx]   = useState(0);
   const [studyCards, setStudyCards] = useState([]);
@@ -331,8 +381,11 @@ export default function FlashCards({ userId, userSystems }) {
       (c.question || '').toLowerCase().includes(q) || (c.answer || '').toLowerCase().includes(q));
   }, [folderCards, folderSearch]);
 
-  const openFolder = (key) => { setAF(key); setView('list'); exitBulk(); setFolderSearch(''); };
-  const backToFolders = () => { setAF(null); setView('folders'); exitBulk(); setFolderSearch(''); };
+  const openFolder = (key) => { openScreen(paths.cards.folder(key, UNCAT)); exitBulk(); setFolderSearch(''); };
+  const backToFolders = () => {
+    setFormView(null); exitBulk(); setFolderSearch('');
+    if (activeFolder !== null) leaveScreen(paths.cards.home());
+  };
 
   const exitBulk = () => { setBulkMode(false); setSelIds(new Set()); setBulkTarget(''); };
   const toggleSelect = (id) => setSelIds(prev => {
@@ -382,7 +435,7 @@ export default function FlashCards({ userId, userSystems }) {
     // top level, or from inside Uncategorized, starts blank so you make a
     // deliberate choice instead of drifting back into an unsorted pile.
     setFormSystem(activeFolder && activeFolder !== UNCAT ? activeFolder : '');
-    setQ(''); setA(''); setErr(''); setView('add');
+    setQ(''); setA(''); setErr(''); setFormView('add');
   };
 
   const addCard = async () => {
@@ -395,7 +448,10 @@ export default function FlashCards({ userId, userSystems }) {
     if (error) { setErr(error.message); setSaving(false); return; }
     setCards(p => [data, ...p]);
     setQ(''); setA(''); setSaving(false);
-    setAF(formSystem); setView('list'); // land in the folder the card was just filed under
+    // Land in the folder the card was just filed under.
+    setFormView(null);
+    const target = paths.cards.folder(formSystem || UNCAT, UNCAT);
+    if (target !== location.pathname) openScreen(target);
   };
 
   const deleteCard = (id) => {
@@ -412,7 +468,7 @@ export default function FlashCards({ userId, userSystems }) {
   const startEdit = (card) => {
     setEditId(card.id); setEditQ(card.question); setEditA(card.answer);
     setEditSystem(card.system || '');
-    setErr(''); setView('edit');
+    setErr(''); setFormView('edit');
   };
 
   const saveEdit = async () => {
@@ -423,7 +479,7 @@ export default function FlashCards({ userId, userSystems }) {
       .eq('id', editId).select().single();
     if (error) { setErr(error.message); setES(false); return; }
     setCards(p => p.map(c => c.id === editId ? data : c));
-    setES(false); setView('list');
+    setES(false); setFormView(null);
   };
 
   // Fast path for re-filing legacy/Uncategorized cards without opening the
@@ -445,11 +501,10 @@ export default function FlashCards({ userId, userSystems }) {
   // screen below, same as importedSub/favoritesStudyDeck do for their
   // own areas.
   const startOwnStudy = (scope, { limit, timed = false } = {}) => {
-    const deck = ownCardsDeck(scope, { limit, timed });
     saveActiveStudy(userId, { area: 'own', scopeKind: scope.kind, system: scope.system || null });
-    setOwnStudyDeck(deck);
+    openScreen(paths.cards.ownStudy(scope), { limit, timed });
   };
-  const exitOwnStudy = () => { clearActiveStudy(userId); setOwnStudyDeck(null); refetchCards(); };
+  const exitOwnStudy = () => { clearActiveStudy(userId); refetchCards(); leaveScreen(paths.cards.home()); };
 
   // Stage 3 item 7 — "Study by time". `scope`/`label` identify what the
   // picker is scoped to; the picker itself (StudyByTimePicker) computes
@@ -479,7 +534,7 @@ export default function FlashCards({ userId, userSystems }) {
   // "review" toward scheduling).
   const studyOne = (card) => {
     setStudyCards([card]);
-    setStudyIdx(0); setFlipped(false); setDone(false); setView('studyOne');
+    setStudyIdx(0); setFlipped(false); setDone(false); setFormView('studyOne');
   };
 
   // Always exactly one card for studyOne, so "next" only ever means "done".
@@ -562,28 +617,28 @@ export default function FlashCards({ userId, userSystems }) {
     // Browse/Stats never change scheduling, so their own exits don't need
     // this — only clearing the active-study pointer, which they never set
     // in the first place, so that's a harmless no-op too.
-    const exitImportedStudy = () => { clearActiveStudy(userId); setImportedSub(null); setDeckRefreshSignal(s => s + 1); };
+    const exitImportedStudy = () => { clearActiveStudy(userId); setDeckRefreshSignal(s => s + 1); leaveScreen(paths.cards.imported()); };
     return (
       <>
         {importedSub?.mode === 'study' && (
           <StudySession deck={importedSub.deck} userId={userId} onExit={exitImportedStudy} />
         )}
         {importedSub?.mode === 'browse' && (
-          <BrowseDeck deck={importedSub.deck} userId={userId} onExit={() => setImportedSub(null)} />
+          <BrowseDeck deck={importedSub.deck} userId={userId} onExit={() => leaveScreen(paths.cards.imported())} />
         )}
         {importedSub?.mode === 'stats' && (
-          <ImportedStats userId={userId} onExit={() => setImportedSub(null)} />
+          <ImportedStats userId={userId} onExit={() => leaveScreen(paths.cards.imported())} />
         )}
         <div style={{ display: subOpen ? 'none' : 'block', maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
           <AreaTabs t={t} area={area} setArea={setArea} />
           <DeckBrowser key={deckBrowserKey} refreshSignal={deckRefreshSignal} userId={userId}
             onStudy={(deck) => {
               saveActiveStudy(userId, { area: 'imported', mode: 'study', deckId: deck.id, displayName: deck.display_name });
-              setImportedSub({ mode: 'study', deck });
+              openScreen(paths.cards.deckStudy(deck.id), { deckName: deck.display_name });
             }}
-            onBrowse={(deck) => setImportedSub({ mode: 'browse', deck })}
+            onBrowse={(deck) => openScreen(paths.cards.deckBrowse(deck.id), { deckName: deck.display_name })}
             onImportClick={() => setShowImportWizard(true)}
-            onStatsClick={() => setImportedSub({ mode: 'stats' })} />
+            onStatsClick={() => openScreen(paths.cards.importedStats())} />
           {showImportWizard && (
             <ImportWizard userId={userId}
               onClose={() => setShowImportWizard(false)}
@@ -614,18 +669,18 @@ export default function FlashCards({ userId, userSystems }) {
       <>
         {favoritesStudyDeck && (
           <StudySession deck={favoritesStudyDeck} userId={userId}
-            onExit={() => { clearActiveStudy(userId); setFavoritesStudyDeck(null); setFavoritesKey(k => k + 1); }} />
+            onExit={() => { clearActiveStudy(userId); setFavoritesKey(k => k + 1); leaveScreen(paths.cards.favorites()); }} />
         )}
         <div style={{ display: favoritesStudyDeck ? 'none' : 'block', maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
           <AreaTabs t={t} area={area} setArea={setArea} />
           <FavoritesScreen key={favoritesKey} userId={userId}
             onStudy={() => {
               saveActiveStudy(userId, { area: 'favorites' });
-              setFavoritesStudyDeck(FAVORITES_DECK);
+              openScreen(paths.cards.favoritesStudy());
             }}
             onStudyOne={(card) => {
               saveActiveStudy(userId, { area: 'favorites', onlyCardId: card.id });
-              setFavoritesStudyDeck({ ...FAVORITES_DECK, onlyCardId: card.id });
+              openScreen(paths.cards.favoritesStudy(card.id));
             }} />
         </div>
       </>
@@ -641,7 +696,7 @@ export default function FlashCards({ userId, userSystems }) {
   }
 
   if (showOwnStats) {
-    return <OwnCardsStats userId={userId} onExit={() => setShowOwnStats(false)} />;
+    return <OwnCardsStats userId={userId} onExit={() => leaveScreen(paths.cards.home())} />;
   }
 
   if (loading) return (
@@ -653,7 +708,7 @@ export default function FlashCards({ userId, userSystems }) {
   // ── Single-card preview ("Review") ──────────────────────────────────
   // Ungraded by design — see studyOne's own comment above for why.
   if (view === 'studyOne') {
-    const backTarget = () => { setView('list'); setDone(false); };
+    const backTarget = () => { setFormView(null); setDone(false); };
 
     if (done || !card) return (
       <div className="mb-fc-fade" style={{ maxWidth:480, margin:'0 auto', textAlign:'center',
@@ -772,7 +827,7 @@ export default function FlashCards({ userId, userSystems }) {
             {saving?'Saving…':'Add Card'}
           </Btn>
           <Btn t={t} tone="ghost"
-            onClick={()=>{ activeFolder ? setView('list') : backToFolders(); setQ(''); setA(''); setErr(''); }}>
+            onClick={()=>{ setFormView(null); setQ(''); setA(''); setErr(''); }}>
             Cancel
           </Btn>
         </div>
@@ -809,7 +864,7 @@ export default function FlashCards({ userId, userSystems }) {
           <Btn t={t} tone="primary" onClick={saveEdit} disabled={editSaving} icon={<IconCheck size={13} />}>
             {editSaving?'Saving…':'Save Changes'}
           </Btn>
-          <Btn t={t} tone="ghost" onClick={()=>{ setView('list'); setErr(''); }}>
+          <Btn t={t} tone="ghost" onClick={()=>{ setFormView(null); setErr(''); }}>
             Cancel
           </Btn>
         </div>
@@ -839,7 +894,7 @@ export default function FlashCards({ userId, userSystems }) {
         </div>
         {cards.length > 0 && (
           <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-            <Btn t={t} tone="ghost" onClick={() => setShowOwnStats(true)}>Stats</Btn>
+            <Btn t={t} tone="ghost" onClick={() => openScreen(paths.cards.ownStats())}>Stats</Btn>
             <Btn t={t} tone="ghost" onClick={() => openStudyByTime({ kind: 'all' }, 'All folders')}>
               Study by time
             </Btn>

@@ -123,9 +123,9 @@
 // flipping their OS theme live mid-visit won't be reflected until next
 // load — the same one-time-read behaviour the rest of the app already has.
 //
-// ROUTING: no router library. App.js tracks window.location.pathname with
-// a plain popstate listener; "Get Started"/"Sign In" push "/app" and let
-// the existing session-gated render take over from there. See App.js.
+// ROUTING: React Router (see index.js and lib/appRoutes.js). "Get Started"/
+// "Sign In" navigate to "/app" and let the session-gated render in App.js
+// take over from there.
 
 import { useEffect, useRef, useState } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, BREAKPOINT, elevation } from '../lib/theme';

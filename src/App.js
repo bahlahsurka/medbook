@@ -10,6 +10,9 @@ import { useRatingOutboxSync, mergeOutboxIntoRows } from './lib/ratingOutbox';
 import { useServiceWorkerUpdate } from './lib/useServiceWorkerUpdate';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, Z, elevation, BREAKPOINT, fs } from './lib/theme';
 import { IconMenu, IconX, IconChevronLeft, IconPlus, IconInbox, IconSearch } from './lib/icons';
+import { useLocation, useNavigate, useBlocker } from 'react-router-dom';
+import { parseAppPath, paths, pathForView, rememberReturnTo, takeReturnTo } from './lib/appRoutes';
+import { useBackClose } from './lib/backStack';
 import Auth from './components/Auth';
 import ZoomControl from './components/ZoomControl';
 import { syncZoomFromUser } from './lib/uiZoom';
@@ -60,15 +63,14 @@ export default function App() {
   const [isRecovery] = useState(() =>
     typeof window !== 'undefined' && window.location.hash.includes('type=recovery')
   );
-  // Public landing page (marketing) lives at "/" for a signed-out visitor;
-  // everything else (including "/" once signed in) is the existing app/Auth
-  // behaviour, completely unchanged — see the render gate near the bottom
-  // of this file. No router library: this is the one fork the whole app
-  // needs, and a real URL (not just app-internal state) is what makes "/"
-  // actually shareable/bookmarkable/crawlable as the marketing page.
-  const [pathname, setPathname] = useState(() =>
-    typeof window !== 'undefined' ? window.location.pathname : '/'
-  );
+  // Every screen has its own URL (lib/appRoutes.js; React Router, set up in
+  // index.js), so Back/Forward step between screens instead of leaving the
+  // app, and a refresh or a shared link reopens the same screen. The public
+  // landing page lives at "/" for a signed-out visitor.
+  const location = useLocation();
+  const routerNavigate = useNavigate();
+  const pathname = location.pathname;
+  const route = useMemo(() => parseAppPath(pathname), [pathname]);
   // A shared-entry link (/s/<token>): remembered right away so it survives
   // signing in (Google's sign-in returns to the site root).
   useState(() => {
@@ -77,11 +79,6 @@ export default function App() {
     return token;
   });
   const [shareToken, setShareToken] = useState(null);
-  useEffect(() => {
-    const onPop = () => setPathname(window.location.pathname);
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
   // Landing page CTAs ("Get Started", nav "Sign In") go through this rather
   // than a plain full navigation — keeps the SPA's already-loaded JS/session
   // state intact instead of forcing a fresh page load just to reach Auth.
@@ -91,8 +88,7 @@ export default function App() {
   const [leavingLanding, setLeavingLanding] = useState(false);
   const goToApp = useCallback(() => {
     const swap = () => {
-      window.history.pushState(null, '', '/app');
-      setPathname('/app');
+      routerNavigate('/app');
       setLeavingLanding(false);
     };
     let reduced = false;
@@ -100,22 +96,33 @@ export default function App() {
     if (reduced) { swap(); return; }
     setLeavingLanding(true);
     setTimeout(swap, 220); // matches the exit transition duration below
-  }, []);
+  }, [routerNavigate]);
   const [authLoading, setAL]          = useState(true);
   const [entries, setEntries]         = useState({});
   const [fetching, setFetching]       = useState(false);
   const [fetchErr, setFetchErr]       = useState('');
-  const [activeSystem, setAS]         = useState('Internal Medicine');
-  // Dashboard is the landing screen (batch 3) — was 'list' (the notebook).
-  const [view, setView]               = useState('stats');
-  const [selected, setSelected]       = useState(null);
-  // Set right before switchView('review') when a click needs to land the
-  // user in a specific system's due queue (Insights' "Needs attention" rows)
-  // instead of the plain Review Queue overview. ReviewQueue only reads this
-  // once, on mount (see its own initialFilterSystem effect) — no need to
-  // clear it after use, since ReviewQueue unmounts whenever `view` moves
-  // away from 'review' and the next navigation just overwrites it.
-  const [reviewFilterSystem, setReviewFilterSystem] = useState('');
+  // The screen, system and entry on show all come from the URL. `view` keeps
+  // the app's existing names ('stats' is the Dashboard, the default; 'list'
+  // a system's entries; 'detail' one entry; 'cards' Flashcards).
+  const view = ['root', 'unknown', 'share'].includes(route.view) ? 'stats' : route.view;
+  const entryById = useMemo(() => {
+    const m = new Map();
+    Object.values(entries).forEach(list => list.forEach(e => m.set(String(e.id), e)));
+    return m;
+  }, [entries]);
+  const selected = route.entryId ? (entryById.get(String(route.entryId)) || null) : null;
+  // The system the user is "in": the one in the URL, the open entry's, or
+  // (on screens without one) the last one visited — what Quick add and the
+  // header fall back to, as before.
+  const [lastSystem, setLastSystem]   = useState('Internal Medicine');
+  const routeSystem = route.system || selected?.system || null;
+  useEffect(() => { if (routeSystem) setLastSystem(routeSystem); }, [routeSystem]);
+  const activeSystem = routeSystem || lastSystem;
+  // A click that should land in one system's due queue (Dashboard/Insights
+  // rows) carries that system in the history entry's state; ReviewQueue
+  // reads it once on mount (its initialFilterSystem effect) and App then
+  // clears it, so returning to /review later doesn't start it again.
+  const reviewFilterSystem = view === 'review' ? (location.state?.reviewSystem || '') : '';
   // Navigation (components/nav/AppNavigation.js). Its presentation follows
   // the window's real width (lib/navLayout.js): a drawer on phones, an icon
   // rail plus an overlay panel on tablets and narrow laptops, and a rail plus
@@ -227,12 +234,12 @@ export default function App() {
           if (error) console.error('[auth] code exchange failed:', error.message);
           // Clean the code out of the URL so a refresh can't retry a
           // single-use code (which would error).
-          window.history.replaceState(null, '', window.location.pathname);
+          routerNavigate(window.location.pathname, { replace: true });
         } else if (hasImplicitToken) {
           // Older implicit flow: the client picks this up itself, but give
           // it a moment to finish before we read the session.
           await new Promise(r => setTimeout(r, 100));
-          window.history.replaceState(null, '', window.location.pathname);
+          routerNavigate(window.location.pathname, { replace: true });
         }
       } catch (e) {
         console.error('[auth] OAuth return handling error:', e);
@@ -260,11 +267,33 @@ export default function App() {
   // history) match what's actually on screen instead of quietly diverging
   // from it — a repeated visitor is never one accidental Back tap away
   // from landing back on the marketing page.
+  //
+  // "/" and the old "/app" both become "/dashboard" — or, after a signed-out
+  // deep link sent the visitor through sign-in (Google and the reset email
+  // both return to the site root), the screen they originally asked for.
+  // Unknown paths fall back to the Dashboard too.
+  const rootRedirectedRef = useRef(null);
   useEffect(() => {
-    if (!authLoading && session && pathname === '/') {
-      window.history.replaceState(null, '', '/app');
-      setPathname('/app');
+    // The password-recovery screen owns the URL (its #type=recovery marker)
+    // until the new password is set; leave it alone.
+    if (authLoading || isRecovery) return;
+    if (!session) {
+      // Remember where a signed-out visitor was headed, for after sign-in.
+      // Arriving on the landing page instead starts afresh.
+      if (route.view === 'root' && !location.search) takeReturnTo();
+      else if (!isRecovery) rememberReturnTo(pathname + location.search);
+      return;
     }
+    if (route.view === 'root' || route.alias) {
+      // Once per history entry: a session re-emitted before the redirect
+      // has landed must not redirect again (and lose the return path).
+      if (rootRedirectedRef.current === location.key) return;
+      rootRedirectedRef.current = location.key;
+      routerNavigate(takeReturnTo() || paths.dashboard(), { replace: true });
+      return;
+    }
+    takeReturnTo(); // signed in on the page itself: nothing left to return to
+    if (route.view === 'unknown') routerNavigate(paths.dashboard(), { replace: true });
   }, [authLoading, session, pathname]);
 
   // Stable identity for "who's signed in", used instead of the raw `session`
@@ -333,13 +362,36 @@ export default function App() {
     toastRef.current = setTimeout(() => setToast(null), 3500);
   }, []);
 
+  // ── Moving between screens ────────────────────────────────────────────
+  // go() adds a history entry (remembering where it came from, so a screen's
+  // own Back button can step back instead of piling up entries). Leaving
+  // from inside an overlay (the drawer, a modal) replaces the overlay's own
+  // history entry instead, so Back afterwards skips the closed overlay.
+  const overlayDepth = Array.isArray(location.state?.mbOverlays) ? location.state.mbOverlays.length : 0;
+  const go = useCallback((to, { replace = false, state } = {}) => {
+    const here = location.pathname + location.search;
+    if (to === here && !state) return;
+    const viaOverlay = overlayDepth > 0;
+    routerNavigate(to, {
+      replace: replace || viaOverlay,
+      state: { ...(state || {}), from: (replace && !viaOverlay) ? location.state?.from : here },
+    });
+  }, [location, routerNavigate, overlayDepth]);
+  // A screen's own "back to X": step back in history when that's where we
+  // came from (so Back/Forward stay in order), otherwise swap this screen for
+  // X — e.g. an entry opened straight from a link goes to its system page.
+  const returnTo = useCallback((to) => {
+    if (location.pathname === to) return;
+    if (location.state?.from === to) routerNavigate(-(1 + overlayDepth));
+    else routerNavigate(to, { replace: true, state: { from: location.state?.from } });
+  }, [location, routerNavigate, overlayDepth]);
+
   // Navigation — save scroll before leaving list, restore when returning
   const openEntry = useCallback((entry) => {
-    saveScroll(activeSystem);
-    setSelected(entry);
-    setView('detail');
+    if (view === 'list') saveScroll(activeSystem);
+    go(paths.entry(entry.id));
     closeNavAfterNavigate();
-  }, [activeSystem, saveScroll, closeNavAfterNavigate]);
+  }, [view, activeSystem, saveScroll, closeNavAfterNavigate, go]);
 
   // Set by DetailView while an entry edit has unsaved changes (see its own
   // onDirtyChange comment). The sidebar and every other navigation trigger
@@ -350,35 +402,61 @@ export default function App() {
   // the actual choke point every "go somewhere else" action already routes
   // through.
   const [hasUnsavedEdit, setHasUnsavedEdit] = useState(false);
+  // Set once the user has already confirmed discarding, so the history
+  // blocker below doesn't ask a second time for the same navigation.
+  const discardConfirmedRef = useRef(false);
+  useEffect(() => { if (hasUnsavedEdit) discardConfirmedRef.current = false; }, [hasUnsavedEdit]);
   const confirmDiscardEdit = useCallback(() => {
     if (!hasUnsavedEdit) return true;
     if (!window.confirm('Discard unsaved changes to this entry?')) return false;
+    discardConfirmedRef.current = true;
     setHasUnsavedEdit(false);
     return true;
   }, [hasUnsavedEdit]);
 
+  // The same guard for Back/Forward (and any other route change): leaving
+  // an entry mid-edit asks first. Overlay entries on the same URL never ask.
+  const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }) => {
+    if (!hasUnsavedEdit || currentLocation.pathname === nextLocation.pathname) return false;
+    if (discardConfirmedRef.current) { discardConfirmedRef.current = false; return false; }
+    return true;
+  }, [hasUnsavedEdit]));
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm('Discard unsaved changes to this entry?')) { setHasUnsavedEdit(false); blocker.proceed(); }
+    else blocker.reset();
+  }, [blocker]);
+
   const backToList = useCallback(() => {
     if (!confirmDiscardEdit()) return;
-    setView('list');
-    setSelected(null);
-    // restoreScroll already waits for layout via requestAnimationFrame — no timer needed.
-    restoreScroll(activeSystem);
-  }, [activeSystem, restoreScroll, confirmDiscardEdit]);
+    returnTo(paths.system(activeSystem));
+  }, [activeSystem, confirmDiscardEdit, returnTo]);
+
+  // Back on an entry (any way: its own button, the browser, the phone's
+  // gesture) puts the system list back where it was scrolled to.
+  // restoreScroll already waits for layout via requestAnimationFrame.
+  const prevViewRef = useRef(view);
+  useEffect(() => {
+    if (prevViewRef.current === 'detail' && view === 'list') restoreScroll(activeSystem);
+    prevViewRef.current = view;
+  }, [view]);
 
   const navigate = useCallback((sys, v = 'list') => {
     if (!confirmDiscardEdit()) return;
-    setAS(sys); setView(v); setSearch('');
+    go(pathForView(v, { system: sys }));
+    setSearch('');
     setDifficultyFilter('All'); setPinnedOnly(false);
     setBulkMode(false); setSelected2(new Set());
     closeNavAfterNavigate();
-  }, [confirmDiscardEdit, closeNavAfterNavigate]);
+  }, [confirmDiscardEdit, closeNavAfterNavigate, go]);
 
-  const switchView = useCallback((v) => {
+  const switchView = useCallback((v, state) => {
     if (!confirmDiscardEdit()) return;
-    setView(v);
+    go(pathForView(v, { system: activeSystem }), { state });
     setBulkMode(false); setSelected2(new Set());
     closeNavAfterNavigate();
-  }, [confirmDiscardEdit, closeNavAfterNavigate]);
+  }, [confirmDiscardEdit, closeNavAfterNavigate, go, activeSystem]);
+  const reviewSystem = useCallback((sys) => switchView('review', { reviewSystem: sys }), [switchView]);
 
 
   // Entry handlers
@@ -389,9 +467,9 @@ export default function App() {
       arr.forEach(e => { next[e.system] = [e, ...(next[e.system] || [])]; });
       return next;
     });
-    setView('list');
+    returnTo(paths.system(activeSystem));
     showToast(arr.length > 1 ? `Saved to ${arr.length} systems ✓` : 'Entry saved ✓');
-  }, [showToast]);
+  }, [showToast, returnTo, activeSystem]);
 
   const onDeleted = useCallback((id, system) => {
     setEntries(prev => ({ ...prev, [system]: (prev[system]||[]).filter(e=>e.id!==id) }));
@@ -404,9 +482,9 @@ export default function App() {
       ...prev,
       [updated.system]: (prev[updated.system]||[]).map(e=>e.id===updated.id?updated:e)
     }));
-    // Only refresh the open entry if it IS this entry: a generation that
-    // finishes after the user moved on must not pull them back to it.
-    setSelected(prev => (prev && prev.id === updated.id ? updated : prev));
+    // The open entry is read from `entries` by its id in the URL, so it
+    // refreshes by itself — and a generation that finishes after the user
+    // moved on can't pull them back to it.
   }, []);
 
   // Field patches for an entry's copies in other systems (DetailView shares
@@ -431,24 +509,51 @@ export default function App() {
     const token = takePendingShare();
     if (!token) return;
     setShareToken(token);
-    if (window.location.pathname.startsWith('/s/')) {
-      window.history.replaceState(null, '', '/app');
-      setPathname('/app');
+    if (window.location.pathname.startsWith('/s/')) routerNavigate(paths.dashboard(), { replace: true });
+  }, [session, entriesReady, shareToken, routerNavigate]);
+
+  // An /entry/:id link to an entry that no longer exists: say so and go to
+  // the Dashboard rather than leaving a blank screen.
+  useEffect(() => {
+    if (!entriesReady || route.view !== 'detail' || selected) return;
+    showToast('This entry is no longer available', 'warn');
+    routerNavigate(paths.dashboard(), { replace: true });
+  }, [entriesReady, route.view, selected]);
+
+  // /systems opens the Dashboard with the Systems Explorer on top of it.
+  // (Opened once the URL has become /dashboard, so the explorer's own
+  // history entry sits on top of the Dashboard's.)
+  const [explorerSignal, setExplorerSignal] = useState(0);
+  const explorerPendingRef = useRef(false);
+  useEffect(() => {
+    if (!session) return;
+    if (route.explorer) {
+      explorerPendingRef.current = true;
+      routerNavigate(paths.dashboard(), { replace: true });
+    } else if (explorerPendingRef.current && route.view === 'stats') {
+      explorerPendingRef.current = false;
+      setExplorerSignal(n => n + 1);
     }
-  }, [session, entriesReady, shareToken]);
+  }, [session, pathname]);
+
+  // The review-system hand-off (see reviewFilterSystem) is used once.
+  useEffect(() => {
+    if (!location.state?.reviewSystem) return;
+    const { reviewSystem: _used, ...rest } = location.state;
+    routerNavigate(location.pathname + location.search, { replace: true, state: rest });
+  }, [location.key]);
 
   const closeShare = useCallback(() => setShareToken(null), []);
   const openOwnShared = useCallback((entryId) => {
     setShareToken(null);
     const own = Object.values(entries).flat().find(e => e.id === entryId);
-    if (own) { setAS(own.system); openEntry(own); }
+    if (own) openEntry(own);
     else showToast('This entry is no longer available', 'warn');
   }, [entries, openEntry, showToast]);
   const onSharedSaved = useCallback(({ entry, systems, addedSystem, failedImages, failedDiagrams }) => {
     setShareToken(null);
     if (addedSystem) setUS(systems);
     setEntries(prev => ({ ...prev, [entry.system]: [entry, ...(prev[entry.system] || [])] }));
-    setAS(entry.system);
     openEntry(entry);
     const missed = [
       failedImages ? `${failedImages} image${failedImages !== 1 ? 's' : ''}` : '',
@@ -540,11 +645,15 @@ export default function App() {
     try {
       await saveSystems(session.user.id, list);
       setUS(list);
-      if (!list.find(s=>s.name===activeSystem)) setAS(list[0]?.name||'');
+      if (!list.find(s=>s.name===activeSystem)) {
+        // The open system was removed or renamed: move to the first one.
+        if (route.system) routerNavigate(list[0] ? paths.system(list[0].name) : paths.dashboard(), { replace: true });
+        else setLastSystem(list[0]?.name || '');
+      }
       setManage(false);
       showToast('Systems saved ✓');
     } catch(e) { showToast('Failed: '+e.message, 'err'); }
-  }, [session, activeSystem, showToast]);
+  }, [session, activeSystem, showToast, route.system, routerNavigate]);
 
   // Export / Import
   const exportJSON = () => {
@@ -615,8 +724,10 @@ export default function App() {
     if (detailIndex === -1) return;
     const next = sysEntries[detailIndex + dir];
     if (!next) return;
-    setSelected(next); // already in 'detail' view — no scroll/view change needed
-  }, [detailIndex, sysEntries]);
+    // Swaps this history entry rather than adding one, so Back still goes
+    // to the system list (or wherever the entry was opened from).
+    routerNavigate(paths.entry(next.id), { replace: true, state: { from: location.state?.from } });
+  }, [detailIndex, sysEntries, routerNavigate, location.state]);
 
   const globalResults = useMemo(() => {
     if (!debGlobal.trim()) return [];
@@ -646,9 +757,7 @@ export default function App() {
     userSystems.forEach(s => { m[s.name] = s.color; });
     return m;
   }, [userSystems]);
-  const onGlobalEntryClick = useCallback((e) => {
-    setAS(e.system); openEntry(e);
-  }, [openEntry]);
+  const onGlobalEntryClick = useCallback((e) => { openEntry(e); }, [openEntry]);
 
   // Distinguishes "this system truly has nothing yet" (show the Add First
   // Entry CTA) from "search/filters narrowed it to nothing" (don't — the
@@ -666,6 +775,16 @@ export default function App() {
       reviewed: list.filter(e => e.review_count > 0).length,
     };
   }, [entries, activeSystem]);
+
+  // Back closes what's open on top of the screen before leaving it: the
+  // navigation drawer/overlay panel (not the docked one), select mode on a
+  // system page, and the app-level modals (lib/backStack.js).
+  useBackClose(!!session && sidebarOpen && !navLayout.push, () => setSB(false));
+  useBackClose(bulkMode && view === 'list', () => { setBulkMode(false); setSelected2(new Set()); });
+  useBackClose(showQuickAdd, () => setQuickAdd(false));
+  useBackClose(showManage, () => setManage(false));
+  useBackClose(showSysReview, () => setSysReview(false));
+  useBackClose(!!shareToken, closeShare);
 
   // Recovery takes priority over everything else, including an active
   // session — a recovery-flow sign-in still makes `session` truthy below,
@@ -772,7 +891,8 @@ export default function App() {
         onNavigateView={switchView} onOpenSystem={sys=>navigate(sys,'list')}
         onExport={exportJSON} onImport={()=>importRef.current?.click()}
         onManageSystems={()=>setManage(true)} onLogout={()=>supabase.auth.signOut()}
-        user={session.user} />
+        user={session.user} explorerSignal={explorerSignal}
+        swipeEnabled={isMobile /* phones only (≤768px): swipe to open/close the drawer */} />
 
       {/* Main */}
       <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',minWidth:0}}>
@@ -894,7 +1014,7 @@ export default function App() {
           )}
 
           {(view==='add'||view==='detail') && (
-            <button className="mb-actionbtn-ghost" onClick={()=>{ if(view==='detail') backToList(); else setView('list'); }}
+            <button className="mb-actionbtn-ghost" onClick={()=>{ if(view==='detail') backToList(); else returnTo(paths.system(activeSystem)); }}
               style={{background:t.surface3,color:t.text3,border:`1px solid ${t.border}`,
                 borderRadius:RADIUS.sm+1,padding:'7px 14px',fontSize:FONT.size.base,cursor:'pointer',
                 display:'flex',alignItems:'center',gap:5,
@@ -973,9 +1093,9 @@ export default function App() {
               {view==='cards'  && <FlashCards userId={session.user.id} userSystems={userSystems} />}
               {view==='stats'  && (
                 <Dashboard entries={entries} userSystems={userSystems} userId={session.user.id}
-                  onOpenEntry={e=>{ setAS(e.system); openEntry(e); }}
+                  onOpenEntry={openEntry}
                   onNavigateSystem={sys=>navigate(sys,'list')}
-                  onReviewSystem={sys=>{ setReviewFilterSystem(sys); switchView('review'); }}
+                  onReviewSystem={reviewSystem}
                   onStartReview={()=>switchView('review')}
                   onAddEntry={()=>switchView('add')}
                   onStudyFlashcards={()=>switchView('cards')}
@@ -984,13 +1104,13 @@ export default function App() {
               {view==='insights' && (
                 <Insights entries={entries} userSystems={userSystems} userId={session.user.id}
                   onNavigateSystem={sys=>navigate(sys,'list')}
-                  onReviewSystem={sys=>{ setReviewFilterSystem(sys); switchView('review'); }} />
+                  onReviewSystem={reviewSystem} />
               )}
 
               {view==='add' && (
                 <AddEntry activeSystem={activeSystem} color={color}
                   userId={session.user.id} onSaved={onSaved}
-                  onCancel={()=>setView('list')} userSystems={userSystems} />
+                  onCancel={()=>returnTo(paths.system(activeSystem))} userSystems={userSystems} />
               )}
 
               {view==='detail' && selected && (
@@ -1016,7 +1136,7 @@ export default function App() {
                     bulkMode={bulkMode} setBulkMode={toggleBulkMode}
                     selected2={selected2} toggleSelect={toggleSelect}
                     onOpen={openEntry} onStartBulk={startBulk}
-                    onAdd={()=>{ setView('add'); closeNavAfterNavigate(); }}
+                    onAdd={()=>{ go(paths.addEntry(activeSystem)); closeNavAfterNavigate(); }}
                     onReview={()=>setSysReview(true)}
                     userSystems={userSystems} bulkPin={bulkPin} bulkMove={bulkMove} bulkDelete={bulkDelete}
                     isMobile={isMobile}

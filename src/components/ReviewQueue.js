@@ -36,6 +36,7 @@ import ZoomableImage from './ZoomableImage';
 import useImageDims, { preloadImageDims } from '../lib/useImageDims';
 import { useElementWidth, useViewportHeight } from '../lib/useElementSize';
 import { planReviewLayout, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
+import { useBackClose } from '../lib/backStack';
 
 // Android's own fullscreen notice covers the bottom of the screen for an
 // unknown time; the rating bar is lifted clear of it for this long after
@@ -356,6 +357,9 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // DetailView editor (images/difficulty aren't editable here) — this is
   // meant for a quick typo-level fix mid-review, not a replacement for it.
   const [editingCard, setEditingCard] = useState(false);
+  // Back closes the image lightbox and the card editor first.
+  useBackClose(lightboxIdx !== null, () => setLightboxIdx(null));
+  useBackClose(editingCard, () => setEditingCard(false));
   const [editTitleField, setEditTitleField] = useState('');
   const [editNotesField, setEditNotesField] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -681,6 +685,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // Visual Learning drawer — an overlay on top of this still-mounted
   // session. Closed automatically whenever the card changes.
   const [vlOpen, setVlOpen] = useState(false);
+  useBackClose(vlOpen, () => setVlOpen(false)); // Back closes the Visual Learning drawer
   const openVl = useCallback(() => setVlOpen(true), []);
   const closeVl = useCallback(() => setVlOpen(false), []);
   useEffect(() => { setVlOpen(false); }, [card?.id]);
@@ -929,6 +934,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     try { navigator.keyboard?.unlock?.(); } catch { /* unsupported */ }
     try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch { /* ignore */ }
   }, [endNoticeLift]);
+  useBackClose(fullscreen, exitFullscreen); // Back leaves full screen first
   useEffect(() => {
     const onChange = () => { if (!document.fullscreenElement) { endNoticeLift(); setFullscreen(false); try { navigator.keyboard?.unlock?.(); } catch { /* ignore */ } } };
     document.addEventListener('fullscreenchange', onChange);

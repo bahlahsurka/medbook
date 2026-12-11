@@ -75,6 +75,7 @@ import { IconChevronLeft, IconPause, IconX, IconMaximize, IconMinimize, IconSear
 import CardRenderer, { cardMediaFilenames, cardSideImages } from './CardRenderer';
 import { deckKeyFor, newSessionId, loadSession, saveSession, clearSession } from '../../lib/importedDecks/studySessionStore';
 import { enqueueRating, newRatingId, flushNow, getPendingRating, dropPendingRating, subscribeSynced, mergeOutboxIntoRows } from '../../lib/ratingOutbox';
+import { useBackClose } from '../../lib/backStack';
 
 // Rating strip — name first, interval (t.tokenKey) secondary. Theme tokens,
 // not hardcoded hex: identical to the old hardcoded values in light mode
@@ -234,6 +235,10 @@ export default function StudySession({ deck, userId, onExit }) {
   // to vary independently.
   const [missPause, setMissPause] = useState(null);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  // Back leaves focus mode and closes the lightbox / source entry first.
+  useBackClose(focusMode, () => setFocusMode(false));
+  useBackClose(!!lightboxSrc, () => setLightboxSrc(null));
+  useBackClose(sourceModalOpen, () => setSourceModalOpen(false));
 
   // Clear a pending miss-pause whenever the card actually changes from
   // under it (Previous, a resumed session landing elsewhere) — it only

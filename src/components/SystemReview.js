@@ -23,6 +23,7 @@ import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
+import { useBackClose } from '../lib/backStack';
 
 // Renders notes with the same highlight colours the entry has in its
 // system view. Formatting and highlight colour are composed in ONE pass
@@ -161,6 +162,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   // This session's ratings, by entry id — what Previous undoes.
   const [actions, setActions] = useState({});
   const [lightboxIdx, setLightboxIdx] = useState(null); // index into card.images, or null
+  useBackClose(lightboxIdx !== null, () => setLightboxIdx(null)); // Back closes the lightbox
 
   // Explicit rebuild — from the latest data — so a new session reflects what you
   // just rated instead of replaying it. Always obsoletes any saved session.
@@ -271,6 +273,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   // Visual Learning drawer — overlays this still-mounted session; closed
   // automatically whenever the card changes.
   const [vlOpen, setVlOpen] = useState(false);
+  useBackClose(vlOpen, () => setVlOpen(false)); // Back closes the Visual Learning drawer
   const openVl = useCallback(() => setVlOpen(true), []);
   const closeVl = useCallback(() => setVlOpen(false), []);
   useEffect(() => { setVlOpen(false); }, [card?.id]);
