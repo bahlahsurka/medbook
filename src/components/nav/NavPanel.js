@@ -48,7 +48,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
 
   const row = (s, opts = {}) => (
     <SystemRow key={`${opts.keyPrefix || ''}${s.name}`} t={t} s={s} active={inSystem && activeSystem === s.name}
-      onClick={() => onOpenSystem(s.name)} caption={opts.caption} showProgress={opts.showProgress} />
+      onClick={() => onOpenSystem(s.name)} caption={opts.caption} showProgress={opts.showProgress} isDark={isDark} />
   );
 
   return (
@@ -58,14 +58,14 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
         fontFamily: 'Inter,sans-serif', outline: 'none', boxSizing: 'border-box' }}>
 
       {/* Brand */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '16px 14px 12px 18px', flexShrink: 0 }}>
-        <span aria-hidden style={{ width: 34, height: 34, borderRadius: 10, background: t.accent, color: '#fff', flexShrink: 0,
-          display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 4px 12px -4px ${t.accent}99` }}>
-          <IconPulse size={17} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 12px 12px 16px', flexShrink: 0 }}>
+        <span aria-hidden style={{ width: 36, height: 36, borderRadius: 10, background: t.accent, color: '#fff', flexShrink: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <IconPulse size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: FONT.size.lg, fontWeight: FONT.weight.bold, color: t.text, letterSpacing: -0.2, lineHeight: 1.2 }}>MedBook</div>
-          <div style={{ fontSize: FONT.size.xs, color: t.text4, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ fontSize: FONT.size.lg, fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.25 }}>MedBook</div>
+          <div style={{ fontSize: FONT.size.xs, color: t.text4, fontVariantNumeric: 'tabular-nums', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {entryCount.toLocaleString()} entries
           </div>
         </div>
@@ -87,7 +87,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
         )}
       </div>
 
-      <div className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '0 10px 12px' }}>
+      <div className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '0 12px 12px' }}>
         {/* Main destinations */}
         <nav aria-label="Main" style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 2 }}>
           {NAV_ITEMS.map(item => {
@@ -96,7 +96,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
             return (
               <button key={item.id} type="button" className="mb-nav-btn" onClick={() => onNavigate(item.id)}
                 aria-current={active ? 'page' : undefined}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 42, padding: '0 12px',
+                style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 40, padding: '0 12px',
                   border: 'none', borderRadius: 10, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
                   background: active ? t.navActiveBg : 'transparent', color: active ? t.navActiveText : t.text2,
                   fontSize: FONT.size.md, fontWeight: active ? FONT.weight.semibold : FONT.weight.medium }}>
@@ -112,36 +112,36 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
         </nav>
 
         {/* Systems */}
-        <div style={{ height: 1, background: t.border, margin: '12px 4px 12px' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 4px 8px 8px' }}>
-          <div style={{ flex: 1, fontSize: FONT.size.micro, letterSpacing: 0.9, textTransform: 'uppercase', color: t.text4,
-            fontWeight: FONT.weight.semibold }}>
-            Systems <span style={{ letterSpacing: 0, fontWeight: FONT.weight.medium }}>· {stats.length}</span>
+        <div style={{ height: 1, background: t.border, margin: '12px 0 16px' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 0 8px 12px' }}>
+          <div style={{ flex: 1, fontSize: FONT.size.base, color: t.text2, fontWeight: FONT.weight.semibold }}>
+            Systems <span style={{ marginLeft: 4, fontSize: FONT.size.xs, color: t.text4, fontWeight: FONT.weight.medium,
+              fontVariantNumeric: 'tabular-nums' }}>{stats.length}</span>
           </div>
           <button type="button" className="mb-nav-btn" onClick={() => onOpenExplorer(query)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 10px', border: 'none',
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px', border: 'none',
               borderRadius: 8, background: 'transparent', color: t.navActiveText, cursor: 'pointer', fontFamily: 'inherit',
               fontSize: FONT.size.sm, fontWeight: FONT.weight.semibold }}>
             <IconLayers size={14} /> Explore
           </button>
           <button type="button" className="mb-nav-btn" onClick={onManageSystems} aria-label="Manage systems" title="Manage systems"
-            style={{ ...iconBtn(t, false), width: 30, height: 30 }}>
+            style={{ ...iconBtn(t, false), width: 32, height: 32 }}>
             <IconSettings size={14} />
           </button>
         </div>
 
-        <label style={{ position: 'relative', display: 'block', margin: '0 4px 10px' }}>
+        <label style={{ position: 'relative', display: 'block', margin: '0 0 12px' }}>
           <span className="mb-sr-only">Find a system</span>
-          <IconSearch size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: t.text4, pointerEvents: 'none' }} />
+          <IconSearch size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: t.text4, pointerEvents: 'none' }} />
           <input className="mb-nav-input" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onSearchKey}
             placeholder="Find a system" type="search" enterKeyHint="go" autoComplete="off" spellCheck={false}
-            style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 30px 0 32px', borderRadius: 10,
+            style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 32px 0 34px', borderRadius: 10,
               border: `1px solid ${t.border}`, background: t.surface2, color: t.text, fontFamily: 'inherit',
               fontSize: FONT.size.base, outline: 'none', transition: `border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}` }} />
           {query && (
             <button type="button" onClick={() => setQuery('')} aria-label="Clear search"
               style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 28, height: 28,
-                border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 7,
+                border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 8,
                 display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <IconX size={13} />
             </button>
@@ -156,8 +156,8 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
                 {matches.map(s => row(s, { showProgress: s.count > 0 }))}
               </>
             ) : (
-              <div style={{ padding: '14px 12px', fontSize: FONT.size.sm, color: t.text4, lineHeight: 1.5 }}>
-                No system matches “{query.trim()}”.
+              <div style={{ padding: '12px', fontSize: FONT.size.sm, color: t.text4, lineHeight: 1.5 }}>
+                No system matches “{query.trim()}”
               </div>
             )
           ) : (
@@ -187,8 +187,8 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
       {/* Account footer — phones only; with a rail, the rail's own theme and
           account buttons sit right beside this panel. */}
       {mode === 'phone' && (
-      <div style={{ flexShrink: 0, borderTop: `1px solid ${t.border}`, padding: '10px 10px 12px', display: 'flex',
-        alignItems: 'center', gap: 6 }}>
+      <div style={{ flexShrink: 0, borderTop: `1px solid ${t.border}`, padding: '8px 12px 12px', display: 'flex',
+        alignItems: 'center', gap: 8 }}>
         <button ref={accountBtn} type="button" className="mb-nav-btn"
           onClick={() => setAccount(a => (a ? null : accountBtn.current.getBoundingClientRect()))}
           aria-haspopup="menu" aria-expanded={!!account} aria-label="Account, data and settings"
@@ -205,8 +205,8 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
         </button>
         <button type="button" className="mb-nav-btn" onClick={toggleTheme}
           aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} title={isDark ? 'Light mode' : 'Dark mode'}
-          style={{ ...iconBtn(t, false), width: 40, height: 40 }}>
-          <ThemeGlyph isDark={isDark} size={17} />
+          style={{ ...iconBtn(t, false), width: 44, height: 44 }}>
+          <ThemeGlyph isDark={isDark} size={18} />
         </button>
       </div>
       )}
@@ -219,20 +219,20 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
 }
 
 function iconBtn(t, on) {
-  return { width: 34, height: 34, borderRadius: 9, border: 'none', cursor: 'pointer', flexShrink: 0, padding: 0,
+  return { width: 36, height: 36, borderRadius: 8, border: 'none', cursor: 'pointer', flexShrink: 0, padding: 0,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     background: on ? t.navActiveBg : 'transparent', color: on ? t.navActiveText : t.text3 };
 }
 
 function GroupLabel({ t, children }) {
   return (
-    <div style={{ padding: '4px 12px 6px', fontSize: FONT.size.xs, color: t.text4, fontWeight: FONT.weight.medium }}>{children}</div>
+    <div style={{ padding: '4px 12px', fontSize: FONT.size.xs, color: t.text4, fontWeight: FONT.weight.medium }}>{children}</div>
   );
 }
 
 // One system in the panel's list: colour dot, name, due, entry count, and
 // (in All systems) a thin progress line; Recently studied shows when instead.
-function SystemRow({ t, s, active, onClick, caption, showProgress }) {
+function SystemRow({ t, s, active, onClick, caption, showProgress, isDark }) {
   const status = systemStatus(s);
   const pct = progressPct(s);
   return (
@@ -240,9 +240,9 @@ function SystemRow({ t, s, active, onClick, caption, showProgress }) {
       aria-current={active ? 'page' : undefined}
       aria-label={`${s.name}: ${s.count} entries${s.dueCount ? `, ${s.dueCount} due` : ''}${status === 'completed' ? ', all reviewed' : ''}`}
       style={{ display: 'block', width: '100%', padding: '8px 12px', border: 'none', borderRadius: 10, cursor: 'pointer',
-        textAlign: 'left', fontFamily: 'inherit', background: active ? `${s.color}1c` : 'transparent', marginBottom: 1,
+        textAlign: 'left', fontFamily: 'inherit', background: active ? `${s.color}1c` : 'transparent', marginBottom: 2,
         boxShadow: active ? `inset 3px 0 0 ${s.color}` : 'none' }}>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span aria-hidden style={{ width: 8, height: 8, borderRadius: 4, background: s.color, flexShrink: 0,
           opacity: s.count ? 1 : 0.45 }} />
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -255,9 +255,9 @@ function SystemRow({ t, s, active, onClick, caption, showProgress }) {
             flexShrink: 0 }}>{s.count}</span>
         )}
       </span>
-      {caption && <span style={{ display: 'block', marginTop: 2, paddingLeft: 17, fontSize: FONT.size.xs, color: t.text4 }}>{caption}</span>}
+      {caption && <span style={{ display: 'block', marginTop: 2, paddingLeft: 16, fontSize: FONT.size.xs, color: t.text4 }}>{caption}</span>}
       {showProgress && s.count > 0 && (
-        <span style={{ display: 'block', marginTop: 7, paddingLeft: 17 }}><ProgressBar t={t} pct={pct} color={s.color} /></span>
+        <span style={{ display: 'block', marginTop: 8, paddingLeft: 16 }}><ProgressBar t={t} pct={pct} color={s.color} isDark={isDark} /></span>
       )}
     </button>
   );

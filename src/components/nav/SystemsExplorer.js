@@ -203,8 +203,7 @@ function gridStyle(full) {
 
 function SectionLabel({ t, children }) {
   return (
-    <div style={{ fontSize: FONT.size.micro, letterSpacing: 0.9, textTransform: 'uppercase', color: t.text4,
-      fontWeight: FONT.weight.semibold, margin: '6px 2px 10px' }}>{children}</div>
+    <div style={{ fontSize: FONT.size.sm, color: t.text3, fontWeight: FONT.weight.medium, margin: '8px 2px 8px' }}>{children}</div>
   );
 }
 
@@ -236,7 +235,7 @@ function SystemCard({ t, isDark, s, active, onClick }) {
       <span style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
         {s.count > 0 ? (
           <>
-            <span style={{ flex: 1 }}><ProgressBar t={t} pct={pct} color={s.color} height={4} /></span>
+            <span style={{ flex: 1 }}><ProgressBar t={t} pct={pct} color={s.color} height={4} isDark={isDark} /></span>
             <span style={{ fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.semibold, fontVariantNumeric: 'tabular-nums',
               minWidth: 30, textAlign: 'right' }}>{pct}%</span>
           </>

@@ -8,6 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RADIUS, FONT, MOTION, Z } from '../../lib/theme';
 import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout } from '../../lib/icons';
+import { softBarFill } from '../../lib/colorContrast';
 
 export const NAV_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 export const NAV_MS = 260;
@@ -117,21 +118,24 @@ export function RailTooltip({ tip, t }) {
 }
 
 // ── Atoms ───────────────────────────────────────────────────────────────────
+// A due count as quiet accent text (not a bordered pill): it repeats down
+// every row of the systems list, so it should read, not shout.
 export function DuePill({ t, count, strong }) {
   if (!count) return null;
   return (
-    <span style={{ fontSize: FONT.size.micro, fontWeight: FONT.weight.semibold, lineHeight: 1.5, color: t.navActiveText,
-      background: strong ? t.navActiveBg : 'transparent', border: `1px solid ${strong ? 'transparent' : t.navActiveBorder}`,
-      borderRadius: RADIUS.pill, padding: '0 7px', flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+    <span style={{ fontSize: FONT.size.xs, fontWeight: strong ? FONT.weight.semibold : FONT.weight.medium, lineHeight: 1.5,
+      color: t.navActiveText, flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
       {count} due
     </span>
   );
 }
 
-export function ProgressBar({ t, pct, color, height = 3 }) {
+// Thin coverage line. The fill is the system's colour drawn softly
+// (softBarFill), so a whole list of them reads as identity, not a rainbow.
+export function ProgressBar({ t, pct, color, height = 3, isDark = false }) {
   return (
     <div aria-hidden style={{ height, background: t.surface3, borderRadius: height, overflow: 'hidden' }}>
-      <div style={{ height: '100%', width: `${pct > 0 ? Math.max(3, pct) : 0}%`, background: color, borderRadius: height,
+      <div style={{ height: '100%', width: `${pct > 0 ? Math.max(3, pct) : 0}%`, background: softBarFill(color, isDark), borderRadius: height,
         transition: `width ${MOTION.slow} ${MOTION.ease}` }} />
     </div>
   );
