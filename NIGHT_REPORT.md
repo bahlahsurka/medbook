@@ -7,7 +7,8 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
 1. #133 Phase 1: bug sweep. Independent; touches 3 small files.
 2. #134 Phase 2: landing SEO. Independent of #133. It changes `vercel.json`, `sw.js` and the build script.
 3. Phase 3 screen PRs, in this order (each is based on `master` on its own):
-   - #136 3.1 Entry page (read + edit): done
+   - #136 3.1 Entry page (read + edit): done, redone after your feedback
+   - #140 Visual Learning redesign (extra, from your feedback): done; stacked on #136
    - #137 3.2 Systems overview + System page: done
    - #138 3.3 System Review: done
    - #139 3.4 Add Entry + Quick Add: done
@@ -110,27 +111,42 @@ First Contentful Paint went from 9.1 s to 2.0 s.
 
 These screens were already designed, not heavy slop, so each one gets a polish pass: fix what the audit found and keep the layout and behaviour. Shared tokens in `lib/theme.js` are not changed.
 
-### 3.1 Entry page (read + edit): done
+### 3.1 Entry page (read + edit): done, redone after your feedback
 
 - **PR #136:** https://github.com/bahlahsurka/medbook/pull/136
-- **Preview:** https://medbook-dnifohhds-bahlah-s-projects.vercel.app
-- **Screenshots:** `docs/night-run/entry/` (before | after, at phone, tablet and laptop, light and dark)
+- **Preview:** https://medbook-4ccgzycom-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/entry/`
+
+**Changed (v2, structural):**
+- The notes are now the page: no card, a page header, a 28–40px title, and 18px notes at a 720px measure.
+- The toolbar has pills (Mark reviewed, Edit, Highlight) plus quiet icons.
+- Key points and Flashcards form one "Study tools" panel. Visual learning is its own card.
+- Edit mode mirrors the read view.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+**Risks:**
+- On phones the order changes: Flashcards now sits above Visual learning.
+- The 44px touch minimum makes chips taller on phones.
+
+### Visual Learning redesign (extra, from your feedback): done
+
+- **PR #140:** https://github.com/bahlahsurka/medbook/pull/140 (stacked on #136; merge #136 first)
+- **Preview:** https://medbook-otjqsu11j-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/visual/`
 
 **Changed:**
-- Section headers and edit-form labels are now sentence case, 13–14px, with 16px icons; they were uppercase and tracked.
-- The edit form's system-colour gradient and glow are gone: it is a plain card now.
-- On touch screens every button is a 44px target, and the image remove badge has a 44px hit area.
+- Format tabs with pictograms replace the dropdown.
+- Ghost actions, icon-only on narrow phones.
+- A graph-paper stage running edge to edge on phones.
+- A bottom floating zoom pill that respects the iPhone safe area.
+- Visual Summary uses category tags instead of full colour fills.
+- Sentence-case labels.
 
 **Verified:**
-- Jest 851/851, with one test regex updated for the new "Key points" label.
+- Jest 851/851; two tests moved from the select to the tabs.
 - The build compiles.
-- No console errors.
-
-**Risks:** the 44px minimum applies to all buttons on the entry page on coarse-pointer devices. Compact chips there are taller on phones.
-
-**Decisions:**
-- I kept the system colour on Save, since it marks the system.
-- I kept the "Save Changes" wording, because tests and users know it.
+- No console errors on the entry page or in the Review Queue drawer.
 
 ### 3.2 Systems overview + System page: done
 
