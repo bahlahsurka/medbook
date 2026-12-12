@@ -587,6 +587,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     .mb-sr-btn:hover:not(:disabled) { filter: brightness(0.97); }
     body.medbook-dark .mb-sr-btn:hover:not(:disabled) { filter: brightness(1.15); }
     .mb-sr-btn:active:not(:disabled) { transform: scale(0.96); }
+    @media (pointer: coarse) { .mb-sr-btn { min-height: 44px; min-width: 44px; } }
     .mb-sr-content { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.xl}px; align-items:start; }
     @media (min-width:${BREAKPOINT.tablet}px) {
       .mb-sr-content.has-side { grid-template-columns:minmax(0,1fr) 280px; gap:${SPACE.xl2}px; }
@@ -660,13 +661,13 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
           </div>
           <div style={{display:'flex',alignItems:'center',gap:6}}>
           <button className="mb-sr-btn" onClick={goPrev} disabled={idx===0} title="Previous card" aria-label="Previous card"
-            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.sm,opacity:idx===0?.4:1,
-            width:30,height:30,cursor:idx===0?'default':'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
+            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.circle,opacity:idx===0?.4:1,
+            width:36,height:36,cursor:idx===0?'default':'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
             <IconChevronLeft size={14} />
           </button>
           <button className="mb-sr-btn" onClick={()=>setEnded(true)} title="End session" aria-label="End session"
-            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.sm,
-            width:30,height:30,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
+            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.circle,
+            width:36,height:36,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
             <IconX size={14} />
           </button>
           </div>
@@ -687,18 +688,15 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
           <div className={`mb-sr-content${showSide?' has-side':''}${showSide && cardHasImages?' has-images':''}`}>
             <div className="mb-sr-card-col" style={showSide?undefined:{maxWidth:620,margin:'0 auto',width:'100%'}}>
 
-              {/* Card — the same colour-tinted wash + colour-matched glow
-                  shadow treatment as ReviewQueue.js's card, instead of a
-                  flat bordered rectangle. */}
+              {/* Card — a plain raised surface: the content carries the colour. */}
               <div key={idx} style={{
-                background:`linear-gradient(180deg, ${color}12 0%, ${t.surface} 180px)`,
+                background:t.surface,
                 border:`1px solid ${t.border}`, borderRadius:RADIUS.xl2, padding:SPACE.xl,
-                boxShadow:`0 20px 40px -18px ${color}45, ${elevation(t,'sm')}`, marginBottom:SPACE.md }}>
+                boxShadow:elevation(t,'sm'), marginBottom:SPACE.md }}>
 
                 <div style={{display:'flex',gap:8,marginBottom:SPACE.lg,flexWrap:'wrap',alignItems:'center'}}>
                   <span style={{width:7,height:7,borderRadius:RADIUS.circle,background:dc,flexShrink:0}} />
-                  <span style={{fontSize:FONT.size.xs,fontWeight:FONT.weight.bold,letterSpacing:.6,
-                    textTransform:'uppercase',color:dc}}>{card.difficulty}</span>
+                  <span style={{fontSize:FONT.size.sm,fontWeight:FONT.weight.semibold,color:dc}}>{card.difficulty}</span>
                   {card.review_count>0 && (
                     <span style={{fontSize:FONT.size.xs,color:t.text4}}>· Reviewed {card.review_count}×</span>
                   )}
@@ -748,8 +746,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
               <div className="mb-sr-side-col">
                 {cardHasImages && (
                   <div style={{marginBottom: cardHasKeyPoints ? SPACE.xl : 0}}>
-                    <div style={{fontSize:FONT.size.xs,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.bold,
-                      textTransform:'uppercase',marginBottom:10}}>
+                    <div style={{fontSize:FONT.size.md,color:t.text2,fontWeight:FONT.weight.semibold,marginBottom:SPACE.md}}>
                       Images
                     </div>
                     <div style={{display:'flex',flexDirection:'column',gap:12}}>
@@ -771,8 +768,8 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
               and a long one keeps the buttons reachable without hunting. */}
           {flipped ? (
             <div className="mb-sr-ratingbar" style={{position:'sticky',bottom:0,background:t.surface,marginTop:SPACE.lg}}>
-              <div style={{fontSize:FONT.size.xs,color:t.text4,fontWeight:FONT.weight.semibold,
-                textAlign:'center',marginBottom:SPACE.sm+2,letterSpacing:.4}}>
+              <div style={{fontSize:FONT.size.sm,color:t.text3,fontWeight:FONT.weight.medium,
+                textAlign:'center',marginBottom:SPACE.md}}>
                 How well did you know this?
               </div>
               <RatingStrip onRate={rate} intervals={previews} showHints />
