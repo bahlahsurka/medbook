@@ -1357,13 +1357,12 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-skip:hover { color:${rt.text}; background:${rt.surfaceQuiet}; }
 
     .mb-rq-rate { position:relative; min-height:64px; padding:${SPACE.sm}px ${SPACE.xs}px; display:flex; flex-direction:column;
-      align-items:center; justify-content:center; gap:2px; background:${rt.surfaceRaised}; border:1px solid ${rt.border};
+      align-items:center; justify-content:center; gap:2px; background:var(--tone-bg); border:1px solid var(--tone-border);
       border-radius:10px; cursor:pointer; font-family:${SANS};
-      transition:background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
-    .mb-rq-rate:hover { background:var(--tone-bg); border-color:var(--tone); }
-    .mb-rq-ratelabel { display:inline-flex; align-items:center; gap:6px; font-size:${FONT.size.md}; font-weight:${FONT.weight.semibold}; color:${rt.text}; }
-    .mb-rq-ratemark { width:8px; height:8px; border-radius:50%; background:var(--tone); }
-    .mb-rq-rateint { font-size:${FONT.size.xs}; color:${rt.text3}; font-variant-numeric:tabular-nums; }
+      transition:filter ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+    .mb-rq-rate:hover { border-color:var(--tone); filter:brightness(${isDark ? 1.15 : 0.97}); }
+    .mb-rq-ratelabel { font-size:${FONT.size.md}; font-weight:${FONT.weight.semibold}; color:var(--tone); }
+    .mb-rq-rateint { font-size:${FONT.size.xs}; color:var(--tone); opacity:.8; font-variant-numeric:tabular-nums; }
     .mb-rq-ratekey { position:absolute; top:6px; right:6px; min-width:18px; height:18px; }
     .mb-rq-rate:focus-visible, .mb-rq-reveal:focus-visible, .mb-rq-skip:focus-visible { outline:2px solid ${rt.accent}; outline-offset:2px; }
     @media (pointer:coarse) { .mb-rq-ratekey, .mb-rq-reveal .mb-rq-kbd { display:none; } }
@@ -1962,18 +1961,15 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             <div style={{ fontSize:FONT.size.sm, color:rt.text3, textAlign:'center', marginBottom:SPACE.sm }}>
               How well did you know this?
             </div>
-            {/* Four quiet buttons; each answer's colour lives in a small
-                mark and its label, the next interval sits underneath, and
-                the keyboard key is shown as a keycap (not on touch screens). */}
+            {/* Four colour-blocked buttons (red, amber, blue, green), the
+                next interval underneath, and the keyboard key shown as a
+                keycap (not on touch screens). */}
             <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:SPACE.sm }}>
               {RATINGS.map(r => (
                 <button key={r.key} className="mb-rq-rate mb-rq-btn" onClick={()=>rate(r.key)}
                   aria-label={`${r.label}, next review in ${previews[r.key]}`}
-                  style={{ '--tone': toneColor[r.tone], '--tone-bg': toneBg[r.tone] }}>
-                  <span className="mb-rq-ratelabel">
-                    <span aria-hidden className="mb-rq-ratemark" />
-                    {r.label}
-                  </span>
+                  style={{ '--tone': toneColor[r.tone], '--tone-bg': toneBg[r.tone], '--tone-border': `${toneColor[r.tone]}40` }}>
+                  <span className="mb-rq-ratelabel">{r.label}</span>
                   <span className="mb-rq-rateint">{previews[r.key]}</span>
                   <kbd className="mb-rq-kbd mb-rq-ratekey" aria-hidden>{RATING_KEYS[r.key]}</kbd>
                 </button>
