@@ -41,7 +41,7 @@ export default function StudyByTimePicker({ t, userId, system, scopeLabel, onSta
   return (
     <div onClick={onClose} style={{ position:'fixed', inset:0, background:t.overlay, zIndex:300,
       display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
-      <div onClick={e=>e.stopPropagation()} style={{ background:t.surface, borderRadius:14, padding:20,
+      <div onClick={e=>e.stopPropagation()} style={{ background:t.surface, borderRadius:20, padding:20,
         maxWidth:380, width:'100%', boxShadow:`0 8px 32px ${t.shadowStrong}`, fontFamily:'Inter,sans-serif' }}>
         <div style={{ fontSize:fs(15), fontWeight:700, color:t.text, marginBottom:4 }}>Study by time</div>
         <div style={{ fontSize:fs(12.5), color:t.text4, marginBottom:16 }}>{scopeLabel}</div>
@@ -59,7 +59,7 @@ export default function StudyByTimePicker({ t, userId, system, scopeLabel, onSta
                   display:'flex', justifyContent:'space-between', alignItems:'center',
                   background: isDefault ? t.navActiveBg : t.surface2,
                   border:`1px solid ${isDefault ? t.navActiveBorder : t.border}`,
-                  borderRadius:10, padding:'12px 14px', cursor: n===0 ? 'default' : 'pointer', opacity: n===0 ? .5 : 1,
+                  borderRadius:16, padding:'12px 14px', cursor: n===0 ? 'default' : 'pointer', opacity: n===0 ? .5 : 1,
                   fontFamily:'Inter,sans-serif', textAlign:'left', width:'100%' }}>
                   <span style={{ fontSize:fs(14), fontWeight:700, color:t.text }}>{m} min</span>
                   <span style={{ fontSize:fs(12.5), color:t.text3, textAlign:'right' }}>

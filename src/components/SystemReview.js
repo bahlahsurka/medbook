@@ -485,7 +485,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   if (entries.length === 0) return (
     <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:14,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>📋</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>No entries in {system}</div>
         <div style={{fontSize:fs(14),color:t.text3,marginBottom:20}}>Add some entries first.</div>
@@ -501,7 +501,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   if (resumeChoice === null) return (
     <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:14,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>↩️</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>Resume your last session?</div>
         <div style={{fontSize:fs(14),color:t.text3,marginBottom:20}}>
@@ -525,7 +525,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   if (total === 0) return (
     <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:14,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>✅</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>All caught up in {system}</div>
         <div style={{fontSize:fs(14),color:t.text3,marginBottom:6}}>
@@ -547,7 +547,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   if (done || ended) return (
     <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:14,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>{done?'✅':'⏸️'}</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>
           {done?'Session complete!':'Session ended'}
@@ -601,7 +601,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     }
     .mb-sr-scroll { scrollbar-width:thin; scrollbar-color:${t.borderStrong} transparent; }
     .mb-sr-scroll::-webkit-scrollbar { width:8px; }
-    .mb-sr-scroll::-webkit-scrollbar-thumb { background:${t.borderStrong}; border-radius:8px; }
+    .mb-sr-scroll::-webkit-scrollbar-thumb { background:${t.borderStrong}; border-radius:14px; }
     /* Tablet/laptop + revealed card with images: wider modal, text left (45%),
        images right (55%) shown as close to their real size as fits. */
     .mb-sr-img { width:100%; max-height:240px; }
@@ -816,6 +816,6 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
 }
 
 function B(bg, color='#fff') {
-  return {background:bg,color,border:'none',borderRadius:8,padding:'10px 20px',
+  return {background:bg,color,border:'none',borderRadius:14,padding:'10px 20px',
     fontSize:fs(13),fontWeight:600,cursor:'pointer',fontFamily:'Inter,sans-serif'};
 }

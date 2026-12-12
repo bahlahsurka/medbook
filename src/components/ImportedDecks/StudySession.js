@@ -722,7 +722,7 @@ export default function StudySession({ deck, userId, onExit }) {
     return () => window.removeEventListener('resize', onResize);
   }, [measureHeight]);
 
-  const B = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 10,
+  const B = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 16,
     padding: '14px 10px', fontSize: fs(13), fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter,sans-serif' });
 
   // Explicit "Resume Study?" choice — shown only when there's real
@@ -802,7 +802,7 @@ export default function StudySession({ deck, userId, onExit }) {
   const iconBtnStyle = (extra = {}) => ({
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     flexShrink: 0, padding: 0,
-    background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 8,
+    background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 14,
     color: t.text3, cursor: 'pointer', ...extra,
   });
 
@@ -1001,7 +1001,7 @@ export default function StudySession({ deck, userId, onExit }) {
                           style={{ position: 'fixed', inset: 0, zIndex: 15 }} />
                         <div className="mb-ss-flagpop" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 20,
                           display: 'flex', alignItems: 'center', gap: 6, padding: '8px 9px',
-                          background: t.surface, border: `1px solid ${t.border}`, borderRadius: 10,
+                          background: t.surface, border: `1px solid ${t.border}`, borderRadius: 16,
                           boxShadow: `0 8px 24px ${t.shadowStrong}`, whiteSpace: 'nowrap' }}>
                           {FLAGS.map(f => (
                             <button key={f} onClick={() => setFlag(f)} title={card.flag === f ? `Clear flag (${FLAG_NAMES[f]})` : FLAG_NAMES[f]}
@@ -1056,7 +1056,7 @@ export default function StudySession({ deck, userId, onExit }) {
         </div>
       </div>
 
-      {err && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 8,
+      {err && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 14,
         padding: '10px 14px', fontSize: fs(13), color: t.danger, marginBottom: 10, flexShrink: 0 }}>{err}</div>}
 
       {card && note && model && (
@@ -1084,7 +1084,7 @@ export default function StudySession({ deck, userId, onExit }) {
           per the brief ("Study text >= 16px"). */}
       {card && deck.isOwnCards && (
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: t.surface,
-          border: `1px solid ${t.border}`, borderRadius: 12, padding: '22px 20px',
+          border: `1px solid ${t.border}`, borderRadius: 18, padding: '22px 20px',
           display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
           <div style={{ fontSize: fs(12), color: t.text4, fontWeight: 700, textTransform: 'uppercase',
             letterSpacing: .6, marginBottom: 10 }}>Question</div>
@@ -1111,12 +1111,12 @@ export default function StudySession({ deck, userId, onExit }) {
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={() => setSourceModalOpen(true)} style={{
               flex: 1, background: t.navActiveBg, border: `1px solid ${t.navActiveBorder}`, color: t.navActiveText,
-              borderRadius: 12, padding: '14px 10px', fontSize: fs(14), fontWeight: 700, cursor: 'pointer',
+              borderRadius: 18, padding: '14px 10px', fontSize: fs(14), fontWeight: 700, cursor: 'pointer',
               fontFamily: 'Inter,sans-serif' }}>
               Source
             </button>
             <button onClick={continueAfterMiss} style={{
-              flex: 1, background: t.accent, color: '#fff', border: 'none', borderRadius: 12,
+              flex: 1, background: t.accent, color: '#fff', border: 'none', borderRadius: 18,
               padding: '14px 10px', fontSize: fs(14), fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
               Continue →
             </button>
@@ -1124,7 +1124,7 @@ export default function StudySession({ deck, userId, onExit }) {
         ) : !revealed ? (
           // Large single tap target — the primary touch action (Phase L4).
           <button onClick={() => setRevealed(true)} className="mb-ss-showanswer" style={{
-            width: '100%', background: t.accent, color: '#fff', border: 'none', borderRadius: 12,
+            width: '100%', background: t.accent, color: '#fff', border: 'none', borderRadius: 18,
             padding: '14px 10px', fontSize: fs(14.5), fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
             Show Answer
           </button>
@@ -1134,7 +1134,7 @@ export default function StudySession({ deck, userId, onExit }) {
           // buttons with gaps between them. Name is the primary label;
           // the interval sits underneath, smaller and dimmer — secondary
           // information, per the brief.
-          <div style={{ display: 'flex', borderRadius: 12, overflow: 'hidden', boxShadow: `0 1px 3px ${t.shadow}` }}>
+          <div style={{ display: 'flex', borderRadius: 18, overflow: 'hidden', boxShadow: `0 1px 3px ${t.shadow}` }}>
             {RATINGS.map(([key, label, tokenKey], i) => (
               <button key={key} className="mb-ss-ratebtn" onClick={() => rate(key)}
                 style={{
@@ -1174,7 +1174,7 @@ export default function StudySession({ deck, userId, onExit }) {
             <IconX size={16} />
           </button>
           <img src={lightboxSrc} alt="" onClick={(e) => e.stopPropagation()} style={{
-            maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 6,
+            maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 10,
             boxShadow: '0 8px 40px rgba(0,0,0,0.5)', cursor: 'default',
           }} />
         </div>

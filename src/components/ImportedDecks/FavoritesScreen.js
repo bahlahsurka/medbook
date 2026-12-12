@@ -114,7 +114,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
         </div>
         {totalCount > 0 && (
           <button className="mb-fav-btn" onClick={onStudy} style={{
-            background: t.accent, color: '#fff', border: 'none', borderRadius: 8,
+            background: t.accent, color: '#fff', border: 'none', borderRadius: 14,
             padding: '9px 16px', fontSize: fs(13), fontWeight: 600, cursor: 'pointer',
             fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 6 }}>
             <IconPlay size={11} /> Study Favorites
@@ -132,7 +132,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
         @media (prefers-reduced-motion: reduce) { .mb-fav-btn, .mb-fav-row { transition: none !important; } }
       `}</style>
 
-      {err && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 8,
+      {err && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 14,
         padding: '10px 14px', fontSize: fs(13), color: t.danger, marginBottom: 14 }}>{err}</div>}
 
       {totalCount > 0 && (
@@ -141,12 +141,12 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
             <IconSearch size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: t.text4 }} />
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search favorites…"
               style={{ width: '100%', boxSizing: 'border-box', background: t.surface2, border: `1px solid ${t.borderStrong}`,
-                borderRadius: 8, color: t.text, padding: '9px 12px 9px 30px', fontSize: fs(13.5), outline: 'none',
+                borderRadius: 14, color: t.text, padding: '9px 12px 9px 30px', fontSize: fs(13.5), outline: 'none',
                 fontFamily: 'Inter,sans-serif' }} />
           </div>
           {deckOptions.length > 1 && (
             <select value={deckId} onChange={e => setDeckId(e.target.value)}
-              style={{ background: t.surface2, border: `1px solid ${t.borderStrong}`, borderRadius: 8,
+              style={{ background: t.surface2, border: `1px solid ${t.borderStrong}`, borderRadius: 14,
                 color: t.text, padding: '9px 10px', fontSize: fs(13), fontFamily: 'Inter,sans-serif', maxWidth: 200 }}>
               <option value="">All decks</option>
               {deckOptions.map(d => <option key={d.id} value={d.id}>{d.display_name}</option>)}
@@ -154,7 +154,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
           )}
           {tagOptions.length > 0 && (
             <select value={tag} onChange={e => setTag(e.target.value)}
-              style={{ background: t.surface2, border: `1px solid ${t.borderStrong}`, borderRadius: 8,
+              style={{ background: t.surface2, border: `1px solid ${t.borderStrong}`, borderRadius: 14,
                 color: t.text, padding: '9px 10px', fontSize: fs(13), fontFamily: 'Inter,sans-serif' }}>
               <option value="">All tags</option>
               {tagOptions.map(tg => <option key={tg} value={tg}>{tg}</option>)}
@@ -169,7 +169,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
         // Section 6's exact required copy — not a generic "empty database"
         // message, and no dashboard-style illustration/stats around it.
         <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-          <div style={{ width: 48, height: 48, borderRadius: 14, background: t.surface2,
+          <div style={{ width: 48, height: 48, borderRadius: 20, background: t.surface2,
             display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <IconStar size={20} style={{ color: t.text4 }} />
           </div>
@@ -211,7 +211,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
 function FavoriteRow({ card, t, onOpen, onStudyOne, onRemove }) {
   const preview = stripHtml(card.sort_field || (card.fields || [])[0] || '').slice(0, 100);
   return (
-    <div className="mb-fav-row" style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 9,
+    <div className="mb-fav-row" style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 14,
       borderLeft: card.flag ? `4px solid ${FLAG_COLORS[card.flag]}` : `1px solid ${t.border}`,
       padding: '11px 12px', boxShadow: `0 1px 2px ${t.shadow}`,
       display: 'flex', alignItems: 'flex-start', gap: 10 }}>
@@ -225,20 +225,20 @@ function FavoriteRow({ card, t, onOpen, onStudyOne, onRemove }) {
           )}
           {(card.tags || []).slice(0, 3).map(tg => (
             <span key={tg} style={{ fontSize: fs(10), color: t.text4, background: t.surface3,
-              borderRadius: 8, padding: '1px 7px' }}>{tg}</span>
+              borderRadius: 14, padding: '1px 7px' }}>{tg}</span>
           ))}
         </div>
       </button>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
         <button className="mb-fav-btn" onClick={onStudyOne} title="Study this card" aria-label="Study this card"
           style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text3,
-            borderRadius: 7, width: 28, height: 28, cursor: 'pointer',
+            borderRadius: 10, width: 28, height: 28, cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <IconPlay size={10} />
         </button>
         <button className="mb-fav-btn" onClick={onRemove} title="Remove favorite" aria-label="Remove favorite"
           style={{ background: t.surface2, border: `1px solid ${t.border}`, color: '#eab308',
-            borderRadius: 7, width: 28, height: 28, cursor: 'pointer',
+            borderRadius: 10, width: 28, height: 28, cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <IconStar size={13} filled />
         </button>
@@ -283,7 +283,7 @@ function FavoritePreviewModal({ t, card, onClose }) {
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: t.overlay, zIndex: 250,
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 14, padding: 20,
+      <div onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 20, padding: 20,
         maxWidth: 520, width: '100%', boxShadow: `0 8px 32px ${t.shadowStrong}`, fontFamily: 'Inter,sans-serif' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <span style={{ fontSize: fs(13), fontWeight: 700, color: t.text, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -299,7 +299,7 @@ function FavoritePreviewModal({ t, card, onClose }) {
           ? <CardRenderer card={card} note={note} model={model} resolvedMedia={resolvedMedia} revealed={revealed} />
           : <div style={{ padding: '20px 0', textAlign: 'center', color: t.text4, fontSize: fs(13) }}>Loading…</div>}
         <button onClick={() => setRevealed(p => !p)} style={{ marginTop: 12, width: '100%',
-          background: t.accent, color: '#fff', border: 'none', borderRadius: 8, padding: '10px 16px',
+          background: t.accent, color: '#fff', border: 'none', borderRadius: 14, padding: '10px 16px',
           fontSize: fs(13), fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
           {revealed ? 'Hide Answer' : 'Show Answer'}
         </button>

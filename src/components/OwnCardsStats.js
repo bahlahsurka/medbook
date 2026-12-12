@@ -86,7 +86,7 @@ export default function OwnCardsStats({ userId, onExit }) {
     return { totalAllTime, countByDay, streak, retentionPct, matureCount: matureRows.length, breakdown, hasAnyData: rows.length > 0 };
   }, [stats, last7Days]);
 
-  const card = { background: t.surface, border: `1px solid ${t.border}`, borderRadius: 12,
+  const card = { background: t.surface, border: `1px solid ${t.border}`, borderRadius: 18,
     padding: 18, boxShadow: `0 1px 2px ${t.shadow}` };
   const capLabel = { fontSize: fs(11), color: t.text4, letterSpacing: .6, fontWeight: 700, textTransform: 'uppercase' };
 
@@ -98,7 +98,7 @@ export default function OwnCardsStats({ userId, onExit }) {
           <div style={{ fontSize: fs(13), color: t.text3, marginTop: 2 }}>How My Cards studying is actually going.</div>
         </div>
         <button onClick={onExit} style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text2,
-          borderRadius: 8, padding: '8px 14px', fontSize: fs(13), fontWeight: 600, cursor: 'pointer',
+          borderRadius: 14, padding: '8px 14px', fontSize: fs(13), fontWeight: 600, cursor: 'pointer',
           fontFamily: 'Inter,sans-serif' }}>
           ← Back
         </button>
@@ -180,7 +180,7 @@ export default function OwnCardsStats({ userId, onExit }) {
             <div style={{ ...capLabel, marginBottom: 10 }}>Rating breakdown: last 90 days</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 8 }}>
               {Object.entries(RATING_META).map(([key, meta]) => (
-                <div key={key} style={{ background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 8,
+                <div key={key} style={{ background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 14,
                   padding: '10px 12px', textAlign: 'center' }}>
                   <div style={{ width: 8, height: 8, borderRadius: '50%', background: t[meta.tokenKey], margin: '0 auto 6px' }} />
                   <div style={{ fontSize: fs(18), fontWeight: 700, color: t.text }}>{derived.breakdown[key]}</div>

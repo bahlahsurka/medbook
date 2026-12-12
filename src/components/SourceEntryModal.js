@@ -43,7 +43,7 @@ export default function SourceEntryModal({ t, entryId, userId, onClose }) {
   return (
     <div style={{ position:'fixed', inset:0, background:t.overlay, zIndex:400,
       display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
-      <div style={{ background:t.appBg, borderRadius:14, width:'100%', maxWidth:760, height:'min(88vh, 900px)',
+      <div style={{ background:t.appBg, borderRadius:20, width:'100%', maxWidth:760, height:'min(88vh, 900px)',
         boxShadow:`0 8px 40px ${t.shadowStrong}`, display:'flex', flexDirection:'column', overflow:'hidden' }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
           padding:'12px 16px', borderBottom:`1px solid ${t.border}`, flexShrink:0 }}>

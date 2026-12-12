@@ -1204,7 +1204,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
        Graphite surfaces, one blue accent, sentence-case labels. Panels
        share one radius (14) and padding (20/24); controls share 8. */
     .mb-rq-ov { max-width:1120px; margin:0 auto; display:flex; flex-direction:column; gap:${SPACE.lg}px; padding-bottom:${SPACE.xl4}px; }
-    .mb-rq-panel { background:${rt.surface}; border:1px solid ${rt.border}; border-radius:14px; padding:${SPACE.xl}px ${SPACE.xl2}px; min-width:0; }
+    .mb-rq-panel { background:${rt.surface}; border:1px solid ${rt.border}; border-radius:28px; padding:${SPACE.xl}px ${SPACE.xl2}px; min-width:0; }
     .mb-rq-paneltitle { font-size:${FONT.size.md}; font-weight:${FONT.weight.semibold}; color:${rt.text}; margin-bottom:${SPACE.lg}px; }
     .mb-rq-eyebrow { font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; color:${rt.text3}; margin-bottom:${SPACE.xs}px; }
     .mb-rq-bigfig { font-size:${fs(56)}; font-weight:${FONT.weight.semibold}; color:${rt.text}; line-height:1; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
@@ -1214,14 +1214,15 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-today { display:flex; align-items:center; gap:${SPACE.xl2}px; padding:${SPACE.xl2}px ${SPACE.xl3}px; }
     .mb-rq-today-main { flex:1; min-width:0; }
     .mb-rq-start { margin-top:${SPACE.xl}px; height:44px !important; padding:0 ${SPACE.xl2}px !important; }
-    .mb-rq-resume { display:flex; align-items:center; gap:${SPACE.md}px; flex-wrap:wrap; padding:${SPACE.lg}px ${SPACE.xl}px;
-      box-shadow:inset 3px 0 0 ${rt.accent}; }
+    .mb-rq-resume { display:flex; align-items:center; gap:${SPACE.md}px; flex-wrap:wrap; padding:${SPACE.md}px ${SPACE.md}px ${SPACE.md}px ${SPACE.xl2}px;
+      border-radius:999px; border-color:${rt.accentBorder}; background:${rt.accentBg}; }
+    @media (max-width:560px) { .mb-rq-resume { border-radius:24px; padding:${SPACE.lg}px ${SPACE.xl}px; } }
 
     .mb-rq-primary { display:inline-flex; align-items:center; justify-content:center; gap:${SPACE.sm}px; height:40px; padding:0 ${SPACE.lg}px;
-      background:${rt.accent}; color:#fff; border:none; border-radius:${RADIUS.md}px; font-family:${SANS}; font-size:${FONT.size.base};
+      background:${rt.accent}; color:#fff; border:none; border-radius:999px; font-family:${SANS}; font-size:${FONT.size.base};
       font-weight:${FONT.weight.semibold}; cursor:pointer; white-space:nowrap; }
     .mb-rq-ghost { height:40px; padding:0 ${SPACE.lg}px; background:transparent; color:${rt.text2}; border:1px solid ${rt.border};
-      border-radius:${RADIUS.md}px; font-family:${SANS}; font-size:${FONT.size.base}; font-weight:${FONT.weight.medium}; cursor:pointer; }
+      border-radius:999px; font-family:${SANS}; font-size:${FONT.size.base}; font-weight:${FONT.weight.medium}; cursor:pointer; }
     .mb-rq-ghost:hover { background:${rt.surfaceQuiet}; }
     .mb-rq-link { background:none; border:none; padding:${SPACE.xs}px 0; color:${rt.accent}; font-family:${SANS};
       font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; cursor:pointer; }
@@ -1239,26 +1240,26 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
 
     /* Segmented control: one sunken track, the chosen option a raised step. */
     .mb-rq-seg { display:inline-flex; max-width:100%; overflow-x:auto; scrollbar-width:none; background:${rt.surfaceSunken};
-      border-radius:10px; padding:2px; gap:2px; }
+      border-radius:999px; padding:3px; gap:2px; }
     .mb-rq-seg::-webkit-scrollbar { display:none; }
-    .mb-rq-seg button { flex-shrink:0; height:36px; padding:0 ${SPACE.md}px; border:none; border-radius:${RADIUS.md}px; background:transparent;
+    .mb-rq-seg button { flex-shrink:0; height:36px; padding:0 ${SPACE.lg}px; border:none; border-radius:999px; background:transparent;
       color:${rt.text3}; font-family:${SANS}; font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; cursor:pointer;
       font-variant-numeric:tabular-nums; transition:background ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}; }
     .mb-rq-seg button:hover:not([aria-pressed="true"]) { color:${rt.text}; }
     .mb-rq-seg button[aria-pressed="true"] { background:${rt.surfaceRaised}; color:${rt.text}; font-weight:${FONT.weight.semibold};
       box-shadow:0 1px 2px ${rt.shadow}, 0 0 0 1px ${rt.border}; }
-    .mb-rq-num { width:88px; height:40px; box-sizing:border-box; padding:0 ${SPACE.md}px; border:1px solid ${rt.border}; border-radius:${RADIUS.md}px;
+    .mb-rq-num { width:96px; height:42px; box-sizing:border-box; padding:0 ${SPACE.lg}px; border:1px solid ${rt.border}; border-radius:999px;
       background:transparent; color:${rt.text}; font-family:${SANS}; font-size:${FONT.size.sm}; outline:none; }
 
     /* Systems checklist: name, colour dot, how many are waiting. */
     .mb-rq-colhead { font-size:${FONT.size.xs}; color:${rt.text4}; width:32px; text-align:right; }
     .mb-rq-syslist { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
-    .mb-rq-sysrow { display:flex; align-items:center; gap:${SPACE.sm + 2}px; min-height:40px; padding:0 ${SPACE.sm}px; border:none;
-      border-radius:${RADIUS.md}px; background:transparent; cursor:pointer; font-family:${SANS}; text-align:left;
+    .mb-rq-sysrow { display:flex; align-items:center; gap:${SPACE.sm + 2}px; min-height:40px; padding:0 ${SPACE.md}px; border:none;
+      border-radius:999px; background:transparent; cursor:pointer; font-family:${SANS}; text-align:left;
       transition:background ${MOTION.fast} ${MOTION.ease}; }
     .mb-rq-sysrow:hover { background:${rt.surfaceQuiet}; }
     .mb-rq-sysrow[aria-pressed="true"] { background:${rt.accentBg}; }
-    .mb-rq-check { width:16px; height:16px; box-sizing:border-box; border-radius:5px; border:1.5px solid ${rt.borderRich}; flex-shrink:0;
+    .mb-rq-check { width:18px; height:18px; box-sizing:border-box; border-radius:50%; border:1.5px solid ${rt.borderRich}; flex-shrink:0;
       display:flex; align-items:center; justify-content:center; color:#fff; }
     .mb-rq-sysrow[aria-pressed="true"] .mb-rq-check { background:${rt.accent}; border-color:${rt.accent}; }
     .mb-rq-sysname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:${FONT.size.base}; color:${rt.text2}; }
@@ -1268,10 +1269,10 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     /* The card stack. */
     .mb-rq-stack { position:relative; width:200px; height:136px; flex-shrink:0; margin-right:${SPACE.sm}px; }
     .mb-rq-stackcard { position:absolute; left:16px; bottom:8px; width:156px; height:100px; box-sizing:border-box; border:1px solid;
-      border-radius:8px; box-shadow:0 1px 2px ${rt.shadow}, 0 6px 14px -8px ${rt.shadowRich};
+      border-radius:16px; box-shadow:0 1px 2px ${rt.shadow}, 0 6px 14px -8px ${rt.shadowRich};
       transform:translate(var(--dx), var(--dy)) rotate(var(--rot)); transform-origin:50% 100%;
       animation:mb-rq-stack-in 520ms cubic-bezier(0.22,1,0.36,1) backwards; }
-    .mb-rq-stacktab { position:absolute; top:-6px; width:26px; height:8px; border-radius:3px 3px 0 0; }
+    .mb-rq-stacktab { position:absolute; top:-6px; width:28px; height:8px; border-radius:6px 6px 0 0; }
     @keyframes mb-rq-stack-in { from { opacity:0; transform:translate(0, 10px) rotate(0deg); } }
     @media (max-width:560px) {
       .mb-rq-today { padding:${SPACE.xl}px; gap:${SPACE.md}px; }
@@ -1285,7 +1286,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     /* Compact Start bar on phones once the main button is out of view. */
     .mb-rq-startbar { position:fixed; left:${SPACE.md}px; right:${SPACE.md}px; bottom:calc(${SPACE.md}px + env(safe-area-inset-bottom));
       z-index:${Z.fab}; display:flex; align-items:center; gap:${SPACE.md}px; padding:${SPACE.sm}px ${SPACE.sm}px ${SPACE.sm}px ${SPACE.lg}px;
-      background:${rt.surfaceRaised}; border:1px solid ${rt.border}; border-radius:14px;
+      background:${rt.surfaceRaised}; border:1px solid ${rt.border}; border-radius:999px;
       box-shadow:0 8px 24px -12px ${rt.shadowRich}; animation:medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
     @media (min-width:${BREAKPOINT.tablet}px) { .mb-rq-startbar { display:none; } }
 
@@ -1339,31 +1340,31 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
 
     /* The review card: an index card with its system's tab. */
     .mb-rq-card { position:relative; margin-top:6px; background:${rt.surfaceRaised};
-      border:1px solid ${rt.border}; border-radius:14px; padding:${SPACE.xl2 + 4}px; min-height:240px; box-sizing:border-box;
+      border:1px solid ${rt.border}; border-radius:32px; padding:${SPACE.xl3}px; box-sizing:border-box;
       box-shadow:0 1px 2px ${rt.shadow}, 0 16px 36px -24px ${rt.shadowRich}; }
-    .mb-rq-cardtab { position:absolute; top:-6px; left:${SPACE.xl2 + 4}px; width:40px; height:6px; border-radius:4px 4px 0 0; }
-    @media (max-width:560px) { .mb-rq-card { padding:${SPACE.xl}px; } .mb-rq-cardtab { left:${SPACE.xl}px; } }
+    .mb-rq-cardtab { position:absolute; top:-6px; left:${SPACE.xl3 + 8}px; width:44px; height:7px; border-radius:8px 8px 0 0; }
+    @media (max-width:560px) { .mb-rq-card { padding:${SPACE.xl2}px; border-radius:28px; } .mb-rq-cardtab { left:${SPACE.xl2 + 8}px; } }
 
-    .mb-rq-kbd { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 5px;
-      box-sizing:border-box; border:1px solid ${rt.border}; border-bottom-width:2px; border-radius:5px; background:${rt.surface};
+    .mb-rq-kbd { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 6px;
+      box-sizing:border-box; border:1px solid ${rt.border}; border-bottom-width:2px; border-radius:7px; background:${rt.surface};
       color:${rt.text3}; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:${FONT.size.micro}; font-weight:${FONT.weight.medium}; }
     .mb-rq-reveal { width:100%; height:52px; display:flex; align-items:center; justify-content:center; gap:${SPACE.sm}px;
-      background:${rt.surfaceQuiet}; border:1px dashed ${rt.borderRich}; border-radius:10px; color:${rt.text2};
+      background:${rt.surfaceQuiet}; border:1px solid ${rt.border}; border-radius:999px; color:${rt.text2};
       font-family:${SANS}; font-size:${FONT.size.md}; font-weight:${FONT.weight.medium}; cursor:pointer;
       transition:background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}; }
     .mb-rq-reveal:hover { background:${rt.surfaceSunken}; border-color:${rt.accent}; }
     .mb-rq-skip { background:none; border:none; padding:${SPACE.sm}px ${SPACE.md}px; color:${rt.text3}; font-family:${SANS};
-      font-size:${FONT.size.sm}; cursor:pointer; border-radius:${RADIUS.md}px; }
+      font-size:${FONT.size.sm}; cursor:pointer; border-radius:999px; }
     .mb-rq-skip:hover { color:${rt.text}; background:${rt.surfaceQuiet}; }
 
     .mb-rq-rate { position:relative; min-height:64px; padding:${SPACE.sm}px ${SPACE.xs}px; display:flex; flex-direction:column;
       align-items:center; justify-content:center; gap:2px; background:var(--tone-bg); border:1px solid var(--tone-border);
-      border-radius:10px; cursor:pointer; font-family:${SANS};
+      border-radius:999px; cursor:pointer; font-family:${SANS};
       transition:filter ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
     .mb-rq-rate:hover { border-color:var(--tone); filter:brightness(${isDark ? 1.15 : 0.97}); }
     .mb-rq-ratelabel { font-size:${FONT.size.md}; font-weight:${FONT.weight.semibold}; color:var(--tone); }
     .mb-rq-rateint { font-size:${FONT.size.xs}; color:var(--tone); opacity:.8; font-variant-numeric:tabular-nums; }
-    .mb-rq-ratekey { position:absolute; top:6px; right:6px; min-width:18px; height:18px; }
+    .mb-rq-ratekey { position:absolute; top:50%; right:14px; transform:translateY(-50%); min-width:18px; height:18px; }
     .mb-rq-rate:focus-visible, .mb-rq-reveal:focus-visible, .mb-rq-skip:focus-visible { outline:2px solid ${rt.accent}; outline-offset:2px; }
     @media (pointer:coarse) { .mb-rq-ratekey, .mb-rq-reveal .mb-rq-kbd { display:none; } }
     @media (max-width:480px) { .mb-rq-ratekey { display:none; } }
@@ -1576,7 +1577,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     return (
       <div className="mb-rq-fade" style={{ maxWidth:480, margin:'0 auto', textAlign:'center', paddingTop:'12vh', fontFamily:SANS }}>
         <style>{localCss}</style>
-        <div style={{ width:52, height:52, borderRadius:RADIUS.xl2,
+        <div style={{ width:52, height:52, borderRadius:RADIUS.circle,
           background: done ? rt.successBg : rt.surfaceQuiet,
           border:`1px solid ${done ? rt.successBorder : rt.border}`,
           display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 18px' }}>
@@ -1669,7 +1670,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     const btn = (disabled) => ({
       background: large ? rt.surface : 'none', border: large ? `1px solid ${rt.border}` : 'none',
       color: disabled ? rt.text4 : (large ? rt.text2 : rt.text3), opacity: disabled ? .45 : 1,
-      padding: 0, width: size, height: size, borderRadius: large ? RADIUS.md : RADIUS.sm,
+      padding: 0, width: size, height: size, borderRadius: RADIUS.pill, // round, not square
       cursor: disabled ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
     });
     const icon = large ? 18 : 13;
@@ -1770,7 +1771,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
           animation:`medbook-scrim-in ${MOTION.normal} ${MOTION.ease}` }}
           onClick={cancelEditCard}>
           <div onClick={e=>e.stopPropagation()} style={{ background:rt.surface, border:`1px solid ${rt.borderRich}`,
-            borderRadius:RADIUS.xl2, padding:SPACE.xl, width:'100%', maxWidth:480, maxHeight:'85vh', overflowY:'auto',
+            borderRadius:28, padding:SPACE.xl2, width:'100%', maxWidth:480, maxHeight:'85vh', overflowY:'auto',
             boxShadow:`0 24px 48px -20px ${rt.shadowRich}`, fontFamily:SANS, boxSizing:'border-box' }}>
             <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:SPACE.lg }}>
               <div style={{ fontSize:FONT.size.md, fontWeight:FONT.weight.semibold, color:rt.text }}>Quick edit</div>
@@ -1782,28 +1783,28 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             <label style={{ display:'block', fontSize:FONT.size.sm, color:rt.text2,
               fontWeight:FONT.weight.medium, marginBottom:6 }}>Title</label>
             <input value={editTitleField} onChange={e=>setEditTitleField(e.target.value)} style={{
-              width:'100%', background:rt.surfaceSunken, border:`1px solid ${rt.border}`, borderRadius:RADIUS.md,
-              color:rt.text, padding:'10px 12px', fontSize:FONT.size.md, outline:'none', boxSizing:'border-box',
+              width:'100%', background:rt.surfaceSunken, border:`1px solid ${rt.border}`, borderRadius:RADIUS.pill,
+              color:rt.text, padding:'10px 16px', fontSize:FONT.size.md, outline:'none', boxSizing:'border-box',
               fontFamily:SANS, marginBottom:SPACE.md }} />
 
             <label style={{ display:'block', fontSize:FONT.size.sm, color:rt.text2,
               fontWeight:FONT.weight.medium, marginBottom:6 }}>Notes</label>
             <textarea value={editNotesField} onChange={e=>setEditNotesField(e.target.value)} rows={8} style={{
-              width:'100%', background:rt.surfaceSunken, border:`1px solid ${rt.border}`, borderRadius:RADIUS.md,
-              color:rt.text, padding:'10px 12px', fontSize:FONT.size.md, outline:'none', boxSizing:'border-box',
+              width:'100%', background:rt.surfaceSunken, border:`1px solid ${rt.border}`, borderRadius:20,
+              color:rt.text, padding:'12px 16px', fontSize:FONT.size.md, outline:'none', boxSizing:'border-box',
               fontFamily:SANS, resize:'vertical', marginBottom:SPACE.md }} />
 
             {editErr && <div style={{ color:rt.due, fontSize:FONT.size.sm, marginBottom:SPACE.md }}>{editErr}</div>}
 
             <div style={{ display:'flex', justifyContent:'flex-end', gap:8 }}>
               <button onClick={cancelEditCard} disabled={savingEdit} style={{
-                background:'none', border:`1px solid ${rt.border}`, color:rt.text2, borderRadius:RADIUS.md,
-                padding:'9px 16px', fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, cursor:'pointer', fontFamily:SANS }}>
+                background:'none', border:`1px solid ${rt.border}`, color:rt.text2, borderRadius:RADIUS.pill,
+                padding:'9px 18px', fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, cursor:'pointer', fontFamily:SANS }}>
                 Cancel
               </button>
               <button onClick={saveEditCard} disabled={savingEdit} style={{
-                background:rt.accent, border:'none', color:'#fff', borderRadius:RADIUS.md,
-                padding:'9px 16px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, cursor:'pointer', fontFamily:SANS,
+                background:rt.accent, border:'none', color:'#fff', borderRadius:RADIUS.pill,
+                padding:'9px 18px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, cursor:'pointer', fontFamily:SANS,
                 opacity:savingEdit?.7:1 }}>
                 {savingEdit ? 'Saving…' : 'Save'}
               </button>

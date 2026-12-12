@@ -350,13 +350,13 @@ export default function SystemHome({
         .mb-sh-search::placeholder { color: ${t.text4}; }
         @keyframes mb-sh-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
         .mb-sh-card { position: relative; display: flex; align-items: center; min-width: 0; cursor: pointer; outline: none;
-          background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 12px;
+          background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 18px;
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
           animation: mb-sh-in 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
           transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-mark { position: absolute; left: 6px; top: 26%; bottom: 26%; width: 3px; border-radius: 2px;
           opacity: ${isDark ? 0.55 : 0.45}; pointer-events: none; }
-        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #fff;
+        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: #fff;
           box-shadow: inset 0 0 0 1px ${t.border}; }
         .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
         .mb-sh-ambient { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;

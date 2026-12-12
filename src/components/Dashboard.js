@@ -394,7 +394,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           .mb-db-forecast { padding: 0 0 0 ${SPACE.xl2}px; border-top: none; border-left: 1px solid ${t.border}; }
         }
         .mb-db-primary, .mb-db-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-          min-height: 44px; padding: 0 18px; border-radius: 10px; cursor: pointer; font-size: ${FONT.size.base};
+          min-height: 44px; padding: 0 18px; border-radius: 16px; cursor: pointer; font-size: ${FONT.size.base};
           font-weight: ${FONT.weight.semibold};
           transition: filter ${MOTION.fast} ${MOTION.ease}, background-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
         .mb-db-primary { background: ${t.accent}; color: #fff; border: 1px solid transparent; }
@@ -427,10 +427,10 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-db-systems { padding: ${SPACE.xl}px ${SPACE.xl}px ${SPACE.sm}px; }
         .mb-db-systems-head { display: flex; align-items: center; justify-content: space-between; gap: ${SPACE.md}px;
           flex-wrap: wrap; margin-bottom: ${SPACE.lg}px; }
-        .mb-db-seg { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: ${isDark ? 'rgba(255,255,255,0.05)' : t.surface3};
+        .mb-db-seg { display: flex; gap: 2px; padding: 2px; border-radius: 16px; background: ${isDark ? 'rgba(255,255,255,0.05)' : t.surface3};
           overflow-x: auto; max-width: 100%; scrollbar-width: none; }
         .mb-db-segbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
-          min-height: 32px; padding: 0 10px; border-radius: 8px; border: none; background: transparent; cursor: pointer;
+          min-height: 32px; padding: 0 10px; border-radius: 14px; border: none; background: transparent; cursor: pointer;
           font-size: ${FONT.size.sm}; font-weight: ${FONT.weight.medium}; color: ${t.text3};
           transition: background-color ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}; }
         .mb-db-segbtn::before { content: ''; position: absolute; inset: -6px 0; }
@@ -447,7 +447,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-db-th { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 0;
           min-height: 28px; cursor: pointer; font-size: ${FONT.size.sm}; font-weight: ${FONT.weight.medium}; }
         .mb-db-th:hover { color: ${t.text} !important; }
-        .mb-db-row { position: relative; min-height: 48px; padding: 0 ${SPACE.sm}px; border-radius: 8px;
+        .mb-db-row { position: relative; min-height: 48px; padding: 0 ${SPACE.sm}px; border-radius: 14px;
           font-size: ${FONT.size.sm}; transition: background-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-db-row + .mb-db-row { box-shadow: inset 0 1px 0 ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(17,24,39,0.06)'}; }
         .mb-db-row:hover { background: ${t.surface2}; box-shadow: none; }
@@ -457,7 +457,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           font-size: ${FONT.size.base}; font-weight: ${FONT.weight.medium}; }
         div.mb-db-name { cursor: default; }
         .mb-db-col-due { display: flex; justify-content: flex-end; }
-        .mb-db-duebtn { min-width: 44px; min-height: 32px; padding: 0 10px; border-radius: 8px; border: none; cursor: pointer;
+        .mb-db-duebtn { min-width: 44px; min-height: 32px; padding: 0 10px; border-radius: 14px; border: none; cursor: pointer;
           background: transparent; color: ${t.navActiveText}; font-size: ${FONT.size.base}; font-weight: ${FONT.weight.semibold};
           font-variant-numeric: tabular-nums; text-align: right; position: relative;
           transition: background-color ${MOTION.fast} ${MOTION.ease}; }
@@ -483,10 +483,10 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         }
         .mb-db-recent .mb-db-h2 { padding: 0 ${SPACE.sm}px; }
         .mb-db-entry { display: flex; align-items: center; gap: ${SPACE.md}px; width: 100%; min-height: 60px;
-          padding: ${SPACE.sm}px; border: none; border-radius: 10px; background: none; cursor: pointer; text-align: left;
+          padding: ${SPACE.sm}px; border: none; border-radius: 16px; background: none; cursor: pointer; text-align: left;
           transition: background-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-db-entry:hover { background: ${t.surface2}; }
-        .mb-db-thumb { width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0; overflow: hidden;
+        .mb-db-thumb { width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0; overflow: hidden;
           display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px ${t.border}; }
         .mb-db-thumb img { width: 100%; height: 100%; object-fit: cover; display: block;
           ${isDark ? 'filter: brightness(0.9) contrast(0.95);' : ''} }

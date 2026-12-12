@@ -151,7 +151,7 @@ export default function ImportWizard({ userId, onClose, onImported }) {
     } catch (e) { setErr(e.message || 'Retry failed'); }
   };
 
-  const B = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 8,
+  const B = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 14,
     padding: '12px 22px', fontSize: fs(14), fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter,sans-serif' });
 
   return (
@@ -200,7 +200,7 @@ function PickStep({ t, B, err, onClose, fileInputRef, onPick }) {
         onDragOver={e => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={e => { e.preventDefault(); setDragOver(false); onPick(e.dataTransfer.files?.[0]); }}
-        style={{ border: `2px dashed ${dragOver ? t.accent : t.borderStrong}`, borderRadius: 12,
+        style={{ border: `2px dashed ${dragOver ? t.accent : t.borderStrong}`, borderRadius: 18,
           padding: '40px 20px', textAlign: 'center', cursor: 'pointer',
           background: dragOver ? t.navActiveBg : t.surface2, marginBottom: 16,
           transition: 'all .15s' }}>
@@ -213,7 +213,7 @@ function PickStep({ t, B, err, onClose, fileInputRef, onPick }) {
       <input ref={fileInputRef} type="file" accept=".apkg" style={{ display: 'none' }}
         onChange={e => onPick(e.target.files?.[0])} />
 
-      {err && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 8,
+      {err && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 14,
         padding: '10px 14px', fontSize: fs(13), color: t.danger, marginBottom: 14 }}>{err}</div>}
 
       <button onClick={onClose} style={{ ...B(t.surface3, t.text2), width: '100%' }}>Cancel</button>
@@ -254,7 +254,7 @@ function OptionsStep({ t, B, file, resumed, importMedia, setImportMedia, onBack,
       </div>
 
       {resumed && (
-        <div style={{ background: t.navActiveBg, border: `1px solid ${t.navActiveBorder}`, borderRadius: 8,
+        <div style={{ background: t.navActiveBg, border: `1px solid ${t.navActiveBorder}`, borderRadius: 14,
           padding: '9px 12px', fontSize: fs(12), color: t.navActiveText, marginBottom: 16, lineHeight: 1.5 }}>
           Picked up where you left off. This file was still waiting after the last attempt was interrupted.
         </div>
@@ -288,8 +288,8 @@ function UploadingStep({ t, B, file, pct, onCancel }) {
     <>
       <div style={{ fontSize: fs(17), fontWeight: 700, color: t.text, marginBottom: 4 }}>Uploading…</div>
       <div style={{ fontSize: fs(12.5), color: t.text4, marginBottom: 20 }}>{file?.name}</div>
-      <div style={{ height: 8, background: t.surface3, borderRadius: 6, marginBottom: 10, overflow: 'hidden' }}>
-        <div style={{ height: '100%', background: t.accent, borderRadius: 6,
+      <div style={{ height: 8, background: t.surface3, borderRadius: 10, marginBottom: 10, overflow: 'hidden' }}>
+        <div style={{ height: '100%', background: t.accent, borderRadius: 10,
           width: `${pct}%`, transition: 'width .2s' }} />
       </div>
       <div style={{ fontSize: fs(13), color: t.text3, marginBottom: 20 }}>{pct}%</div>
@@ -346,13 +346,13 @@ function ProcessingStep({ t, B, job, onClose, onNudge }) {
       )}
 
       {looksStalled && (
-        <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 8,
+        <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 14,
           padding: '10px 14px', fontSize: fs(12.5), color: t.danger, marginBottom: 14, lineHeight: 1.6 }}>
           No progress in a couple of minutes. The background hand-off may have dropped.
           Tap Resume below; whatever's already imported is safe either way.
         </div>
       )}
-      {nudgeErr && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 8,
+      {nudgeErr && <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 14,
         padding: '10px 14px', fontSize: fs(12.5), color: t.danger, marginBottom: 14 }}>{nudgeErr}</div>}
 
       <div style={{ fontSize: fs(11.5), color: t.text4, lineHeight: 1.6, marginBottom: 18 }}>
@@ -396,7 +396,7 @@ function FailedStep({ t, B, job, err, onRetry, onClose }) {
           Stopped at: {STAGE_LABEL[job.status] || job.status}
         </div>
       )}
-      <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 8,
+      <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 14,
         padding: '10px 14px', fontSize: fs(13), color: t.danger, marginBottom: 18, lineHeight: 1.6 }}>
         {message}
       </div>

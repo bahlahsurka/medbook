@@ -100,7 +100,9 @@ export const SPACE = { xs:4, sm:8, md:12, lg:16, xl:20, xl2:24, xl3:32, xl4:40, 
 
 // Corner radii. `circle`/`pill` are the two special-cased shapes (avatars,
 // dots, badges) that don't belong on the linear scale.
-export const RADIUS = { sm:6, md:8, lg:10, xl:14, xl2:20, pill:999, circle:'50%' };
+// Softly rounded throughout (controls are pills — see the global rule in
+// public/index.html — and cards/panels use the larger steps here).
+export const RADIUS = { sm:12, md:16, lg:20, xl:24, xl2:28, pill:999, circle:'50%' };
 
 // Type scale + weight/line-height ramp. Replaces one-off sizes like 10.5,
 // 12.5, 13.5 that crept in from ad hoc tweaks.

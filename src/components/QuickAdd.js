@@ -40,7 +40,7 @@ export default function QuickAdd({ userId, activeSystem, userSystems, color, onS
   const sys = userSystems.find(s => s.name === system);
   const sysColor = sys?.color || color;
 
-  const inp = { width:'100%', border:`1px solid ${t.borderStrong}`, borderRadius:8,
+  const inp = { width:'100%', border:`1px solid ${t.borderStrong}`, borderRadius:14,
     padding:'12px', fontSize:fs(15), outline:'none', boxSizing:'border-box',
     fontFamily:'Inter,sans-serif', color:t.text, background:t.surface2 };
 
@@ -74,7 +74,7 @@ export default function QuickAdd({ userId, activeSystem, userSystems, color, onS
           <div style={{ display:'flex', gap:8 }}>
             {DIFFICULTY.map(d => (
               <button key={d} onClick={()=>setDiff(d)} style={{
-                flex:1, padding:'9px 4px', borderRadius:6, border:`1px solid ${diff===d?DIFF_COLOR[d]:t.border}`,
+                flex:1, padding:'9px 4px', borderRadius:10, border:`1px solid ${diff===d?DIFF_COLOR[d]:t.border}`,
                 background:diff===d?`${DIFF_COLOR[d]}12`:t.surface,
                 color:diff===d?DIFF_COLOR[d]:t.text3,
                 fontSize:fs(12), fontWeight:600, cursor:'pointer', fontFamily:'Inter,sans-serif'
@@ -90,7 +90,7 @@ export default function QuickAdd({ userId, activeSystem, userSystems, color, onS
 
           <button onClick={save} disabled={saving} style={{
             background:saving?'#93c5fd':sysColor, color:'#fff', border:'none',
-            borderRadius:10, padding:'14px', fontSize:fs(15), fontWeight:600,
+            borderRadius:16, padding:'14px', fontSize:fs(15), fontWeight:600,
             cursor:saving?'not-allowed':'pointer', fontFamily:'Inter,sans-serif'
           }}>
             {saving ? 'Saving…' : '✓ Save Entry'}

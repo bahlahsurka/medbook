@@ -77,7 +77,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           {full && (
             <button type="button" className="mb-nav-btn" onClick={onClose} aria-label="Back"
-              style={{ width: 38, height: 38, borderRadius: 10, border: 'none', background: 'transparent', color: t.text2,
+              style={{ width: 38, height: 38, borderRadius: 16, border: 'none', background: 'transparent', color: t.text2,
                 cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: -8 }}>
               <IconChevronLeft size={20} />
             </button>
@@ -91,7 +91,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
           </div>
           {!full && (
             <button type="button" className="mb-nav-btn" onClick={onClose} aria-label="Close systems explorer" title="Close (Esc)"
-              style={{ width: 38, height: 38, borderRadius: 10, border: 'none', background: 'transparent', color: t.text3,
+              style={{ width: 38, height: 38, borderRadius: 16, border: 'none', background: 'transparent', color: t.text3,
                 cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <IconX size={18} />
             </button>
@@ -109,13 +109,13 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
                 else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
               }}
               placeholder="Search systems" autoComplete="off" spellCheck={false} enterKeyHint="go"
-              style={{ width: '100%', boxSizing: 'border-box', height: 44, padding: '0 36px 0 40px', borderRadius: 12,
+              style={{ width: '100%', boxSizing: 'border-box', height: 44, padding: '0 36px 0 40px', borderRadius: 18,
                 border: `1px solid ${t.border}`, background: t.surface, color: t.text, fontFamily: 'inherit',
                 fontSize: FONT.size.md, outline: 'none', transition: `border-color ${MOTION.fast} ${MOTION.ease}` }} />
             {query && (
               <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} aria-label="Clear search"
                 style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32,
-                  border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 8,
+                  border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 14,
                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <IconX size={14} />
               </button>
@@ -124,7 +124,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
           <label style={{ position: 'relative', flex: '0 0 auto' }}>
             <span className="mb-sr-only">Sort systems</span>
             <select className="mb-nav-select" value={sort} onChange={e => setSort(e.target.value)}
-              style={{ appearance: 'none', WebkitAppearance: 'none', height: 44, padding: '0 36px 0 14px', borderRadius: 12,
+              style={{ appearance: 'none', WebkitAppearance: 'none', height: 44, padding: '0 36px 0 14px', borderRadius: 18,
                 border: `1px solid ${t.border}`, background: t.surface, color: t.text2, fontFamily: 'inherit',
                 fontSize: FONT.size.sm, fontWeight: FONT.weight.medium, cursor: 'pointer', outline: 'none' }}>
               {EXPLORER_SORTS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
@@ -182,7 +182,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
                 No systems match{query.trim() ? <> “{query.trim()}”</> : ' this filter'}.
                 <div>
                   <button type="button" className="mb-nav-btn" onClick={() => { setQuery(''); setFilter('all'); }}
-                    style={{ marginTop: 10, height: 34, padding: '0 14px', borderRadius: 9, border: `1px solid ${t.border}`,
+                    style={{ marginTop: 10, height: 34, padding: '0 14px', borderRadius: 14, border: `1px solid ${t.border}`,
                       background: t.surface, color: t.text2, cursor: 'pointer', fontFamily: 'inherit', fontSize: FONT.size.sm,
                       fontWeight: FONT.weight.semibold }}>
                     Show all systems
@@ -218,7 +218,7 @@ function SystemCard({ t, isDark, s, active, onClick }) {
       aria-current={active ? 'page' : undefined}
       aria-label={`${s.name}: ${s.count} entries, ${pct}% reviewed${s.dueCount ? `, ${s.dueCount} due` : ''}`}
       style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 10, minHeight: 112, padding: '14px 15px 14px',
-        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', borderRadius: 14, overflow: 'hidden',
+        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', borderRadius: 20, overflow: 'hidden',
         border: `1px solid ${active ? s.color : t.border}`,
         background: active ? `${s.color}${isDark ? '1f' : '12'}` : t.surface,
         opacity: s.count ? 1 : 0.78 }}>

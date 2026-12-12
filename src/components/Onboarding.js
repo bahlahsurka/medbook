@@ -35,14 +35,14 @@ export default function Onboarding({ onDone }) {
         <div style={{ display:'flex', gap:10 }}>
           {step > 0 && (
             <button onClick={()=>setStep(p=>p-1)} style={{ flex:1, background:t.surface3,
-              border:`1px solid ${t.border}`, borderRadius:9, padding:12, fontSize:fs(14),
+              border:`1px solid ${t.border}`, borderRadius:14, padding:12, fontSize:fs(14),
               fontWeight:600, cursor:'pointer', color:t.text2, fontFamily:'Inter,sans-serif' }}>
               Back
             </button>
           )}
           <button onClick={()=>{ if(isLast) onDone(); else setStep(p=>p+1); }}
             style={{ flex:2, background:t.accent, color:'#fff', border:'none',
-              borderRadius:9, padding:12, fontSize:fs(14), fontWeight:600,
+              borderRadius:14, padding:12, fontSize:fs(14), fontWeight:600,
               cursor:'pointer', fontFamily:'Inter,sans-serif' }}>
             {isLast ? 'Start using MedBook' : 'Next'}
           </button>

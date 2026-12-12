@@ -93,7 +93,7 @@ export default function Auth() {
   };
 
   const lbl = { fontSize:fs(11), color:t.text3, letterSpacing:.5, fontWeight:600, display:'block', marginBottom:6, textTransform:'uppercase' };
-  const inp = { width:'100%', background:t.surface2, border:`1px solid ${t.borderStrong}`, borderRadius:8, color:t.text, padding:'10px 12px', fontSize:fs(14), outline:'none', boxSizing:'border-box' };
+  const inp = { width:'100%', background:t.surface2, border:`1px solid ${t.borderStrong}`, borderRadius:14, color:t.text, padding:'10px 12px', fontSize:fs(14), outline:'none', boxSizing:'border-box' };
   const link = { fontSize:fs(13), color:t.accent, cursor:'pointer', textDecoration:'underline', textUnderlineOffset:3 };
 
   const shell = (children) => (
@@ -133,16 +133,16 @@ export default function Auth() {
           <input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)}
             required placeholder="••••••••" style={inp} minLength={6} autoFocus disabled={msg?.ok} />
         </div>
-        {msg && <div style={{ padding:'10px 14px', borderRadius:8, fontSize:fs(13),
+        {msg && <div style={{ padding:'10px 14px', borderRadius:14, fontSize:fs(13),
           background:msg.ok?t.okBg:t.dangerBg, color:msg.ok?t.ok:t.danger,
           border:`1px solid ${msg.ok?t.okBorder:t.dangerBorder}` }}>{msg.text}</div>}
         {msg?.ok ? (
           <button type="button" onClick={continueToApp} style={{ background:t.accent, color:'#fff',
-            border:'none', borderRadius:8, padding:11, fontSize:fs(14), fontWeight:600,
+            border:'none', borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
             cursor:'pointer', marginTop:4 }}>Continue to MedBook</button>
         ) : (
           <button type="submit" disabled={pwSaving} style={{ background:t.accent, color:'#fff',
-            border:'none', borderRadius:8, padding:11, fontSize:fs(14), fontWeight:600,
+            border:'none', borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
             cursor:pwSaving?'not-allowed':'pointer', opacity:pwSaving?.7:1, marginTop:4 }}>
             {pwSaving ? 'Saving…' : 'Set New Password'}
           </button>
@@ -169,7 +169,7 @@ export default function Auth() {
               required placeholder="••••••••" style={inp} minLength={6} />
           </div>
         )}
-        {msg && <div style={{ padding:'10px 14px', borderRadius:8, fontSize:fs(13),
+        {msg && <div style={{ padding:'10px 14px', borderRadius:14, fontSize:fs(13),
           background:msg.ok?t.okBg:t.dangerBg, color:msg.ok?t.ok:t.danger,
           border:`1px solid ${msg.ok?t.okBorder:t.dangerBorder}` }}>{msg.text}</div>}
 
@@ -183,7 +183,7 @@ export default function Auth() {
         `}</style>
         <div className="medbook-auth-actions">
           <button type="submit" disabled={loading} style={{ background:t.accent, color:'#fff',
-            border:'none', borderRadius:8, padding:11, fontSize:fs(14), fontWeight:600,
+            border:'none', borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
             cursor:loading?'not-allowed':'pointer', opacity:loading?.7:1 }}>
             {loading?'Please wait…':mode==='login'?'Sign In':mode==='signup'?'Create Account':'Send Reset Email'}
           </button>
@@ -192,7 +192,7 @@ export default function Auth() {
             <button type="button" onClick={handleGoogle} disabled={googleLoading} style={{
               display:'flex', alignItems:'center', justifyContent:'center', gap:10,
               background:t.surface2, color:t.text, border:`1px solid ${t.borderStrong}`,
-              borderRadius:8, padding:11, fontSize:fs(14), fontWeight:600,
+              borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
               cursor:googleLoading?'not-allowed':'pointer', opacity:googleLoading?.7:1,
               fontFamily:'Inter,sans-serif' }}>
               <GoogleIcon />

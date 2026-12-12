@@ -206,7 +206,7 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
     setOptSaving(false);
   };
 
-  const B = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 8,
+  const B = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: 14,
     padding: '10px 20px', fontSize: fs(13), fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter,sans-serif' });
 
   if (roots === null) return (
@@ -307,7 +307,7 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
       </div>
 
       {err && (
-        <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 8,
+        <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: 14,
           padding: '10px 14px', fontSize: fs(13), color: t.danger, marginBottom: 14 }}>{err}</div>
       )}
 
@@ -343,7 +343,7 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
         <Modal t={t} onClose={() => setRenameTarget(null)} title={`Rename "${renameTarget.display_name}"`}>
           <input value={renameValue} onChange={e => setRenameValue(e.target.value)} autoFocus
             style={{ width: '100%', background: t.surface2, border: `1px solid ${t.borderStrong}`,
-              borderRadius: 8, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
+              borderRadius: 14, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
               boxSizing: 'border-box', fontFamily: 'Inter,sans-serif', marginBottom: 16 }} />
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={doRename} disabled={!renameValue.trim() || busyId === renameTarget.id} style={B(t.accent)}>
@@ -413,7 +413,7 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
           <input type="number" min="0" inputMode="numeric" value={optNewPerDay}
             onChange={e => setOptNewPerDay(e.target.value)} placeholder="Unlimited"
             style={{ width: '100%', background: t.surface2, border: `1px solid ${t.borderStrong}`,
-              borderRadius: 8, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
+              borderRadius: 14, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
               boxSizing: 'border-box', fontFamily: 'Inter,sans-serif', marginBottom: 14 }} />
           <label style={{ display: 'block', fontSize: fs(12.5), fontWeight: 600, color: t.text2, marginBottom: 6 }}>
             Max reviews / day
@@ -421,7 +421,7 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
           <input type="number" min="0" inputMode="numeric" value={optMaxReviews}
             onChange={e => setOptMaxReviews(e.target.value)} placeholder="Unlimited"
             style={{ width: '100%', background: t.surface2, border: `1px solid ${t.borderStrong}`,
-              borderRadius: 8, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
+              borderRadius: 14, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
               boxSizing: 'border-box', fontFamily: 'Inter,sans-serif', marginBottom: 20 }} />
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={doSaveOptions} disabled={optSaving} style={B(t.accent)}>
@@ -462,7 +462,7 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
           .mb-deck-menu-wrap flex rules in DeckBrowser's own <style>, not a
           second parallel layout. */}
       <div className="mb-deck-row" style={{
-        background: t.surface, border: `1px solid ${t.border}`, borderRadius: 10,
+        background: t.surface, border: `1px solid ${t.border}`, borderRadius: 16,
         padding: '12px 14px', marginLeft: indent, boxShadow: `0 1px 2px ${t.shadow}`,
         opacity: busy ? 0.6 : 1,
         // The parent's vertical guide line (an absolutely-positioned sibling
@@ -486,7 +486,7 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center',
             width: 40, height: 40, flexShrink: 0, padding: 0,
             background: isOpen ? t.surface2 : 'transparent', color: t.text3,
-            border: 'none', borderRadius: 10, cursor: 'pointer' }}>
+            border: 'none', borderRadius: 16, cursor: 'pointer' }}>
           <IconChevronRight size={15} className="mb-deck-toggle-icon"
             style={{ transform: isOpen ? 'rotate(90deg)' : 'none' }} />
         </button>
@@ -517,14 +517,14 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
         <div className="mb-deck-menu-wrap" style={{ position: 'relative' }}>
           <button onClick={() => setMenuOpen(p => !p)} title="More actions" aria-label="More actions" style={{
             background: t.surface2, border: `1px solid ${t.border}`, color: t.text2,
-            borderRadius: 6, padding: '6px 9px', fontSize: fs(12), cursor: 'pointer' }}>
+            borderRadius: 10, padding: '6px 9px', fontSize: fs(12), cursor: 'pointer' }}>
             ⋯
           </button>
           {menuOpen && (
             <>
               <div onClick={() => setMenuOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 10 }} />
               <div style={{ position: 'absolute', top: '110%', right: 0, zIndex: 11,
-                background: t.surface, border: `1px solid ${t.border}`, borderRadius: 8,
+                background: t.surface, border: `1px solid ${t.border}`, borderRadius: 14,
                 boxShadow: `0 4px 16px ${t.shadowStrong}`, minWidth: 160, overflow: 'hidden' }}>
                 {[
                   ['Rename', () => onRename(deck)],
@@ -549,14 +549,14 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
           <button className="mb-deck-study-btn" onClick={() => onStudy(deck)} disabled={!canStudy} style={{
             background: canStudy ? t.accent : t.surface3,
             color: canStudy ? '#fff' : t.text4,
-            border: 'none', borderRadius: 6, padding: '6px 12px', fontSize: fs(12), fontWeight: 600,
+            border: 'none', borderRadius: 10, padding: '6px 12px', fontSize: fs(12), fontWeight: 600,
             cursor: canStudy ? 'pointer' : 'default',
             fontFamily: 'Inter,sans-serif' }}>
             ▶ Study
           </button>
           <button className="mb-deck-browse-btn" onClick={() => onBrowse(deck)} style={{
             background: t.surface2, border: `1px solid ${t.border}`, color: t.text2,
-            borderRadius: 6, padding: '6px 12px', fontSize: fs(12), fontWeight: 600,
+            borderRadius: 10, padding: '6px 12px', fontSize: fs(12), fontWeight: 600,
             cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
             Browse
           </button>
@@ -602,7 +602,7 @@ function Modal({ t, title, onClose, children }) {
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: t.overlay, zIndex: 200,
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 14,
+      <div onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 20,
         padding: 24, maxWidth: 420, width: '100%', boxShadow: `0 8px 32px ${t.shadowStrong}`,
         fontFamily: 'Inter,sans-serif', maxHeight: '85vh', overflowY: 'auto' }}>
         <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text, marginBottom: 16 }}>{title}</div>

@@ -66,7 +66,7 @@ export default function AISections({
         return (
           <div key={s.key} style={{
             background:t.surface, border:`1px solid ${t.border}`,
-            borderLeft:`3px solid ${s.accent}`, borderRadius:10,
+            borderLeft:`3px solid ${s.accent}`, borderRadius:16,
             marginBottom:10, overflow:'hidden'
           }}>
             {/* Header */}
@@ -75,7 +75,7 @@ export default function AISections({
               <span style={{ fontSize:fs(14) }}>{s.icon}</span>
               <span style={{ fontSize:fs(12.5), fontWeight:700, color:t.text, flex:1 }}>{s.label}</span>
               <span style={{ fontSize:fs(11), color:t.text4, background:t.surface3,
-                borderRadius:10, padding:'1px 7px', fontWeight:600 }}>{list.length}</span>
+                borderRadius:16, padding:'1px 7px', fontWeight:600 }}>{list.length}</span>
               <button
                 onClick={e=>{ e.stopPropagation(); toggleEdit(s.key); if(collapsed[s.key]) toggle(s.key); }}
                 style={{ background:'none', border:'none', cursor:'pointer',
@@ -206,8 +206,8 @@ export function FlashcardSection({ cards, onChange, onAddToDeck, onAddAllToDeck,
   const label = { fontSize: fs(10.5), fontWeight: 600, letterSpacing: .6, textTransform: 'uppercase', color: t.text4 };
   const ghostBtn = { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: fs(12), fontWeight: 600,
     fontFamily: 'Inter,sans-serif', background: 'none', border: `1px solid ${t.border}`, color: t.text3,
-    borderRadius: 8, padding: '0 11px', height: 32, cursor: 'pointer' };
-  const field = { background: t.surface, border: `1px solid ${t.borderStrong}`, borderRadius: 8, color: t.text,
+    borderRadius: 14, padding: '0 11px', height: 32, cursor: 'pointer' };
+  const field = { background: t.surface, border: `1px solid ${t.borderStrong}`, borderRadius: 14, color: t.text,
     padding: '8px 10px', lineHeight: 1.5, outline: 'none', fontFamily: 'Inter,sans-serif' };
 
   return (
@@ -240,7 +240,7 @@ export function FlashcardSection({ cards, onChange, onAddToDeck, onAddAllToDeck,
             const editing = editingIdx === i;
             const complete = !!(c.front?.trim() && c.back?.trim());
             return (
-              <li key={i} style={{ background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 12,
+              <li key={i} style={{ background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 18,
                 padding: '14px 16px', minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
                   <span style={label}>Question</span>

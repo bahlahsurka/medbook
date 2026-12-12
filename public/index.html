@@ -47,6 +47,18 @@
       })();
     </script>
     <style>
+      /* Round, not boxy: every button, single-line field and dropdown is a
+         pill (a square icon button becomes a circle). Buttons that wrap an
+         image, and tall card-like buttons marked .mb-keep-shape, keep their
+         own rounded-rectangle shape so nothing gets cropped into a stadium.
+         Multi-line text areas get a generous fixed radius instead. */
+      button:not(.mb-keep-shape):not(.mb-nav-card):not(.mb-db-entry):not(.mb-syl-row):not(.mb-fc-folder):not(:has(img)):not(:has(video)):not(:has(canvas)),
+      input[type="text"], input[type="search"], input[type="email"], input[type="password"],
+      input[type="number"], input[type="url"], input[type="tel"], input:not([type]), select {
+        border-radius: 999px !important;
+      }
+      textarea { border-radius: 20px !important; }
+
       *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
       html { overscroll-behavior-y: none; }
       body {

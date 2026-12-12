@@ -73,7 +73,7 @@ export default function HLPopover({ rect, onApply, onRemove, onCopy, hasHighligh
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif',
     background: 'transparent', color: t.text2, fontSize: fs(11), fontWeight: 600,
-    padding: '0 8px', height: 30, borderRadius: 6, whiteSpace: 'nowrap',
+    padding: '0 8px', height: 30, borderRadius: 10, whiteSpace: 'nowrap',
   };
 
   return (
@@ -100,7 +100,7 @@ export default function HLPopover({ rect, onApply, onRemove, onCopy, hasHighligh
         display: 'flex', alignItems: 'center', gap: 2,
         background: t.surface,
         border: `1px solid ${t.border}`,
-        borderRadius: 9,
+        borderRadius: 14,
         padding: 4,
         boxShadow: `0 6px 20px ${t.shadowStrong}`,
         userSelect: 'none', WebkitUserSelect: 'none',
