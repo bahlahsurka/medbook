@@ -81,10 +81,10 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
   };
 
   return (
-    <div style={{ position:'fixed', inset:0, background:t.overlay, zIndex:200,
+    <div className="mb-scrim" style={{ position:'fixed', inset:0, background:t.overlay, zIndex:200,
       display:'flex', alignItems:'center', justifyContent:'center', padding:16,
       fontFamily:'Inter,sans-serif' }}>
-      <div style={{ background:t.surface, borderRadius:20, width:'100%', maxWidth:520,
+      <div className="mb-dialog" style={{ background:t.surface, borderRadius:20, width:'100%', maxWidth:520,
         maxHeight:'88vh', display:'flex', flexDirection:'column',
         boxShadow:`0 8px 32px ${t.shadowStrong}` }}>
 

@@ -121,9 +121,9 @@ function ErrBox({ t, msg }) {
 function ConfirmDialog({ t, state, onCancel }) {
   if (!state) return null;
   return (
-    <div onClick={onCancel} style={{ position:'fixed', inset:0, background:t.overlay, zIndex:300,
+    <div className="mb-scrim" onClick={onCancel} style={{ position:'fixed', inset:0, background:t.overlay, zIndex:300,
       display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background:t.surface, borderRadius:RADIUS.lg,
+      <div className="mb-dialog" onClick={e => e.stopPropagation()} style={{ background:t.surface, borderRadius:RADIUS.lg,
         padding:20, maxWidth:360, width:'100%', boxShadow:`0 8px 32px ${t.shadowStrong}`,
         fontFamily:'Inter,sans-serif' }}>
         <div style={{ fontSize:FONT.size.base, color:t.text, lineHeight:1.6, marginBottom:18 }}>
@@ -750,7 +750,7 @@ export default function FlashCards({ userId, userSystems }) {
             card — see lib/studyInteraction.js. The "Question"/"Answer"
             labels and buttons around it are untouched (not selectable,
             same as any UI chrome, same as before this change). */}
-        <div key={studyIdx} className={`mb-fc-fade ${STUDY_SCOPE_CLASS}`} onContextMenu={suppressContextMenu}
+        <div key={studyIdx} className={`mb-slide-next ${STUDY_SCOPE_CLASS}`} onContextMenu={suppressContextMenu}
           style={{ background:t.surface, border:`1px solid ${t.border}`,
           borderRadius:RADIUS.lg, padding:SPACE.xl2, minHeight:220, boxShadow:elevation(t,'sm'),
           marginBottom:SPACE.lg, display:'flex', flexDirection:'column', justifyContent:'center' }}>
@@ -759,7 +759,7 @@ export default function FlashCards({ userId, userSystems }) {
           <div data-selectable="true" style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.5, whiteSpace:'pre-wrap' }}
             dangerouslySetInnerHTML={{ __html: renderOwnCardText(card.question, false) }} />
           {flipped && (
-            <div className="mb-fc-fade" style={{ marginTop:SPACE.xl2, paddingTop:SPACE.xl2, borderTop:`1px solid ${t.border}` }}>
+            <div className="mb-reveal" style={{ marginTop:SPACE.xl2, paddingTop:SPACE.xl2, borderTop:`1px solid ${t.border}` }}>
               <div style={{ fontSize:FONT.size.micro, color:t.ok, fontWeight:FONT.weight.semibold,
                 textTransform:'uppercase', letterSpacing:.8, marginBottom:SPACE.md }}>Answer</div>
               <div data-selectable="true" style={{ fontSize:FONT.size.lg, color:t.text2, lineHeight:1.7, whiteSpace:'pre-wrap' }}
@@ -927,7 +927,7 @@ export default function FlashCards({ userId, userSystems }) {
         // height: a folder with nothing scheduled says so instead of
         // dropping its status line. The due count is the one accented
         // figure; the system colour dot is the row's only other colour.
-        <div role="group" aria-label="Folders" style={{ background:t.surface, border:`1px solid ${t.border}`,
+        <div role="group" aria-label="Folders" className="mb-stagger-sm" style={{ '--d':'80ms', background:t.surface, border:`1px solid ${t.border}`,
           borderRadius:RADIUS.xl, overflow:'hidden' }}>
           {folders.map((f, i) => {
             const isUncat = f.key === UNCAT;
@@ -1122,7 +1122,7 @@ export default function FlashCards({ userId, userSystems }) {
           <div style={{ fontSize:FONT.size.base, color:t.text3 }}>No cards match "{folderSearch}".</div>
         </div>
       ) : (
-        <div style={{ display:'flex', flexDirection:'column', gap:SPACE.sm+2 }}>
+        <div className="mb-stagger-sm" style={{ display:'flex', flexDirection:'column', gap:SPACE.sm+2 }}>
           {visibleFolderCards.map(c => {
             const isSel = selectedIds.has(c.id);
             return (

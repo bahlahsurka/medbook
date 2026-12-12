@@ -1061,7 +1061,7 @@ export default function App() {
             // different `selected` — does not retrigger it. Purely a
             // presentational wrapper around each destination's own render
             // output; nothing inside any of them changes.
-            <div key={view} style={{animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}`}}>
+            <div key={view} className="mb-view">
               {view==='search' && (
                 <div style={{maxWidth:680,margin:'0 auto'}}>
                   {!globalSearch && (

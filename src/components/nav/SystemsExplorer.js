@@ -157,7 +157,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
           {browsing && recent.length > 0 && (
             <section aria-label="Recently studied" style={{ marginBottom: 22 }}>
               <SectionLabel t={t}>Recently studied</SectionLabel>
-              <div style={gridStyle(full)}>
+              <div className="mb-stagger" style={{ ...gridStyle(full), '--d': '80ms' }}>
                 {recent.map(s => (
                   <SystemCard key={`recent-${s.name}`} t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
                     onClick={() => onOpenSystem(s.name)} />
@@ -171,7 +171,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
               <span style={{ fontWeight: FONT.weight.medium, letterSpacing: 0 }}> · {shown.length}</span>
             </SectionLabel>
             {shown.length ? (
-              <div style={gridStyle(full)}>
+              <div className="mb-stagger" style={{ ...gridStyle(full), '--d': '80ms' }}>
                 {shown.map(s => (
                   <SystemCard key={s.name} t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
                     onClick={() => onOpenSystem(s.name)} />

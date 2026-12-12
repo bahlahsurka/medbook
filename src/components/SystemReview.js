@@ -483,9 +483,9 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
 
   // No entries at all in this system
   if (entries.length === 0) return (
-    <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
+    <div className="mb-scrim" style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div className="mb-dialog" style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>📋</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>No entries in {system}</div>
         <div style={{fontSize:fs(14),color:t.text3,marginBottom:20}}>Add some entries first.</div>
@@ -499,9 +499,9 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   // (unlike Review Queue) for a banner to live on, so this mirrors
   // StudySession.js's own blocking resume-or-new prompt instead.
   if (resumeChoice === null) return (
-    <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
+    <div className="mb-scrim" style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div className="mb-dialog" style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>↩️</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>Resume your last session?</div>
         <div style={{fontSize:fs(14),color:t.text3,marginBottom:20}}>
@@ -523,9 +523,9 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
 
   // Entries exist but none are due right now — scheduling is working as intended.
   if (total === 0) return (
-    <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
+    <div className="mb-scrim" style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div className="mb-dialog" style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>✅</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>All caught up in {system}</div>
         <div style={{fontSize:fs(14),color:t.text3,marginBottom:6}}>
@@ -545,9 +545,9 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   );
 
   if (done || ended) return (
-    <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
+    <div className="mb-scrim" style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
-      <div style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
+      <div className="mb-dialog" style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>{done?'✅':'⏸️'}</div>
         <div style={{fontSize:fs(16),fontWeight:700,color:t.text,marginBottom:8}}>
           {done?'Session complete!':'Session ended'}
@@ -619,7 +619,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   `;
 
   return (
-    <div style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
+    <div className="mb-scrim" style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
       <style>{localCss}</style>
 

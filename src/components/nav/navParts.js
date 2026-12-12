@@ -135,8 +135,8 @@ export function DuePill({ t, count, strong }) {
 export function ProgressBar({ t, pct, color, height = 3, isDark = false }) {
   return (
     <div aria-hidden style={{ height, background: t.surface3, borderRadius: height, overflow: 'hidden' }}>
-      <div style={{ height: '100%', width: `${pct > 0 ? Math.max(3, pct) : 0}%`, background: softBarFill(color, isDark), borderRadius: height,
-        transition: `width ${MOTION.slow} ${MOTION.ease}` }} />
+      <div className="mb-grow-x" style={{ height: '100%', width: `${pct > 0 ? Math.max(3, pct) : 0}%`, background: softBarFill(color, isDark), borderRadius: height,
+        transition: `width ${MOTION.slow} ${MOTION.ease}`, '--d': '260ms' }} />
     </div>
   );
 }

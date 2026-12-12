@@ -6,6 +6,7 @@ import { buildForecast, oldestDueDays, buildSystemRows, filterSystemRows, sortSy
 import { ensureDarkContrastFloor, softBarFill } from '../lib/colorContrast';
 import { SYS_COLOR } from '../lib/constants';
 import { IconPlus, IconChart, IconChevronDown, IconChevronRight } from '../lib/icons';
+import { CountUp } from '../lib/motion';
 
 // ─── Dashboard ───────────────────────────────────────────────────────────
 //
@@ -48,7 +49,7 @@ function DueNow({ t, forecast, dueSystems, oldestDays, nextDue, onStartReview, o
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: SPACE.sm, marginTop: SPACE.sm }}>
         <span style={{ fontSize: fs(56), lineHeight: 1, fontWeight: FONT.weight.semibold, color: t.text,
-          letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>{due.toLocaleString()}</span>
+          letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }} aria-label={due.toLocaleString()}><CountUp value={due} duration={1300} /></span>
         <span style={{ fontSize: FONT.size.md, color: t.text3 }}>{due === 1 ? 'review' : 'reviews'}</span>
       </div>
       <div style={{ fontSize: FONT.size.sm, color: t.text3, marginTop: SPACE.sm, minHeight: 18 }}>
@@ -94,13 +95,13 @@ function Forecast({ t, isDark, forecast }) {
           const nowH = d.isToday && d.count > 0 ? Math.round(h * (forecast.dueNow / d.count)) : h;
           return (
             <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', minWidth: 0 }}>
-              <div style={{ fontSize: FONT.size.sm, marginBottom: 6, fontVariantNumeric: 'tabular-nums',
+              <div className="mb-fade" style={{ '--d': `${420 + i * 70}ms`, fontSize: FONT.size.sm, marginBottom: 6, fontVariantNumeric: 'tabular-nums',
                 color: d.count === 0 ? t.text4 : d.isToday ? t.text : t.text2,
                 fontWeight: d.isToday ? FONT.weight.semibold : FONT.weight.regular }}>
                 {d.count === 0 ? '–' : d.count.toLocaleString()}
               </div>
-              <div style={{ width: '100%', maxWidth: 44, height: h, display: 'flex', flexDirection: 'column',
-                borderRadius: '6px 6px 0 0', overflow: 'hidden', transition: `height ${MOTION.slow} ${MOTION.ease}` }}>
+              <div className="mb-grow-y" style={{ width: '100%', maxWidth: 44, height: h, display: 'flex', flexDirection: 'column',
+                borderRadius: '6px 6px 0 0', overflow: 'hidden', transition: `height ${MOTION.slow} ${MOTION.ease}`, '--d': `${180 + i * 70}ms` }}>
                 {d.isToday ? (
                   <>
                     <div style={{ height: h - nowH, background: later }} />
@@ -190,7 +191,7 @@ function SystemRow({ t, isDark, row, onOpen, onReview }) {
       </div>
       <div className="mb-db-col-cov">
         <div className="mb-db-bar" style={{ background: track }}>
-          <div style={{ width: `${fill}%`, height: '100%', borderRadius: 'inherit',
+          <div className="mb-grow-x" style={{ width: `${fill}%`, height: '100%', borderRadius: 'inherit', '--d': '260ms',
             background: done ? (row.color ? `${color}8c` : t.text4) : softBarFill(row.color || '#64748b', isDark),
             transition: `width ${MOTION.slow} ${MOTION.ease}` }} />
         </div>
@@ -233,7 +234,7 @@ function SystemsTable({ t, isDark, rows, onNavigateSystem, onReviewSystem }) {
         <SortHeader t={t} label="Reviewed" k={SORTS.entries} sort={sort} onSort={onSort} align="right" className="mb-db-col-entries" />
       </div>
 
-      <div>
+      <div className="mb-stagger-sm" style={{ '--d': '220ms' }}>
         {visible.map(r => (
           <SystemRow key={r.name} t={t} isDark={isDark} row={r}
             onOpen={r.uncategorized ? null : () => onNavigateSystem(r.name)}
@@ -259,7 +260,7 @@ function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
   return (
     <section className="mb-db-card mb-db-recent" aria-label="Recently added">
       <h2 className="mb-db-h2" style={{ marginBottom: SPACE.sm }}>Recently added</h2>
-      <div className="mb-db-recent-list">
+      <div className="mb-db-recent-list mb-stagger-sm" style={{ '--d': '320ms' }}>
         {list.map(e => {
           const color = ensureDarkContrastFloor(colorOf(e.system), isDark);
           const img = e.images?.[0];
@@ -375,7 +376,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
     <div className="mb-db">
       <style>{`
         .mb-db { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: ${SPACE.lg}px;
-          animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
+        }
         .mb-db-card { background: ${t.surface}; border: 1px solid ${t.border}; border-radius: ${CARD_RADIUS}px;
           box-shadow: ${shadow}; padding: ${SPACE.xl}px; min-width: 0; }
         .mb-db-h2 { margin: 0; font-size: ${FONT.size.md}; font-weight: ${FONT.weight.semibold}; color: ${t.text};
@@ -493,24 +494,25 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
       `}</style>
 
       {/* 1. Today */}
-      <section className="mb-db-card mb-db-today" aria-label="Today">
+      <section className="mb-db-card mb-db-today mb-rise" aria-label="Today">
         <DueNow t={t} forecast={forecast} dueSystems={model.dueSystems} oldestDays={model.oldestDays}
           nextDue={model.nextDue} onStartReview={onStartReview} onAddEntry={onAddEntry} />
         <Forecast t={t} isDark={isDark} forecast={forecast} />
       </section>
 
       {/* 2. Figures */}
-      <div className="mb-db-figs">
-        <Figure t={t} wide label="Syllabus coverage" value={coverPct}
+      <div className="mb-db-figs mb-stagger" style={{ '--d': '110ms' }}>
+        <Figure t={t} wide label="Syllabus coverage"
+          value={<CountUp value={parseFloat(coverPct) || 0} decimals={((coverPct.split('.')[1] || '').replace('%', '')).length} suffix="%" delay={150} />}
           note={`${overall.reviewed.toLocaleString()} of ${overall.total.toLocaleString()} entries reviewed · ${overall.unreviewed.toLocaleString()} to go`}>
           <div style={{ height: 6, borderRadius: 3, background: isDark ? 'rgba(255,255,255,0.07)' : t.surface3, marginTop: SPACE.md, overflow: 'hidden' }}>
-            <div style={{ width: `${coverFill}%`, height: '100%', borderRadius: 3, background: t.accent,
+            <div className="mb-grow-x" style={{ width: `${coverFill}%`, height: '100%', borderRadius: 3, background: t.accent, '--d': '240ms',
               transition: `width ${MOTION.slow} ${MOTION.ease}` }} />
           </div>
         </Figure>
         {showToday && (
           <Figure t={t} label="Reviewed today"
-            value={loading ? '–' : dailyActivity.reviewedActionsToday.toLocaleString()}
+            value={loading ? '–' : <CountUp value={dailyActivity.reviewedActionsToday} delay={200} />}
             note={loading ? 'Loading' : dailyActivity.reviewedActionsToday === 1 ? 'rating recorded' : 'ratings recorded'} />
         )}
         {showToday && (
@@ -518,12 +520,12 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
             value={loading ? '–' : formatTimeSpent(dailyActivity.timeSpentTodaySeconds)}
             note="active review time" />
         )}
-        <Figure t={t} label="Added this week" value={model.added.toLocaleString()}
+        <Figure t={t} label="Added this week" value={<CountUp value={model.added} delay={260} />}
           note={model.added === 1 ? 'new entry' : 'new entries'} />
       </div>
 
       {/* 3. Systems + recently added */}
-      <div className="mb-db-split">
+      <div className="mb-db-split mb-stagger" style={{ '--d': '300ms' }}>
         <SystemsTable t={t} isDark={isDark} rows={model.rows}
           onNavigateSystem={onNavigateSystem} onReviewSystem={onReviewSystem} />
         {model.recent.length > 0 && (

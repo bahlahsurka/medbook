@@ -86,10 +86,10 @@ export default function ShareEntryDialog({ entryId, entryTitle, userId, color, o
   });
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Share entry" onClick={onClose}
+    <div className="mb-scrim" role="dialog" aria-modal="true" aria-label="Share entry" onClick={onClose}
       style={{ position: 'fixed', inset: 0, zIndex: Z.modalStack, background: t.overlay,
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: SPACE.lg, fontFamily: 'Inter,sans-serif' }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 460, background: t.surface,
+      <div className="mb-dialog" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 460, background: t.surface,
         border: `1px solid ${t.border}`, borderRadius: RADIUS.lg, padding: SPACE.xl, boxSizing: 'border-box',
         boxShadow: `0 16px 48px -12px ${t.shadowStrong}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: SPACE.lg }}>

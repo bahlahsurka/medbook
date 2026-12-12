@@ -30,6 +30,7 @@ import { adjustHighlights, matchHighlightShortcutEditing, matchRichShortcut,
 import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import { toTitleCase } from '../lib/titleCase';
+import { CountUp } from '../lib/motion';
 import { sanitizeForStorage } from '../lib/bulletList';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
@@ -80,7 +81,7 @@ function RenderedNotes({ text, highlights, isDark }) {
 const SideColumn = memo(function SideColumn({ rt, images, aiSections, keyPoints, keyPointsStale, hasKeyPoints, onImageClick }) {
   const hasImages = images?.length > 0;
   return (
-    <div className="mb-rq-side-col mb-rq-fade">
+    <div className="mb-rq-side-col mb-rise" style={{ '--d': '120ms' }}>
       {hasImages && (
         <div style={{ marginBottom: hasKeyPoints ? SPACE.xl : 0 }}>
           <div style={{ fontSize:FONT.size.xs, color:rt.text4, letterSpacing:.8, fontWeight:FONT.weight.bold,
@@ -250,7 +251,7 @@ function CardStack({ rt, count, colors, isDark, top: topSys, countLabel = 'due' 
           <div key={i} className="mb-rq-stackcard" style={{
             '--rot': `${(fromTop % 2 ? -1 : 1) * Math.min(fromTop, 3) * 2.5}deg`,
             '--dx': `${fromTop * 5}px`, '--dy': `${-fromTop * 6}px`,
-            zIndex: i, animationDelay: `${i * 45}ms`,
+            zIndex: i, animationDelay: `${200 + i * 90}ms`,
             background: rt.surfaceRaised, borderColor: rt.border,
             backgroundImage: top ? `repeating-linear-gradient(180deg, transparent 0 15px, ${rule} 15px 16px)` : 'none',
             backgroundPosition: '0 40px',
@@ -1271,9 +1272,9 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-stackcard { position:absolute; left:16px; bottom:8px; width:156px; height:100px; box-sizing:border-box; border:1px solid;
       border-radius:16px; box-shadow:0 1px 2px ${rt.shadow}, 0 6px 14px -8px ${rt.shadowRich};
       transform:translate(var(--dx), var(--dy)) rotate(var(--rot)); transform-origin:50% 100%;
-      animation:mb-rq-stack-in 520ms cubic-bezier(0.22,1,0.36,1) backwards; }
+      animation:mb-rq-stack-in 820ms cubic-bezier(0.34,1.4,0.64,1) backwards; }
     .mb-rq-stacktab { position:absolute; top:-6px; width:28px; height:8px; border-radius:6px 6px 0 0; }
-    @keyframes mb-rq-stack-in { from { opacity:0; transform:translate(0, 10px) rotate(0deg); } }
+    @keyframes mb-rq-stack-in { from { opacity:0; transform:translate(0, 28px) rotate(0deg) scale(0.92); } }
     @media (max-width:560px) {
       .mb-rq-today { padding:${SPACE.xl}px; gap:${SPACE.md}px; }
       .mb-rq-today { flex-direction:column; align-items:stretch; }
@@ -1401,7 +1402,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     );
 
     return (
-      <div className="mb-rq-fade mb-rq-ov" style={{ fontFamily:SANS }}>
+      <div className="mb-rq-ov mb-stagger" style={{ fontFamily:SANS }}>
         <style>{localCss}</style>
 
         {/* Pick up where you left off — same logic as before. */}
@@ -1439,7 +1440,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
               <>
                 <div className="mb-rq-eyebrow">Due now</div>
                 <div style={{ display:'flex', alignItems:'baseline', gap:SPACE.lg, flexWrap:'wrap' }}>
-                  <span className="mb-rq-bigfig">{formatDueCount(dueCount)}</span>
+                  <span className="mb-rq-bigfig" aria-label={formatDueCount(dueCount)}><CountUp value={dueCount} format={formatDueCount} duration={1200} delay={120} /></span>
                   <span className="mb-rq-subfig"><span style={{ color:rt.text }}>{newCount}</span> new</span>
                 </div>
                 <div className="mb-rq-todaymeta">
@@ -1456,7 +1457,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             top={systemRows[0]?.count ? systemRows[0] : null} countLabel={filterMode === 'new' ? 'new' : filterMode === 'due' ? 'due' : 'waiting'} />
         </div>
 
-        <div className="mb-rq-cols" style={nothingAtAll ? { gridTemplateColumns:'minmax(0,1fr)' } : undefined}>
+        <div className="mb-rq-cols mb-stagger" style={nothingAtAll ? { gridTemplateColumns:'minmax(0,1fr)' } : undefined}>
           {/* Session setup */}
           {!nothingAtAll && (
             <div className="mb-rq-panel">
@@ -1766,11 +1767,11 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
           editor), so a small correction can be made and saved without
           leaving this screen or disturbing idx/flipped/the session timer. */}
       {editingCard && card && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:Z.lightbox,
+        <div className="mb-scrim" style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.5)', zIndex:Z.lightbox,
           display:'flex', alignItems:'center', justifyContent:'center', padding:SPACE.lg,
           animation:`medbook-scrim-in ${MOTION.normal} ${MOTION.ease}` }}
           onClick={cancelEditCard}>
-          <div onClick={e=>e.stopPropagation()} style={{ background:rt.surface, border:`1px solid ${rt.borderRich}`,
+          <div className="mb-dialog" onClick={e=>e.stopPropagation()} style={{ background:rt.surface, border:`1px solid ${rt.borderRich}`,
             borderRadius:28, padding:SPACE.xl2, width:'100%', maxWidth:480, maxHeight:'85vh', overflowY:'auto',
             boxShadow:`0 24px 48px -20px ${rt.shadowRich}`, fontFamily:SANS, boxSizing:'border-box' }}>
             <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:SPACE.lg }}>
@@ -1857,7 +1858,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             {/* Card — an index card: a quiet raised surface with the
                 system's colour as a tab on its top edge (the same tab as the
                 overview's card stack), no colour wash or glow. */}
-            <div key={idx} className="mb-rq-fade mb-rq-card">
+            <div key={idx} className="mb-slide-next mb-rq-card">
               <span className="mb-rq-cardtab" aria-hidden style={{ background:color }} />
 
               <div style={{ display:'flex', gap:SPACE.sm, marginBottom:SPACE.md, flexWrap:'wrap', alignItems:'center',
@@ -1878,8 +1879,8 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
                   Show answer <kbd className="mb-rq-kbd">Space</kbd>
                 </button>
               ) : (
-                <div className="mb-rq-fade">
-                  <div style={{ height:1, background:rt.border, marginBottom:SPACE.lg }} />
+                <div className="mb-reveal">
+                  <div className="mb-grow-x" style={{ height:1, background:rt.border, marginBottom:SPACE.lg, '--d':'0ms' }} />
                   {card.notes && <ReviewCardDiagram key={card.id} entryId={card.id} />}
                   {card.notes ? (
                     // No maxHeight/scroll clamp here — this card sits inside
@@ -1914,7 +1915,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
               then the entry's existing AI key points, if any. Reuses the
               recovered space beside the card rather than leaving it empty. */}
           {showSide && !plan && (
-            <SideColumn rt={rt} images={card.images} aiSections={cardAiSections}
+            <SideColumn key={idx} rt={rt} images={card.images} aiSections={cardAiSections}
               keyPoints={cardKeyPoints} keyPointsStale={cardKeyPointsStale}
               hasKeyPoints={cardHasKeyPoints} onImageClick={setLightboxIdx} />
           )}
@@ -1924,7 +1925,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
               right column and the images take the full width under both;
               'stacked' is one column: card, Key Points, images. */}
           {plan && plan.mode === 'side' && (
-            <div className="mb-rq-fade" style={{ minWidth:0, display:'flex', flexDirection:'column', gap:24 }}>
+            <div key={idx} className="mb-rise" style={{ minWidth:0, display:'flex', flexDirection:'column', gap:24, '--d':'120ms' }}>
               {keyPointsEl}
               {galleryEl}
             </div>
@@ -1932,7 +1933,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
           {plan && plan.mode === 'below' && keyPointsEl && <div className="mb-rq-fade" style={{ minWidth:0 }}>{keyPointsEl}</div>}
           {plan && plan.mode === 'stacked' && keyPointsEl}
           {plan && plan.mode !== 'side' && (
-            <div style={{ gridColumn:'1 / -1', minWidth:0 }}>{galleryEl}</div>
+            <div key={idx} className="mb-rise" style={{ gridColumn:'1 / -1', minWidth:0, '--d':'160ms' }}>{galleryEl}</div>
           )}
         </div>
 
@@ -1966,10 +1967,10 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
                 next interval underneath, and the keyboard key shown as a
                 keycap (not on touch screens). */}
             <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:SPACE.sm }}>
-              {RATINGS.map(r => (
-                <button key={r.key} className="mb-rq-rate mb-rq-btn" onClick={()=>rate(r.key)}
+              {RATINGS.map((r, ri) => (
+                <button key={r.key} className="mb-rq-rate mb-rq-btn mb-pop" onClick={()=>rate(r.key)}
                   aria-label={`${r.label}, next review in ${previews[r.key]}`}
-                  style={{ '--tone': toneColor[r.tone], '--tone-bg': toneBg[r.tone], '--tone-border': `${toneColor[r.tone]}40` }}>
+                  style={{ '--tone': toneColor[r.tone], '--tone-bg': toneBg[r.tone], '--tone-border': `${toneColor[r.tone]}40`, '--d': `${60 + ri * 55}ms` }}>
                   <span className="mb-rq-ratelabel">{r.label}</span>
                   <span className="mb-rq-rateint">{previews[r.key]}</span>
                   <kbd className="mb-rq-kbd mb-rq-ratekey" aria-hidden>{RATING_KEYS[r.key]}</kbd>

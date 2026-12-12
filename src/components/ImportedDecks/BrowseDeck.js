@@ -213,9 +213,9 @@ function CardPreviewModal({ t, card, onClose, onFlagChange }) {
     setFlagBusy(false);
   };
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: t.overlay, zIndex: 250,
+    <div className="mb-scrim" onClick={onClose} style={{ position: 'fixed', inset: 0, background: t.overlay, zIndex: 250,
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 20, padding: 20,
+      <div className="mb-dialog" onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 20, padding: 20,
         maxWidth: 520, width: '100%', boxShadow: `0 8px 32px ${t.shadowStrong}`, fontFamily: 'Inter,sans-serif' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
           <span style={{ fontSize: fs(13), fontWeight: 700, color: t.text }}>Card Preview</span>

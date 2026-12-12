@@ -1066,7 +1066,7 @@ export default function StudySession({ deck, userId, onExit }) {
         // which is what was fighting the fixed vh cap before. This is the
         // hero of the screen — everything above/below it is trimmed
         // specifically so this gets the majority of the viewport.
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
+        <div key={idx} className="mb-slide-next" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
           ...(card.flag ? { borderLeft: `4px solid ${FLAG_COLORS[card.flag]}`, borderRadius: 4, paddingLeft: 10 } : {}) }}>
           <CardRenderer card={card} note={note} model={model} resolvedMedia={resolvedMedia} revealed={revealed} fill />
         </div>
@@ -1091,7 +1091,7 @@ export default function StudySession({ deck, userId, onExit }) {
           <div data-selectable="true" style={{ fontSize: fs(18), fontWeight: 600, color: t.text, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}
             dangerouslySetInnerHTML={{ __html: renderOwnCardText(card.question, false) }} />
           {revealed && (
-            <div style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${t.border}` }}>
+            <div className="mb-reveal" style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${t.border}` }}>
               <div style={{ fontSize: fs(12), color: t.ok, fontWeight: 700, textTransform: 'uppercase',
                 letterSpacing: .6, marginBottom: 10 }}>Answer</div>
               <div data-selectable="true" style={{ fontSize: fs(16.5), color: t.text2, lineHeight: 1.65, whiteSpace: 'pre-wrap' }}
@@ -1134,7 +1134,7 @@ export default function StudySession({ deck, userId, onExit }) {
           // buttons with gaps between them. Name is the primary label;
           // the interval sits underneath, smaller and dimmer — secondary
           // information, per the brief.
-          <div style={{ display: 'flex', borderRadius: 18, overflow: 'hidden', boxShadow: `0 1px 3px ${t.shadow}` }}>
+          <div className="mb-pop" style={{ display: 'flex', borderRadius: 18, overflow: 'hidden', boxShadow: `0 1px 3px ${t.shadow}` }}>
             {RATINGS.map(([key, label, tokenKey], i) => (
               <button key={key} className="mb-ss-ratebtn" onClick={() => rate(key)}
                 style={{

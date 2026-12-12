@@ -15,10 +15,10 @@ export default function Onboarding({ onDone }) {
   const isLast = step === STEPS.length - 1;
 
   return (
-    <div style={{ position:'fixed', inset:0, background:t.overlay, zIndex:300,
+    <div className="mb-scrim" style={{ position:'fixed', inset:0, background:t.overlay, zIndex:300,
       display:'flex', alignItems:'center', justifyContent:'center', padding:20,
       fontFamily:'Inter,sans-serif' }}>
-      <div style={{ background:t.surface, borderRadius:RADIUS.xl, width:'100%', maxWidth:400,
+      <div className="mb-dialog" style={{ background:t.surface, borderRadius:RADIUS.xl, width:'100%', maxWidth:400,
         padding:'36px 28px', textAlign:'center', boxShadow:`0 8px 32px ${t.shadowStrong}` }}>
 
         <div style={{ fontSize:fs(48), marginBottom:16 }}>{s.icon}</div>

@@ -155,10 +155,10 @@ export default function ImportWizard({ userId, onClose, onImported }) {
     padding: '12px 22px', fontSize: fs(14), fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter,sans-serif' });
 
   return (
-    <div onClick={step === 'pick' ? closeAndClear : undefined} style={{ position: 'fixed', inset: 0,
+    <div className="mb-scrim" onClick={step === 'pick' ? closeAndClear : undefined} style={{ position: 'fixed', inset: 0,
       background: t.overlay, zIndex: 300, display: 'flex', alignItems: 'center',
       justifyContent: 'center', padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 16,
+      <div className="mb-dialog" onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 16,
         padding: 28, maxWidth: 460, width: '100%', boxShadow: `0 8px 32px ${t.shadowStrong}`,
         fontFamily: 'Inter,sans-serif', maxHeight: '90vh', overflowY: 'auto' }}>
 

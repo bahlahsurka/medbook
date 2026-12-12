@@ -600,9 +600,9 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
 
 function Modal({ t, title, onClose, children }) {
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: t.overlay, zIndex: 200,
+    <div className="mb-scrim" onClick={onClose} style={{ position: 'fixed', inset: 0, background: t.overlay, zIndex: 200,
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 20,
+      <div className="mb-dialog" onClick={e => e.stopPropagation()} style={{ background: t.surface, borderRadius: 20,
         padding: 24, maxWidth: 420, width: '100%', boxShadow: `0 8px 32px ${t.shadowStrong}`,
         fontFamily: 'Inter,sans-serif', maxHeight: '85vh', overflowY: 'auto' }}>
         <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text, marginBottom: 16 }}>{title}</div>

@@ -132,8 +132,11 @@ export function elevation(t, level = 'md') {
 // opacity-first, 120–250ms. `ease` is a standard "ease-out"-ish curve that
 // reads as calm rather than bouncy, matching the "premium, calm" direction.
 export const MOTION = {
-  fast: '120ms', normal: '180ms', slow: '250ms',
-  ease: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  fast: '160ms', normal: '300ms', slow: '480ms',
+  // Decelerating "out" curve: quick start, long soft settle. Shared with
+  // src/styles/motion.css (--mb-out); --mb-spring there adds the overshoot.
+  ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
 };
 
 // Stacking order, consolidated from what components were already doing
