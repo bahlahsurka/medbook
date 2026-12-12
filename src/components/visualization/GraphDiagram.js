@@ -31,6 +31,7 @@ import { boundsOf, unionBounds, computeViewport, preferredCanvasHeight, maxCanva
 import { toneStyle } from './nodeTheme';
 import { addNode, updateNode, deleteNode, addEdge as addDiagramEdge, updateEdge, deleteEdge, moveNode } from './graphDiagramEdits';
 import { CATEGORY_OPTIONS_BY_TYPE, DEFAULT_CATEGORY_BY_TYPE } from './graphCategories';
+import { useBackClose } from '../../lib/backStack';
 
 const NODE_TYPES = { graphNode: GraphNode, mindMapNode: GraphNode };
 
@@ -271,6 +272,7 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
 export default function GraphDiagram({ diagram, editable = false, onDraftChange, config }) {
   const { t, isDark } = useTheme();
   const [isFullscreen, setFullscreen] = useState(false);
+  useBackClose(isFullscreen, () => setFullscreen(false)); // Back leaves full screen
   const frameRef = useRef(null);
   const size = useElementSize(frameRef);
   const [bounds, setBounds] = useState(null);

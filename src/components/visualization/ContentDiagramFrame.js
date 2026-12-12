@@ -10,10 +10,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, Z } from '../../lib/theme';
 import { toolbarButtonStyle, toolbarGroupStyle } from './DiagramToolbar';
 import { diagramCss } from './diagramStyles';
+import { useBackClose } from '../../lib/backStack';
 
 export default function ContentDiagramFrame({ title, legend, children, overlay }) {
   const { t, isDark } = useTheme();
   const [isFullscreen, setFullscreen] = useState(false);
+  useBackClose(isFullscreen, () => setFullscreen(false)); // Back leaves full screen
   const toggle = useCallback(() => setFullscreen(f => !f), []);
 
   useEffect(() => {

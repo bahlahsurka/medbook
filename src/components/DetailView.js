@@ -32,6 +32,7 @@ import ImageDropOverlay from './ImageDropOverlay';
 import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import { enqueueRating, newRatingId, mergeOutboxIntoRows } from '../lib/ratingOutbox';
+import { useBackClose } from '../lib/backStack';
 
 
 // --- helpers -------------------------------------------------------------
@@ -385,6 +386,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const [editing, setEditing] = useState(false);
   const [deleting,setDel]     = useState(false);
   const [sharing, setSharing] = useState(false);
+  // Back closes the image lightbox and the share dialog first.
+  useBackClose(lb !== null, () => setLb(null));
+  useBackClose(sharing, () => setSharing(false));
 
   // Edit state
   const [editTitle, setET]  = useState(entry.title);

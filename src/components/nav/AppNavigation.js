@@ -17,15 +17,21 @@ import NavRail from './NavRail';
 import NavPanel from './NavPanel';
 import SystemsExplorer from './SystemsExplorer';
 import { NavStyles, usePresence, useFocusTrap, useReturnFocus, NAV_MS, NAV_EASE } from './navParts';
+import { useBackClose } from '../../lib/backStack';
+import { useSidebarSwipe } from '../../lib/sidebarSwipe';
 
 const SYSTEM_VIEWS = ['list', 'add', 'detail'];
 
 export default function AppNavigation({ layout, viewportHeight, navOpen, setNavOpen, pinned, setPinned,
   entries, userSystems, activeSystem, view, onNavigateView, onOpenSystem,
-  onExport, onImport, onManageSystems, onLogout, user }) {
+  onExport, onImport, onManageSystems, onLogout, user, explorerSignal = 0, swipeEnabled = false }) {
   const { t, isDark, toggle } = useTheme();
   const [explorer, setExplorer] = useState(null); // { query } while open
   const explorerOpen = !!explorer;
+  // Back closes the explorer first (lib/backStack.js).
+  useBackClose(explorerOpen, () => setExplorer(null));
+  // /systems asks for the explorer to open (App.js bumps the signal).
+  useEffect(() => { if (explorerSignal) setExplorer({ query: '' }); }, [explorerSignal]);
 
   const stats = useMemo(() => computeSystemStats(entries, userSystems, t.accent), [entries, userSystems, t.accent]);
   const recent = useMemo(() => recentSystems(stats, 3), [stats]);
@@ -37,6 +43,38 @@ export default function AppNavigation({ layout, viewportHeight, navOpen, setNavO
 
   const overlayPanel = !layout.push && navOpen;
   const panelPresence = usePresence(overlayPanel);
+
+  // Phones: swipe right to open, left to close (lib/sidebarSwipe.js). While
+  // a finger is dragging, `drag.p` (0 closed … 1 open) positions the drawer
+  // directly; on release it settles, then hands back to the normal
+  // open/closed transition.
+  const [drag, setDrag] = useState(null); // { p, settling } | null
+  const settleTimer = useRef(null);
+  const swipeOn = swipeEnabled && !layout.push && !explorerOpen;
+  useSidebarSwipe({
+    enabled: swipeOn,
+    isOpen: navOpen,
+    panelWidth: layout.panelWidth,
+    panelEl: () => panelRef.current,
+    onDrag: (p) => { clearTimeout(settleTimer.current); setDrag({ p, settling: false }); },
+    onSettle: (open) => {
+      clearTimeout(settleTimer.current);
+      if (open === navOpen) {
+        // Snap back to where it was.
+        setDrag({ p: open ? 1 : 0, settling: true });
+        settleTimer.current = setTimeout(() => setDrag(null), NAV_MS);
+        return;
+      }
+      if (open) { setDrag({ p: 1, settling: true }); setNavOpen(true); }
+      else { setDrag(null); setNavOpen(false); }
+    },
+  });
+  // Once an opened-by-swipe drawer is showing normally, stop steering it.
+  useEffect(() => {
+    if (drag?.settling && drag.p === 1 && panelPresence.shown) setDrag(null);
+  }, [drag, panelPresence.shown]);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  useEffect(() => { if (!swipeOn) setDrag(null); }, [swipeOn]);
   const explorerPresence = usePresence(explorerOpen);
   const panelRef = useRef(null);
   const explorerRef = useRef(null);
@@ -123,16 +161,22 @@ export default function AppNavigation({ layout, viewportHeight, navOpen, setNavO
       )}
 
       {/* Overlay panel (tablets, narrow laptops) or drawer (phones). */}
-      {!layout.push && panelPresence.mounted && (
+      {!layout.push && (panelPresence.mounted || drag) && (
         <>
           <div aria-hidden onClick={() => setNavOpen(false)} style={{ position: 'fixed', top: 0, right: 0, bottom: 0,
             left: layout.railWidth, background: t.overlay, zIndex: Z.sidebar - 2,
-            opacity: panelPresence.shown ? 1 : 0, transition: `opacity ${NAV_MS}ms ${NAV_EASE}` }} />
+            opacity: drag ? drag.p : panelPresence.shown ? 1 : 0,
+            transition: drag && !drag.settling ? 'none' : `opacity ${NAV_MS}ms ${NAV_EASE}` }} />
           <div style={{ position: 'fixed', top: 0, bottom: 0, left: layout.railWidth, width: layout.panelWidth, zIndex: Z.sidebar + 1,
             borderRight: `1px solid ${t.border}`, boxShadow: `24px 0 60px -24px ${t.shadowStrong}`,
             paddingTop: layout.rail ? 0 : 'env(safe-area-inset-top)', background: t.surface, boxSizing: 'border-box',
-            transform: panelPresence.shown ? 'none' : layout.rail ? 'translateX(-16px)' : 'translateX(-100%)',
-            opacity: panelPresence.shown ? 1 : layout.rail ? 0 : 1, transition }}>
+            // While dragging, the drawer sits wherever the finger has taken
+            // it (sliding out from the screen's left edge, over the rail).
+            transform: drag
+              ? `translateX(calc(${(drag.p - 1).toFixed(4)} * (100% + ${layout.railWidth}px)))`
+              : panelPresence.shown ? 'none' : layout.rail ? 'translateX(-16px)' : 'translateX(-100%)',
+            opacity: drag ? 1 : panelPresence.shown ? 1 : layout.rail ? 0 : 1,
+            transition: drag && !drag.settling ? 'none' : transition }}>
             <NavPanel {...panelProps} panelRef={panelRef} />
           </div>
         </>

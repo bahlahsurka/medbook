@@ -14,6 +14,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme, fs } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
 import { IconChevronRight } from '../../lib/icons';
+import { useBackClose } from '../../lib/backStack';
 
 // Deck tree expansion state remembered across mounts within a session —
 // local UI state per architectural rules ("expanded/collapsed deck nodes"
@@ -39,6 +40,11 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
   const [confirmDelete, setConfirmDelete] = useState(null); // deck or null
   const [confirmReset, setConfirmReset] = useState(null);   // deck or null
   const [optionsTarget, setOptionsTarget] = useState(null); // deck or null — "Deck Options" modal
+  // Back closes these dialogs first.
+  useBackClose(!!renameTarget, () => setRenameTarget(null));
+  useBackClose(!!confirmDelete, () => setConfirmDelete(null));
+  useBackClose(!!confirmReset, () => setConfirmReset(null));
+  useBackClose(!!optionsTarget, () => setOptionsTarget(null));
   const [optNewPerDay, setOptNewPerDay] = useState('');     // '' = unlimited
   const [optMaxReviews, setOptMaxReviews] = useState('');   // '' = unlimited
   const [optSaving, setOptSaving] = useState(false);

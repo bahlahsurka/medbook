@@ -12,6 +12,7 @@ import { useDebouncedValue } from '../../lib/useDebouncedValue';
 import * as api from '../../lib/importedDecks/api';
 import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
 import CardRenderer, { cardMediaFilenames } from './CardRenderer';
+import { useBackClose } from '../../lib/backStack';
 
 const PAGE_SIZE = 30;
 const STATES = ['new', 'learning', 'review', 'suspended']; // Phase K's required state filters
@@ -31,6 +32,7 @@ export default function BrowseDeck({ deck, userId, onExit }) {
   const [total, setTotal] = useState(0);
   const [err, setErr] = useState('');
   const [openCard, setOpenCard] = useState(null); // full renderer loads only on demand (K1)
+  useBackClose(!!openCard, () => setOpenCard(null)); // Back closes the open card
 
   useEffect(() => { setPage(0); }, [debSearch, state, tag, flag]);
 
