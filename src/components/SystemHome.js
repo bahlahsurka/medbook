@@ -135,6 +135,11 @@ function SystemHero({ t, system, color, total, progress, onAdd, onReview, contin
             {' · '}{progress.reviewed} of {total} reviewed
           </>)}
         </div>
+        {total > 0 && (
+          <div aria-hidden style={{ marginTop:SPACE.sm, maxWidth:360, height:6, borderRadius:3, background:t.surface3, overflow:'hidden' }}>
+            <div className="mb-grow-x" style={{ height:'100%', width:`${Math.round(100 * progress.reviewed / total)}%`, background:color, borderRadius:3 }} />
+          </div>
+        )}
 
         <div style={{ marginTop: isMobile ? SPACE.lg : SPACE.xl, display:'flex', alignItems:'center', gap:SPACE.sm, flexWrap:'wrap' }}>
           <button className="mb-sh-primary" onClick={onAdd} style={{
@@ -364,6 +369,13 @@ export default function SystemHome({
           .mb-sh-card:hover { transform: translateY(-1px); border-color: ${t.borderStrong};
             box-shadow: 0 8px 20px -12px ${t.shadowStrong}; }
         }
+        /* Entries are rows of one list panel, split by hairlines. */
+        .mb-sh-list .mb-sh-card { border: none; border-radius: 0; background: transparent; }
+        .mb-sh-list .mb-sh-card + .mb-sh-card { border-top: 1px solid ${t.border}; }
+        @media (hover: hover) {
+          .mb-sh-list .mb-sh-card:hover { transform: none; box-shadow: none; background: ${t.surface2}; border-color: ${t.border}; }
+        }
+        .mb-sh-list .mb-sh-card--sel { box-shadow: inset 0 0 0 2px ${t.accent}; }
         .mb-sh-card--pressed { transform: scale(0.99) !important; }
         .mb-sh-card--sel { border-color: ${t.accent}; box-shadow: 0 0 0 1px ${t.accent}; }
         .mb-sh-card:focus-visible { box-shadow: 0 0 0 2px ${t.bg}, 0 0 0 4px ${t.accent}; }
@@ -463,7 +475,9 @@ export default function SystemHome({
           // One list, one card per entry. Re-keyed on every filter/sort
           // change so the cards settle in again from the top.
           <div key={`${search}-${difficultyFilter}-${pinnedOnly}-${sortMode}`}
-            style={{ display:'flex', flexDirection:'column', gap:SPACE.sm, paddingTop:SPACE.xs }}>
+            className="mb-sh-list"
+            style={{ display:'flex', flexDirection:'column', marginTop:SPACE.xs, background:t.surface,
+              border:`1px solid ${t.border}`, borderRadius:20, overflow:'hidden' }}>
             {shown.map((entry, i) => (
               <EntryCard key={entry.id} t={t} entry={entry} color={color} isDark={isDark} index={i} bulkMode={bulkMode} isMobile={isMobile}
                 isSelected={selected2.has(entry.id)} onOpen={onOpen}
