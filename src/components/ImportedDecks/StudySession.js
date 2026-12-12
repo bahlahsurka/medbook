@@ -72,6 +72,7 @@ import { scheduler } from '../../lib/srs/Scheduler';
 import { useReviewKeyboard } from '../../lib/useReviewKeyboard';
 import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
 import { IconChevronLeft, IconPause, IconX, IconMaximize, IconMinimize, IconSearch, IconStar } from '../../lib/icons';
+import RatingStrip from '../RatingStrip';
 import CardRenderer, { cardMediaFilenames, cardSideImages } from './CardRenderer';
 import { deckKeyFor, newSessionId, loadSession, saveSession, clearSession } from '../../lib/importedDecks/studySessionStore';
 import { enqueueRating, newRatingId, flushNow, getPendingRating, dropPendingRating, subscribeSynced, mergeOutboxIntoRows } from '../../lib/ratingOutbox';
@@ -1129,29 +1130,10 @@ export default function StudySession({ deck, userId, onExit }) {
             Show Answer
           </button>
         ) : (
-          // One cohesive rating strip — a shared rounded container with a
-          // hairline divider between segments, not four separately-rounded
-          // buttons with gaps between them. Name is the primary label;
-          // the interval sits underneath, smaller and dimmer — secondary
-          // information, per the brief.
-          <div className="mb-pop" style={{ display: 'flex', borderRadius: 18, overflow: 'hidden', boxShadow: `0 1px 3px ${t.shadow}` }}>
-            {RATINGS.map(([key, label, tokenKey], i) => (
-              <button key={key} className="mb-ss-ratebtn" onClick={() => rate(key)}
-                style={{
-                  flex: 1, minHeight: 54, padding: '10px 6px',
-                  // A touch softer than the raw token — blended toward the
-                  // card's own surface rather than a hardcoded new hex, so
-                  // it stays theme-correct (and restrained) in both modes.
-                  background: `color-mix(in srgb, ${t[tokenKey]} 90%, ${t.surface})`,
-                  color: '#fff', border: 'none', cursor: 'pointer', fontFamily: 'Inter,sans-serif',
-                  borderRight: i < RATINGS.length - 1 ? '1px solid rgba(255,255,255,0.22)' : 'none',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-                }}>
-                <span style={{ fontSize: fs(13), fontWeight: 700 }}>{label}</span>
-                <span style={{ fontSize: fs(10.5), fontWeight: 500, opacity: 0.78 }}>{intervals?.[key]?.label}</span>
-              </button>
-            ))}
-          </div>
+          // The shared rating strip (components/RatingStrip.js) — the same
+          // control the Review Queue and system review use.
+          <RatingStrip onRate={rate}
+            intervals={Object.fromEntries(RATINGS.map(([key]) => [key, intervals?.[key]?.label]))} />
         )}
       </div>
 

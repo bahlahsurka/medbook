@@ -127,7 +127,6 @@ html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-car
 @media (hover: hover) and (pointer: fine) {
   .mb-db-entry:hover, .mb-fc-folder:hover, .mb-sh-card:hover, .mb-syl-row:hover { translate: 0 -2px; }
   .mb-db-primary:hover, .mb-rq-primary:hover, .mb-rq-start:hover, .mb-sh-primary:hover { translate: 0 -1px; box-shadow: 0 8px 20px -10px rgba(37, 99, 235, 0.7); }
-  .mb-rq-rate:hover { translate: 0 -2px; }
 }
 
 /* Dialogs and sheets pop in; their scrims fade. */
@@ -137,7 +136,7 @@ html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-car
 @media (prefers-reduced-motion: reduce) {
   button:not(:disabled):active, [role="button"]:active { scale: 1; }
   .mb-db-entry:hover, .mb-fc-folder:hover, .mb-sh-card:hover, .mb-syl-row:hover,
-  .mb-db-primary:hover, .mb-rq-primary:hover, .mb-rq-start:hover, .mb-sh-primary:hover, .mb-rq-rate:hover { translate: none; }
+  .mb-db-primary:hover, .mb-rq-primary:hover, .mb-rq-start:hover, .mb-sh-primary:hover { translate: none; }
 }
 
 /* ── Entry page: the notes card, then the panels beside it ─────────────── */

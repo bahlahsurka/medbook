@@ -31,6 +31,7 @@ import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import { toTitleCase } from '../lib/titleCase';
 import { CountUp } from '../lib/motion';
+import RatingStrip from './RatingStrip';
 import { sanitizeForStorage } from '../lib/bulletList';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
@@ -186,32 +187,12 @@ function Lightbox({ images, start, onClose }) {
   );
 }
 
-// Keyboard keys for each rating (lib/useReviewKeyboard.js), shown as keycaps.
-const RATING_KEYS = { again:'A', hard:'H', good:'G', easy:'↵' };
-
 const RATINGS = [
   { key:'again', label:'Again', tone:'danger' },
   { key:'hard',  label:'Hard',  tone:'warn'   },
   { key:'good',  label:'Good',  tone:'accent' },
   { key:'easy',  label:'Easy',  tone:'ok'     },
 ];
-
-// The rating bar's four buttons used to borrow rt's own due/warn/accent/
-// success tokens for their color — fine in dark mode (those are plain red/
-// amber/blue/green there), but in LIGHT mode rt's accent and success are
-// both earthy greens (forest accent vs sage success) and due/warn are both
-// browns, so all four buttons read as one muddy, nearly-indistinguishable
-// tan/olive block instead of four clearly different ratings. Per explicit
-// feedback, only THIS box reverts to the app's original, unambiguous
-// red/amber/blue/green identity (lib/theme.js's own LIGHT danger/warn/
-// accent/ok) — every other light-mode surface keeps the cream/sage palette
-// from the redesign untouched.
-const RATING_COLORS_LIGHT = {
-  danger: '#dc2626', dangerBg: '#fef2f2',
-  warn:   '#d97706', warnBg:   '#fffbeb',
-  accent: '#2563eb', accentBg: '#eff6ff',
-  ok:     '#16a34a', okBg:     '#f0fdf4',
-};
 
 // Deliberately just these three (+ "All" below) — not the full DIFFICULTY
 // list from lib/constants.js, which also has "Flagged". This filter is
@@ -1195,7 +1176,6 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-btn { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
     .mb-rq-btn:hover:not(:disabled) { filter: brightness(1.06); }
     .mb-rq-btn:active:not(:disabled) { transform: scale(0.97); }
-    .mb-rq-rate:active { transform: scale(0.95); }
     .mb-rq-row { transition: background ${MOTION.fast} ${MOTION.ease}; }
     .mb-rq-row:hover { background: ${rt.surfaceQuiet}; }
     .mb-rq-row:active { transform: scale(0.99); }
@@ -1358,17 +1338,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
       font-size:${FONT.size.sm}; cursor:pointer; border-radius:999px; }
     .mb-rq-skip:hover { color:${rt.text}; background:${rt.surfaceQuiet}; }
 
-    .mb-rq-rate { position:relative; min-height:64px; padding:${SPACE.sm}px ${SPACE.xs}px; display:flex; flex-direction:column;
-      align-items:center; justify-content:center; gap:2px; background:var(--tone-bg); border:1px solid var(--tone-border);
-      border-radius:999px; cursor:pointer; font-family:${SANS};
-      transition:filter ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
-    .mb-rq-rate:hover { border-color:var(--tone); filter:brightness(${isDark ? 1.15 : 0.97}); }
-    .mb-rq-ratelabel { font-size:${FONT.size.md}; font-weight:${FONT.weight.semibold}; color:var(--tone); }
-    .mb-rq-rateint { font-size:${FONT.size.xs}; color:var(--tone); opacity:.8; font-variant-numeric:tabular-nums; }
-    .mb-rq-ratekey { position:absolute; top:50%; right:14px; transform:translateY(-50%); min-width:18px; height:18px; }
-    .mb-rq-rate:focus-visible, .mb-rq-reveal:focus-visible, .mb-rq-skip:focus-visible { outline:2px solid ${rt.accent}; outline-offset:2px; }
-    @media (pointer:coarse) { .mb-rq-ratekey, .mb-rq-reveal .mb-rq-kbd { display:none; } }
-    @media (max-width:480px) { .mb-rq-ratekey { display:none; } }
+    @media (pointer:coarse) { .mb-rq-reveal .mb-rq-kbd { display:none; } }
   `;
 
   // ── Overview / landing screen ────────────────────────────────────────
@@ -1624,14 +1594,6 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     acc[r.key] = formatDays(calcNext(card, r.key).review_interval);
     return acc;
   }, {}) : {};
-  const toneColor = isDark
-    ? { danger: rt.due, warn: rt.warn, accent: rt.accent, ok: rt.success }
-    : { danger: RATING_COLORS_LIGHT.danger, warn: RATING_COLORS_LIGHT.warn,
-        accent: RATING_COLORS_LIGHT.accent, ok: RATING_COLORS_LIGHT.ok };
-  const toneBg = isDark
-    ? { danger: rt.dueBg, warn: rt.warnBg, accent: rt.accentBg, ok: rt.successBg }
-    : { danger: RATING_COLORS_LIGHT.dangerBg, warn: RATING_COLORS_LIGHT.warnBg,
-        accent: RATING_COLORS_LIGHT.accentBg, ok: RATING_COLORS_LIGHT.okBg };
 
   // A side column only appears once the answer is revealed AND there's
   // actually something to put in it (images or key points) — never an
@@ -1963,20 +1925,9 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             <div style={{ fontSize:FONT.size.sm, color:rt.text3, textAlign:'center', marginBottom:SPACE.sm }}>
               How well did you know this?
             </div>
-            {/* Four colour-blocked buttons (red, amber, blue, green), the
-                next interval underneath, and the keyboard key shown as a
-                keycap (not on touch screens). */}
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:SPACE.sm }}>
-              {RATINGS.map((r, ri) => (
-                <button key={r.key} className="mb-rq-rate mb-rq-btn mb-pop" onClick={()=>rate(r.key)}
-                  aria-label={`${r.label}, next review in ${previews[r.key]}`}
-                  style={{ '--tone': toneColor[r.tone], '--tone-bg': toneBg[r.tone], '--tone-border': `${toneColor[r.tone]}40`, '--d': `${60 + ri * 55}ms` }}>
-                  <span className="mb-rq-ratelabel">{r.label}</span>
-                  <span className="mb-rq-rateint">{previews[r.key]}</span>
-                  <kbd className="mb-rq-kbd mb-rq-ratekey" aria-hidden>{RATING_KEYS[r.key]}</kbd>
-                </button>
-              ))}
-            </div>
+            {/* The shared rating strip (components/RatingStrip.js), the
+                same one the flashcard study session and system review use. */}
+            <RatingStrip onRate={rate} intervals={previews} showHints />
             </div>
           </div>
         ) : (
