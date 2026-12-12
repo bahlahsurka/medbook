@@ -71,8 +71,11 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
   const pad = full ? 18 : 28;
   return (
     <div ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="mb-explorer-title" tabIndex={-1}
+      className="mb-sx"
       style={{ width: full ? '100%' : width, height: '100%', display: 'flex', flexDirection: 'column', background: t.bg,
         fontFamily: 'Inter,sans-serif', outline: 'none', boxSizing: 'border-box' }}>
+      {/* Touch screens: filters, sort and header buttons are 44px targets. */}
+      <style>{`@media (pointer: coarse) { .mb-sx .mb-nav-chip, .mb-sx .mb-nav-select, .mb-sx .mb-nav-btn { min-height: 44px; min-width: 44px; } }`}</style>
       {/* Header */}
       <div style={{ padding: `${full ? 14 : 24}px ${pad}px 14px`, flexShrink: 0, background: t.bg }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -216,9 +219,9 @@ function SystemCard({ t, isDark, s, active, onClick }) {
         border: `1px solid ${active ? s.color : t.border}`,
         background: active ? `${s.color}${isDark ? '1f' : '12'}` : t.surface,
         opacity: s.count ? 1 : 0.78 }}>
-      <span aria-hidden style={{ position: 'absolute', left: 0, top: 14, bottom: 14, width: 3, borderRadius: '0 3px 3px 0', background: s.color,
-        opacity: s.count ? 1 : 0.5 }} />
       <span style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, flexShrink: 0, marginTop: 7,
+          opacity: s.count ? 1 : 0.5 }} />
         <span style={{ flex: 1, minWidth: 0, fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.3,
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>
           {s.name}

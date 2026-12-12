@@ -25,7 +25,6 @@ import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash } from '../lib/icons';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
 import RichRuns from '../lib/RichRuns';
-import { ensureDarkContrastFloor } from '../lib/colorContrast';
 import FilterChips from './FilterChips';
 import ClearInputButton from './ClearInputButton';
 
@@ -246,14 +245,11 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
       aria-label={`${entry.title}${isDue ? ', due for review' : ''}${entry.pinned ? ', pinned' : ''}`}
       className={`mb-sh-card${isSelected ? ' mb-sh-card--sel' : ''}${pressed ? ' mb-sh-card--pressed' : ''}`}
       style={{ animationDelay:`${Math.min(index, STAGGER_MAX) * STAGGER_MS}ms`,
-        padding: isMobile ? '12px 12px 12px 16px' : '12px 16px', gap: isMobile ? 12 : 16 }}
+        padding: isMobile ? 12 : '12px 16px', gap: isMobile ? 12 : 16 }}
       onClick={handleClick} onKeyDown={onKeyDown}
       onContextMenu={e=>{e.preventDefault();fired.current=true;onStartBulk(entry.id);}}
       onMouseDown={()=>setPressed(true)} onMouseUp={()=>setPressed(false)} onMouseLeave={()=>setPressed(false)}
       onTouchStart={startPress} onTouchEnd={endPress} onTouchMove={trackMove} onTouchCancel={cancelPress}>
-
-      {/* The system's colour as a thin, softened marker on the left edge. */}
-      <span aria-hidden className="mb-sh-mark" style={{ background:ensureDarkContrastFloor(color, isDark) }} />
 
       {bulkMode && (
         <span aria-hidden style={{ width:20, height:20, flexShrink:0, alignSelf:'center', borderRadius:RADIUS.sm, boxSizing:'border-box',
@@ -335,7 +331,7 @@ export default function SystemHome({
     color: danger ? t.danger : t.text2 });
 
   return (
-    <div>
+    <div className="mb-sh-root">
       <style>{`
         .mb-sh-primary { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-primary:hover { filter: brightness(${isDark ? 1.1 : 0.94}); }
@@ -355,16 +351,14 @@ export default function SystemHome({
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
           animation: mb-sh-in 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
           transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
-        .mb-sh-mark { position: absolute; left: 6px; top: 26%; bottom: 26%; width: 3px; border-radius: 2px;
-          opacity: ${isDark ? 0.55 : 0.45}; pointer-events: none; }
         .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: #fff;
           box-shadow: inset 0 0 0 1px ${t.border}; }
         .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
         .mb-sh-ambient { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
           filter: blur(10px) saturate(1.1); transform: scale(1.3); opacity: .5; pointer-events: none; }
-        .mb-sh-title { font-size: ${FONT.size.md}; font-weight: ${FONT.weight.medium}; line-height: 1.35;
+        .mb-sh-title { font-size: ${fs(15)}; font-weight: ${FONT.weight.medium}; line-height: 1.35;
           display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-        .mb-sh-notes { margin-top: 4px; font-size: ${FONT.size.sm}; line-height: 1.45;
+        .mb-sh-notes { margin-top: 4px; font-size: ${FONT.size.base}; line-height: 1.45;
           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         @media (hover: hover) {
           .mb-sh-card:hover { transform: translateY(-1px); border-color: ${t.borderStrong};
@@ -373,6 +367,9 @@ export default function SystemHome({
         .mb-sh-card--pressed { transform: scale(0.99) !important; }
         .mb-sh-card--sel { border-color: ${t.accent}; box-shadow: 0 0 0 1px ${t.accent}; }
         .mb-sh-card:focus-visible { box-shadow: 0 0 0 2px ${t.bg}, 0 0 0 4px ${t.accent}; }
+        @media (pointer: coarse) {
+          .mb-sh-root button:not(.mb-sh-card), .mb-sh-root select { min-height: 44px; }
+        }
         @media (prefers-reduced-motion: reduce) {
           .mb-sh-card { animation: none; transition: none; }
           .mb-sh-card:hover { transform: none; }
