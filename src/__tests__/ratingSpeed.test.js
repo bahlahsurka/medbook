@@ -101,9 +101,9 @@ test('ReviewQueue: tap a rating -> next card is on screen in well under 100ms', 
   const secondTitle = firstTitle === 'First Card' ? 'Second Card' : 'First Card';
   expect(container.textContent).toContain(firstTitle);
 
-  // Toolbar icon buttons sit before the "Tap to reveal" button on screen —
+  // Toolbar icon buttons sit before the "Show answer" button on screen —
   // found by its own text instead of assuming position.
-  const revealBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Tap to reveal'));
+  const revealBtn = Array.from(container.querySelectorAll('button')).find(b => /Tap to reveal|Show answer/.test(b.textContent));
   expect(revealBtn).toBeTruthy();
   act(() => { revealBtn.click(); });
 
@@ -143,7 +143,7 @@ test('SystemReview: tap a rating -> next card is on screen in well under 100ms',
   const secondTitle = firstTitle === 'First Card' ? 'Second Card' : 'First Card';
   expect(container.textContent).toContain(firstTitle);
 
-  const revealBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Tap to reveal'));
+  const revealBtn = Array.from(container.querySelectorAll('button')).find(b => /Tap to reveal|Show answer/.test(b.textContent));
   expect(revealBtn).toBeTruthy();
   act(() => { revealBtn.click(); });
 

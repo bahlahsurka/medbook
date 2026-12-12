@@ -263,7 +263,7 @@ test('ReviewQueue: Key Points and Visual Learning never disturb the session or g
 
   const first = currentEntry();
   const second = first === ALPHA ? BETA : ALPHA;
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   expectKeyPointsFor(first);
   await flush();
   expectCardDiagramFor(first);
@@ -290,7 +290,7 @@ test('ReviewQueue: Key Points and Visual Learning never disturb the session or g
   expect(onReviewed.mock.calls[0][0].id).toBe(first.id);
   expect(container.textContent).toContain(second.title);
 
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   expectKeyPointsFor(second);
   await flush();
   expectCardDiagramFor(second);
@@ -313,7 +313,7 @@ test('SystemReview: Key Points and Visual Learning never disturb the session or 
 
   const first = currentEntry();
   const second = first === ALPHA ? BETA : ALPHA;
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   expectKeyPointsFor(first);
   await flush();
   expectCardDiagramFor(first);
@@ -324,7 +324,7 @@ test('SystemReview: Key Points and Visual Learning never disturb the session or 
   expect(onReviewed).toHaveBeenCalledTimes(1);
   expect(container.textContent).toContain(second.title);
 
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   expectKeyPointsFor(second);
   await flush();
   expectCardDiagramFor(second);
@@ -343,7 +343,7 @@ test('"Back to review" returns to the same revealed card, and mouse rating still
       </ThemeProvider>
     );
   });
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   act(() => { findButton(b => b.textContent.startsWith('Visual Learning')).click(); });
   await flush();
   expect(drawer()).toBeTruthy();
@@ -372,7 +372,7 @@ test('generating from the review drawer: the drawer closes when it finishes and 
       </ThemeProvider>
     );
   });
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   await flush();
   expect(cardDiagram()).toBeNull(); // nothing saved yet
   const snapshotBefore = sessionSnapshots();
@@ -427,7 +427,7 @@ test('the card shows the most recent of several saved diagrams', async () => {
       </ThemeProvider>
     );
   });
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   await flush();
   expect(cardDiagram().textContent).toContain('knowledge_network:Newest network');
   expect(cardDiagram().textContent).toContain('Knowledge Network');
@@ -446,7 +446,7 @@ test('re-opening the drawer while a generation started earlier is still running 
       </ThemeProvider>
     );
   });
-  act(() => { findButton(b => b.textContent.includes('Tap to reveal')).click(); });
+  act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   act(() => { findButton(b => b.textContent.startsWith('Visual Learning')).click(); });
   await flush();
   expect(drawer().querySelector('select[aria-label="Diagram format"]').value).toBe('knowledge_network');

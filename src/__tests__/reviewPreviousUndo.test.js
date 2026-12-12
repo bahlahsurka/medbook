@@ -58,7 +58,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); jest.restoreAll
 
 const key = (k) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k === ' ' ? 'Space' : k, bubbles: true })); });
 const current = () => (container.textContent.includes('Alpha Entry') ? A : B);
-const reveal = () => act(() => { Array.from(document.body.querySelectorAll('button')).find(b => b.textContent.includes('Tap to reveal')).click(); });
+const reveal = () => act(() => { Array.from(document.body.querySelectorAll('button')).find(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
 
 function scenario(name, renderScreen, counter) {
   describe(name, () => {

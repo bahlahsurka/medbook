@@ -16,8 +16,9 @@
 // appropriate."
 //
 // Palette direction:
-//   - LIGHT mode keeps the sage-green / cream / warm-tan family (five
-//     supplied anchor colors — #76B7A6, #A9D7C8, #FFF2DA, #EBCFB1, #3F6A5E).
+//   - LIGHT mode now uses lib/theme.js LIGHT's graphite neutrals and blue
+//     accent (it used to be a sage / cream / tan palette of its own), so the
+//     whole app shares one light palette.
 //   - DARK mode is deliberately NOT part of that bespoke identity — per
 //     explicit user feedback asking for "the original blue and black best
 //     color palette" back, DARK is instead derived directly from lib/
@@ -89,49 +90,46 @@ const DARK = {
 };
 
 const LIGHT = {
-  // The given cream, used directly for the page itself.
-  page: '#FFF2DA',
-  surface: '#FFFBF2',
+  // lib/theme.js LIGHT's own graphite neutrals and blue accent, so the
+  // Review Queue reads as the rest of the app in light mode too.
+  page: '#e8eaed',
+  surface: '#f7f8fa',
   surfaceRaised: '#ffffff',
-  surfaceSunken: '#F5E7C9',
-  surfaceQuiet: '#FCF6E7',
+  surfaceSunken: '#e4e7eb',
+  surfaceQuiet: '#eef0f3',
 
-  border: '#E9DCC0',
-  borderRich: '#D9BF93',
+  border: '#d8dbe0',
+  borderRich: '#c3c7ce',
 
-  text: '#211d18',
-  text2: '#4a443a',
-  text3: '#766f61',
-  text4: '#a69d8a',
+  text: '#111827',
+  text2: '#374151',
+  text3: '#6b7280',
+  text4: '#9ca3af',
 
-  // Brand / selected state — the given deep forest tone, dark enough to
-  // read on the cream page.
-  accent: '#3F6A5E',
-  accentStrong: '#2c4d43',
-  accentDeep: '#A9D7C8',      // the given mint — reserved for small,
-                               // singular accents only (e.g. a hover
-                               // shadow tint) — NOT a chip fill
-  accentBg: 'rgba(63,106,94,0.08)',
-  accentBorder: 'rgba(63,106,94,0.3)',
+  accent: '#2563eb',
+  accentStrong: '#1d4ed8',
+  accentDeep: '#bfdbfe',      // small singular accents only — NOT a chip fill
+  accentBg: 'rgba(37,99,235,0.08)',
+  accentBorder: 'rgba(37,99,235,0.3)',
 
-  due: '#b5693f',             // warm terracotta
-  dueBg: 'rgba(181,105,63,0.08)',
-  dueBorder: 'rgba(181,105,63,0.28)',
+  // Semantic states, toned for a light page (text-contrast shades of
+  // lib/theme.js LIGHT's danger/ok/warn).
+  due: '#c2410c',
+  dueBg: 'rgba(194,65,12,0.07)',
+  dueBorder: 'rgba(194,65,12,0.26)',
 
-  fresh: '#8a6a37',           // the given tan, darkened for text contrast
-                               // on a light page — EBCFB1 itself is the
-                               // background tint it sits on (freshBg below)
-  freshBg: 'rgba(235,207,177,0.35)',
-  freshBorder: 'rgba(180,140,90,0.35)',
+  fresh: '#0369a1',
+  freshBg: 'rgba(3,105,161,0.07)',
+  freshBorder: 'rgba(3,105,161,0.26)',
 
-  success: '#3f7a63',
-  successBg: 'rgba(63,122,99,0.09)',
-  successBorder: 'rgba(63,122,99,0.28)',
+  success: '#15803d',
+  successBg: 'rgba(21,128,61,0.08)',
+  successBorder: 'rgba(21,128,61,0.26)',
 
-  warn: '#8f6423',
-  warnBg: 'rgba(143,100,35,0.09)',
-  warnBorder: 'rgba(143,100,35,0.28)',
+  warn: '#b45309',
+  warnBg: 'rgba(180,83,9,0.08)',
+  warnBorder: 'rgba(180,83,9,0.26)',
 
-  shadow: 'rgba(60,48,20,0.1)',
-  shadowRich: 'rgba(60,48,20,0.18)',
+  shadow: 'rgba(0,0,0,0.06)',
+  shadowRich: 'rgba(0,0,0,0.14)',
 };
