@@ -8,6 +8,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
 2. #134 Phase 2: landing SEO. Independent of #133. It changes `vercel.json`, `sw.js` and the build script.
 3. Phase 3 screen PRs, in this order (each is based on `master` on its own):
    - #136 3.1 Entry page (read + edit): done
+   - #137 3.2 Systems overview + System page: done
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -128,3 +129,22 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 **Decisions:**
 - I kept the system colour on Save, since it marks the system.
 - I kept the "Save Changes" wording, because tests and users know it.
+
+### 3.2 Systems overview + System page: done
+
+- **PR #137:** https://github.com/bahlahsurka/medbook/pull/137
+- **Preview:** https://medbook-6f3gpvufm-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/systems/`
+
+**Changed:**
+- System tiles now show a colour dot instead of a left colour stripe.
+- System page entry rows lose their redundant stripe; titles are 15px and previews 13px.
+- Controls are 44px on touch screens.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+**Risks:** low. These are visual-only changes in two files.
+
+**Decisions:**
+- I kept the coloured progress bars, which carry meaning.
+- The hero photo backdrop is untouched, as you asked earlier.
