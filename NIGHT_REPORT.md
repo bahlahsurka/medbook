@@ -12,6 +12,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
    - #137 3.2 Systems overview + System page: done
    - #138 3.3 System Review: done
    - #139 3.4 Add Entry + Quick Add: done
+   - #141 3.5 Imported Decks + Favorites: done
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -192,3 +193,18 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 
 **Verified:** Jest 851/851, and the build compiles.
 
+### 3.5 Imported Decks + Favorites: done
+
+- **PR #141:** https://github.com/bahlahsurka/medbook/pull/141
+- **Preview:** https://medbook-mbvji7psi-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/imported/`
+
+**Changed:**
+- The deck browser is a list panel, with a due-today summary in the header.
+- Browse is a list panel, with flag dots instead of stripes.
+- Emoji and text glyphs become icons.
+- Labels are sentence case, and targets are 44px on touch screens.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+**Decisions:** I left the Anki card renderer and the shared My Cards tabs untouched.
