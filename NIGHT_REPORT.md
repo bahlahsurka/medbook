@@ -4,7 +4,11 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
 
 ## Merge order
 
-_Filled in as PRs open._
+1. #133 Phase 1: bug sweep. Independent; touches 3 small files.
+2. #134 Phase 2: landing SEO. Independent of #133. It changes `vercel.json`, `sw.js` and the build script.
+3. Phase 3 screen PRs, in the order listed below.
+
+**You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
 ## Decisions made on your behalf (from the Step 0 defaults)
 
@@ -22,13 +26,75 @@ _Filled in as PRs open._
 - Shared-entry links (`/s/:token`) are `noindex`.
 - Tablet screenshots are 800×1280 (Galaxy Tab S9 FE+ portrait). Phone is 390×844 and laptop is 1440×900.
 
-## Phase 1 — Bug sweep
+## Phase 1 — Bug sweep (done)
 
-_In progress._
+- **PR:** #133 https://github.com/bahlahsurka/medbook/pull/133
+- **Preview:** https://medbook-kvozyotst-bahlah-s-projects.vercel.app
 
-## Phase 2 — Landing page SEO
+**Sources checked:**
+- Vercel runtime errors for the last 14 days (48 error groups, all from the AI routes).
+- Supabase edge, Postgres, PostgREST and auth logs, plus the security and performance advisors.
+- The build, which has no warnings.
+- The Jest suite.
+- A scripted console-error click-through: dashboard → system → entry → review (incl. a rating) → flashcards → imported decks → imported study → insights → search, plus landing, sign-in and forgot-password. It ran at 390, 800×1280 and 1440, in light and dark, and found **0 console errors or warnings**.
 
-_Not started._
+**Fixed:**
+1. **Key Points thrown away when one section was junk.**
+   - Seen twice on 12 Dec as `Section at index N is malformed`. One of those requests ended with no AI provider serving it.
+   - A stray null or string in `sections` is now dropped; real sections are still validated strictly.
+   - Two new tests cover it.
+2. **406 for users with no `user_systems` row.** `loadSystems` now uses `.maybeSingle()`, with the same fallback.
+3. **Migration SQL written but NOT run:** `SUPABASE_MIGRATION_ADVISOR_FIXES.sql`. It pins `search_path` on the 3 rating RPCs and adds 7 missing foreign-key indexes.
+
+**Found, not fixed:**
+- **Mistral 402 "You need a subscription to access this API"** on every call since at least 1 Dec.
+  - The Mistral account has no billing, so the real fallback chain is Groq → Gemini.
+  - **You:** add billing to Mistral, or tell me to drop it from the chain.
+  - Note: the code order is Groq → Mistral → Gemini, not the Groq → Gemini → Mistral in your brief. I left the order unchanged.
+- **Gemini sometimes times out because Groq used most of the 55 s budget** on retries. About 6 requests in 14 days ended with no provider serving them.
+  - The fix is to re-tune `RESERVE_AFTER_MS` in `aiRouter.js`, and with Mistral dead, giving Gemini more time would help.
+  - I didn't change it blind, because it trades Groq time against Gemini time.
+- **Diagram validators reject "hidden details" and dangling edges.** This is deliberate, and tests pin it.
+- **Supabase advisors:**
+  - 64 RLS policies call `auth.uid()` per row, and several tables have duplicate permissive policies. These are performance-only and need a larger policy migration.
+  - Leaked-password protection is off; it is a dashboard toggle.
+  - `get_shared_entry` is SECURITY DEFINER, which is intended for share links.
+- **PostgREST "Thread killed by timeout manager" (≈170/day)** has no matching 5xx responses in the edge logs. It looks like idle-connection noise.
+
+**Decisions made on your behalf:** none beyond the above.
+
+## Phase 2 — Landing page SEO (done)
+
+- **PR:** #134 https://github.com/bahlahsurka/medbook/pull/134
+- **Preview:** https://medbook-96klacq4g-bahlah-s-projects.vercel.app
+
+**What changed:**
+- **Build-time pre-render.** `scripts/prerender-landing.js` renders the real LandingPage with `react-dom/server`, using CRA's Babel preset and jsdom. Both already ship with react-scripts, so there's no new dependency.
+  - It writes `index.html` (the landing page) and `app.html` (the noindex shell for every other route).
+  - It adds the title and description, canonical, OG and Twitter tags, and JSON-LD for WebSite and SoftwareApplication.
+  - It writes `robots.txt` and `sitemap.xml`.
+- **Name and domain** live in one constant, `src/lib/site.js`.
+- **Why not react-snap or Puppeteer:** unmaintained, and it downloads Chromium during the Vercel build.
+
+**Lighthouse, mobile, before → after:**
+| Category | Before | After |
+|---|---|---|
+| Performance | 45 | 65 |
+| Accessibility | 92 | 92 |
+| Best Practices | 100 | 100 |
+| SEO | 92 | **100** |
+
+First Contentful Paint went from 9.1 s to 2.0 s.
+
+**Verified:**
+- Landing screenshots with JS are pixel-identical before and after; with JS off, the content now shows.
+- Signed-in `/` still goes to `/dashboard`, with no flash of the landing page.
+- On the preview, `/dashboard` serves the noindex shell and header.
+
+**Risks:**
+- The script depends on react-scripts' bundled Babel and jsdom.
+- `index.html` grows to about 20 kB compressed, and installed PWAs fetch it on launch.
+- The canonical is `medbook-six.vercel.app`.
 
 ## Phase 3 — Redesigns
 
