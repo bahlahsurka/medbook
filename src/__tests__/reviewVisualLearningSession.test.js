@@ -209,18 +209,17 @@ async function openDrawerAndCheck(e, onReviewed) {
   if (e === ALPHA) {
     expect(drawer().textContent).toContain('mind_map:Edited root');    // saved edit wins
     expect(drawer().textContent).not.toContain('Edited by you');      // no provenance badge
-    // Every format is offered; saved ones are ticked.
-    const select = drawer().querySelector('select[aria-label="Diagram format"]');
-    const opts = Array.from(select.options);
-    expect(opts).toHaveLength(6);
-    expect(opts.filter(o => o.textContent.includes('✓')).map(o => o.value)).toEqual(['mind_map', 'comparison_map']);
+    // Every format is offered as a tab; saved ones carry a "saved" dot.
+    const tabs = Array.from(drawer().querySelectorAll('[aria-label="Diagram format"] button[data-type]'));
+    expect(tabs).toHaveLength(6);
+    expect(tabs.filter(b => b.querySelector('[aria-label="saved"]')).map(b => b.dataset.type)).toEqual(['mind_map', 'comparison_map']);
     expect(findButton(b => b.textContent.includes('Regenerate'))).toBeTruthy();
-    act(() => { select.value = 'comparison_map'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    act(() => { tabs.find(b => b.dataset.type === 'comparison_map').click(); });
     await flush();
     expect(drawer().textContent).toContain('comparison_map:Drug A');
   } else {
     // Nothing saved yet: the drawer offers generation right here.
-    expect(drawer().querySelector('select[aria-label="Diagram format"]').value).toBe('mind_map');
+    expect(drawer().querySelector('[aria-label="Diagram format"] [aria-pressed="true"]').dataset.type).toBe('mind_map');
     expect(findButton(b => b.textContent.includes('Generate Mind Map'))).toBeTruthy();
     expect(findButton(b => b.textContent.includes('Suggest the best format'))).toBeTruthy();
   }
@@ -449,7 +448,7 @@ test('re-opening the drawer while a generation started earlier is still running 
   act(() => { findButton(b => /Tap to reveal|Show answer/.test(b.textContent)).click(); });
   act(() => { findButton(b => b.textContent.startsWith('Visual Learning')).click(); });
   await flush();
-  expect(drawer().querySelector('select[aria-label="Diagram format"]').value).toBe('knowledge_network');
+  expect(drawer().querySelector('[aria-label="Diagram format"] [aria-pressed="true"]').dataset.type).toBe('knowledge_network');
   expect(drawer().textContent).toMatch(/Generating…|Still working/);
   expect(VisualizationService.generate).not.toHaveBeenCalled();
   VisualizationService.pendingGenerations.mockImplementation(() => []);

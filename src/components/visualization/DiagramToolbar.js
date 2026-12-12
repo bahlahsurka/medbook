@@ -9,7 +9,8 @@
 // view (see viewport.js). Both hand viewport control back to the automatic
 // fitting, so a later resize/fullscreen re-centres again.
 import { useReactFlow } from '@xyflow/react';
-import { useTheme, SPACE, RADIUS, FONT } from '../../lib/theme';
+import { useTheme, RADIUS, FONT } from '../../lib/theme';
+import { IconMaximize, IconMinimize } from '../../lib/icons';
 
 export function toolbarButtonStyle(t, { active } = {}) {
   return {
@@ -17,16 +18,16 @@ export function toolbarButtonStyle(t, { active } = {}) {
     border: 'none',
     color: active ? t.navActiveText : t.text3,
     fontSize: FONT.size.xs, fontWeight: FONT.weight.semibold, fontFamily: 'Inter,sans-serif',
-    padding: '0 10px', minWidth: 36, height: 34, borderRadius: RADIUS.sm, cursor: 'pointer',
+    padding: '0 10px', minWidth: 36, height: 36, borderRadius: RADIUS.pill, cursor: 'pointer',
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, whiteSpace: 'nowrap',
   };
 }
 
 export function toolbarGroupStyle(t) {
   return {
-    display: 'inline-flex', alignItems: 'center', gap: 2, padding: 2,
-    background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.md,
-    boxShadow: 'var(--mb-viz-node-shadow)',
+    display: 'inline-flex', alignItems: 'center', gap: 2, padding: 3,
+    background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.pill,
+    boxShadow: '0 6px 18px -8px rgba(0,0,0,.28)',
   };
 }
 
@@ -37,7 +38,11 @@ export default function DiagramToolbar({ isFullscreen, onToggleFullscreen, onFit
   const { zoomIn, zoomOut } = useReactFlow();
   const d = animate ? 160 : 0;
   return (
-    <div style={{ position: 'absolute', top: SPACE.md, left: SPACE.md, display: 'flex', gap: 6, flexWrap: 'wrap', zIndex: 5 }}>
+    // Floating at the bottom centre, clear of the diagram's top (where it
+    // starts) and above the iPhone home indicator in fullscreen.
+    <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', zIndex: 5,
+      bottom: isFullscreen ? 'calc(14px + env(safe-area-inset-bottom))' : 12,
+      display: 'flex', gap: 6, flexWrap: 'nowrap', maxWidth: 'calc(100% - 24px)' }}>
       <div style={toolbarGroupStyle(t)}>
         <button className="mb-viz-btn" style={toolbarButtonStyle(t)} onClick={() => zoomOut({ duration: d })} title="Zoom out" aria-label="Zoom out">−</button>
         <button className="mb-viz-btn" style={toolbarButtonStyle(t)} onClick={() => zoomIn({ duration: d })} title="Zoom in" aria-label="Zoom in">+</button>
@@ -47,7 +52,7 @@ export default function DiagramToolbar({ isFullscreen, onToggleFullscreen, onFit
         <Divider t={t} />
         <button className="mb-viz-btn" style={toolbarButtonStyle(t, { active: isFullscreen })} onClick={onToggleFullscreen}
           title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'} aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
-          {isFullscreen ? '⤡' : '⤢'}
+          {isFullscreen ? <IconMinimize size={15} /> : <IconMaximize size={15} />}
         </button>
       </div>
       {onAddNode && (
