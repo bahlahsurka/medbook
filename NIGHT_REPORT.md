@@ -6,7 +6,8 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
 
 1. #133 Phase 1: bug sweep. Independent; touches 3 small files.
 2. #134 Phase 2: landing SEO. Independent of #133. It changes `vercel.json`, `sw.js` and the build script.
-3. Phase 3 screen PRs, in the order listed below.
+3. Phase 3 screen PRs, in this order (each is based on `master` on its own):
+   - #136 3.1 Entry page (read + edit): done
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -98,4 +99,32 @@ First Contentful Paint went from 9.1 s to 2.0 s.
 
 ## Phase 3 — Redesigns
 
-_Not started._
+**Direction for every screen:** calm, exact, quietly warm: a study desk at night. It is consistent with Dashboard, Review Queue and My Cards:
+- the existing `useTheme()` tokens and one blue accent; system colours only where they mark a system;
+- quiet chrome, sentence-case labels and real icons, never emoji;
+- the content (notes, highlights, images) carries the richness;
+- 44px touch targets on touch screens, and reading text of 16px or more.
+
+These screens were already designed, not heavy slop, so each one gets a polish pass: fix what the audit found and keep the layout and behaviour. Shared tokens in `lib/theme.js` are not changed.
+
+### 3.1 Entry page (read + edit): done
+
+- **PR #136:** https://github.com/bahlahsurka/medbook/pull/136
+- **Preview:** https://medbook-dnifohhds-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/entry/` (before | after, at phone, tablet and laptop, light and dark)
+
+**Changed:**
+- Section headers and edit-form labels are now sentence case, 13–14px, with 16px icons; they were uppercase and tracked.
+- The edit form's system-colour gradient and glow are gone: it is a plain card now.
+- On touch screens every button is a 44px target, and the image remove badge has a 44px hit area.
+
+**Verified:**
+- Jest 851/851, with one test regex updated for the new "Key points" label.
+- The build compiles.
+- No console errors.
+
+**Risks:** the 44px minimum applies to all buttons on the entry page on coarse-pointer devices. Compact chips there are taller on phones.
+
+**Decisions:**
+- I kept the system colour on Save, since it marks the system.
+- I kept the "Save Changes" wording, because tests and users know it.
