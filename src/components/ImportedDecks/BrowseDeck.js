@@ -14,6 +14,7 @@ import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
 import CardRenderer, { cardMediaFilenames } from './CardRenderer';
 import { useBackClose } from '../../lib/backStack';
 import ClearInputButton from '../ClearInputButton';
+import { IconChevronLeft } from '../../lib/icons';
 
 const PAGE_SIZE = 30;
 const STATES = ['new', 'learning', 'review', 'suspended']; // Phase K's required state filters
@@ -62,8 +63,9 @@ export default function BrowseDeck({ deck, userId, onExit }) {
   return (
     <div style={{ maxWidth: 680, margin: '0 auto', fontFamily: 'Inter,sans-serif' }}>
       <button onClick={onExit} style={{ background: 'none', border: 'none', color: t.text3,
-        cursor: 'pointer', fontSize: fs(13), fontWeight: 500, marginBottom: 14, padding: 0 }}>
-        ← {deck.display_name}
+        cursor: 'pointer', fontSize: fs(13), fontWeight: 500, marginBottom: 14, padding: 0,
+        display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 44 }}>
+        <IconChevronLeft size={16} /> {deck.display_name}
       </button>
 
       <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text, marginBottom: 14 }}>
@@ -98,7 +100,7 @@ export default function BrowseDeck({ deck, userId, onExit }) {
             color: t.text, padding: '9px 10px', fontSize: fs(13), fontFamily: 'Inter,sans-serif' }}>
           <option value="">All flags</option>
           <option value="0">🏳 No flag</option>
-          {FLAGS.map(f => <option key={f} value={f}>🚩 {FLAG_NAMES[f]}</option>)}
+          {FLAGS.map(f => <option key={f} value={f}>{FLAG_NAMES[f]} flag</option>)}
         </select>
       </div>
 
@@ -242,7 +244,7 @@ function CardPreviewModal({ t, card, onClose, onFlagChange }) {
         <button onClick={() => setRevealed(p => !p)} style={{ marginTop: 12, width: '100%',
           background: t.accent, color: '#fff', border: 'none', borderRadius: 14, padding: '10px 16px',
           fontSize: fs(13), fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
-          {revealed ? 'Hide Answer' : 'Show Answer'}
+          {revealed ? 'Hide answer' : 'Show answer'}
         </button>
       </div>
     </div>

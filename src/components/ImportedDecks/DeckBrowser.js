@@ -13,7 +13,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme, fs } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
-import { IconChevronRight } from '../../lib/icons';
+import { IconChevronRight, IconChart, IconPlus, IconPlay, IconInbox } from '../../lib/icons';
 import { useBackClose } from '../../lib/backStack';
 
 // Deck tree expansion state remembered across mounts within a session —
@@ -282,6 +282,8 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
     @media (max-width: 380px) {
       .mb-deck-topbtn { padding-left: 12px !important; padding-right: 12px !important; }
     }
+    /* Touch screens: every deck action is a 44px target. */
+    @media (pointer: coarse) { .mb-deck-browser button { min-height: 44px; min-width: 44px; } }
   `;
 
   return (
@@ -300,9 +302,9 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
             wrapping cleanly instead of clipping/overflowing. */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {onStatsClick && (
-            <button className="mb-deck-topbtn" onClick={onStatsClick} style={B(t.surface2, t.text2)}>📊 Stats</button>
+            <button className="mb-deck-topbtn" onClick={onStatsClick} style={{ ...B(t.surface2, t.text2), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconChart size={15} /> Stats</button>
           )}
-          <button className="mb-deck-topbtn" onClick={onImportClick} style={B(t.accent)}>+ Import Anki Deck</button>
+          <button className="mb-deck-topbtn" onClick={onImportClick} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlus size={15} /> Import Anki deck</button>
         </div>
       </div>
 
@@ -314,12 +316,12 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
       {/* Empty state — Phase I3 */}
       {roots.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-          <div style={{ fontSize: fs(40), marginBottom: 12 }}>📥</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12, color: t.text4 }}><IconInbox size={36} /></div>
           <div style={{ fontSize: fs(14), color: t.text3, marginBottom: 6 }}>No imported decks yet.</div>
           <div style={{ fontSize: fs(13), color: t.text4, marginBottom: 20 }}>
             Import an Anki .apkg deck to study it inside MedBook.
           </div>
-          <button onClick={onImportClick} style={B(t.accent)}>+ Import Anki Deck</button>
+          <button onClick={onImportClick} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlus size={15} /> Import Anki deck</button>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -551,8 +553,8 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
             color: canStudy ? '#fff' : t.text4,
             border: 'none', borderRadius: 10, padding: '6px 12px', fontSize: fs(12), fontWeight: 600,
             cursor: canStudy ? 'pointer' : 'default',
-            fontFamily: 'Inter,sans-serif' }}>
-            ▶ Study
+            fontFamily: 'Inter,sans-serif', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <IconPlay size={12} /> Study
           </button>
           <button className="mb-deck-browse-btn" onClick={() => onBrowse(deck)} style={{
             background: t.surface2, border: `1px solid ${t.border}`, color: t.text2,

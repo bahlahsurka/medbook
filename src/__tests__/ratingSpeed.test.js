@@ -188,7 +188,7 @@ test('StudySession (My Cards): tap a rating -> next card is on screen in well un
   const secondQ = firstQ === 'First Question' ? 'Second Question' : 'First Question';
   expect(container.textContent).toContain(firstQ);
 
-  const showAnswerBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Show Answer'));
+  const showAnswerBtn = Array.from(container.querySelectorAll('button')).find(b => /show answer/i.test(b.textContent));
   expect(showAnswerBtn).toBeTruthy();
   act(() => { showAnswerBtn.click(); });
 
