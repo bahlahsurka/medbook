@@ -207,6 +207,11 @@
       .mb-entry > * { margin-bottom: 14px; min-width: 0; }
       .mb-e-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
       .mb-notes-measure { max-width: 640px; }
+      /* Study tools panel: its sections drop their own card chrome and are
+         split by a hairline instead. */
+      .mb-e-rail .mb-detail-card { background: transparent !important; border: none !important;
+        box-shadow: none !important; border-radius: 0 !important; padding: 20px 0 !important; }
+      .mb-e-rail > * + * { border-top: 1px solid rgba(128,128,128,.2); }
       @media (min-width: 768px) {
         .mb-entry {
           display: grid; max-width: none; margin: 0;
@@ -215,10 +220,9 @@
           column-gap: 20px; align-items: start;
         }
         .mb-entry > .mb-e-main { grid-column: 1; grid-row: 2 / -1; }
-        .mb-entry > .mb-e-kp  { grid-column: 2; grid-row: 2; }
+        .mb-entry > .mb-e-rail { grid-column: 2; grid-row: 2; }
         .mb-entry > .mb-e-vl  { grid-column: 2; grid-row: 3; }
-        .mb-entry > .mb-e-fc  { grid-column: 2; grid-row: 4; }
-        .mb-entry > .mb-e-img { grid-column: 2; grid-row: 5; }
+        .mb-entry > .mb-e-img { grid-column: 2; grid-row: 4; }
         .mb-entry.mb-entry--viztop > .mb-e-vl { grid-column: 1 / -1; grid-row: 1; margin-bottom: 20px; }
         .mb-notes-measure { max-width: none; }
       }
@@ -227,7 +231,7 @@
           grid-template-columns: minmax(0, 1fr) clamp(360px, 34%, 480px);
           column-gap: 24px;
         }
-        .mb-notes-measure { max-width: 860px; }
+        .mb-notes-measure { max-width: 720px; }
       }
 
       /* Image gallery inside the detail screen — a horizontal swipe strip

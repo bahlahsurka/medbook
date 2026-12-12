@@ -252,7 +252,7 @@ function SavedChip({ t, children='Saved' }) {
 // reading-workspace direction this polish pass asked for. Sized to match
 // the Prev/Next nav buttons elsewhere on this screen. The same shape can
 // take future actions (bookmark, AI Analyze, …) later without a redesign.
-function ActionButton({ t, icon, label, onClick, tone='neutral', disabled, pulse }) {
+function ActionButton({ t, icon, label, onClick, tone='neutral', disabled, pulse, text }) {
   const map = {
     ok:      { color:t.ok,     bg:t.surface2, border:t.border },
     accent:  { color:t.accent, bg:t.surface2, border:t.border },
@@ -261,16 +261,20 @@ function ActionButton({ t, icon, label, onClick, tone='neutral', disabled, pulse
     neutral: { color:t.text3,  bg:t.surface2, border:t.border },
   };
   const c = map[tone] || map.neutral;
+  // With `text`: a labelled pill (the two everyday actions). Without: a
+  // quiet icon button — no fill, the icon in its tone colour.
   return (
     <button className="mb-detailbtn" onClick={onClick} disabled={disabled}
       title={label} aria-label={label} style={{
-      width:34, height:34, flexShrink:0,
-      display:'flex', alignItems:'center', justifyContent:'center',
-      background:c.bg, border:`1px solid ${c.border}`, color:c.color,
-      borderRadius:RADIUS.sm+2, cursor:disabled?'not-allowed':'pointer',
+      height:36, minWidth:36, flexShrink:0, padding:text ? '0 14px 0 12px' : 0,
+      display:'flex', alignItems:'center', justifyContent:'center', gap:6,
+      background:text ? t.surface : 'transparent', border:text ? `1px solid ${t.border}` : 'none',
+      color:text ? t.text : c.color, fontFamily:'Inter,sans-serif',
+      fontSize:FONT.size.base, fontWeight:FONT.weight.semibold,
+      borderRadius:RADIUS.pill, cursor:disabled?'not-allowed':'pointer',
       opacity:disabled?.5:1,
       animation:pulse?'medbook-pulse-once 320ms ease':'none'}}>
-      {icon}
+      <span style={{display:'flex',color:c.color}}>{icon}</span>{text}
     </button>
   );
 }
@@ -349,13 +353,13 @@ function HighlightToggle({ t, on, onClick }) {
     <button className="mb-detailbtn"
       onMouseDown={e=>e.preventDefault()} onTouchStart={e=>e.preventDefault()}
       onClick={onClick}
-      style={{fontSize:FONT.size.xs,background:on?t.hlBtnBg:t.surface3,
+      style={{fontSize:FONT.size.base,height:36,background:on?t.hlBtnBg:t.surface,
         border:`1px solid ${on?t.hlBtnBorder:t.border}`,
-        borderRadius:RADIUS.sm-1,padding:'3px 10px',cursor:'pointer',
-        display:'flex',alignItems:'center',gap:5,flexShrink:0,
+        borderRadius:RADIUS.pill,padding:'0 14px 0 12px',cursor:'pointer',
+        display:'flex',alignItems:'center',gap:6,flexShrink:0,
         color:on?t.hlBtnText:t.text3,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
         transition:'background 150ms ease, border-color 150ms ease, color 150ms ease'}}>
-      <IconEdit size={11} /> {on?'Done':'Highlight'}
+      <IconEdit size={14} /> {on?'Done':'Highlight'}
     </button>
   );
 }
@@ -1237,26 +1241,23 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     <div className="mb-detail-shell-narrow" style={{fontFamily:'Inter,sans-serif'}}>
       <style>{editLocalCss}</style>
       <ImageDropOverlay show={editDrop.dragging} color={color} />
-      <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:SPACE.lg+2}}>
-        <IconEdit size={15} style={{color:t.text3,flexShrink:0}} />
-        <div style={{fontSize:FONT.size.md,fontWeight:FONT.weight.bold,color:t.text}}>
-          Editing: <span style={{color}}>{entry.system}</span>
-        </div>
+      <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:SPACE.xl,fontSize:FONT.size.base,color:t.text3}}>
+        <span aria-hidden style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
+        <span style={{fontWeight:FONT.weight.semibold,color}}>{entry.system}</span>
+        <span aria-hidden>·</span>
+        <IconEdit size={14} style={{flexShrink:0}} /> Editing
       </div>
 
-      {/* Same gradient-wash + glow treatment as the Add Entry form — one
-          premium shell for the whole form, with inner fields staying
-          simple (recessed surface2 fill, see .mb-dv-input) rather than
-          every element piling on its own gradient. */}
-      <div style={{background:t.surface,
-        border:`1px solid ${t.border}`,borderRadius:RADIUS.xl2,
-        boxShadow:elevation(t,'sm'),padding:SPACE.xl2}}>
+      {/* Edit mode is the reading page made editable: no form card, the
+          title as a large heading field and the notes at reading size. */}
+      <div>
         <div style={{display:'flex',flexDirection:'column',gap:SPACE.xl}}>
           <F label="Title">
             <input value={editTitle} onChange={e=>setET(e.target.value)}
               onBlur={()=>setET(tt=>toTitleCase(tt))}
               onKeyDown={e=>{ if (e.key==='Enter') e.target.blur(); }}
-              className="mb-dv-input" style={inp} autoFocus />
+              className="mb-dv-input" style={{...inp, padding:'10px 18px', fontWeight:FONT.weight.semibold,
+                fontSize:'calc(clamp(22px, 2.6vw, 30px) * var(--mb-fs, 1))', letterSpacing:'-0.01em'}} autoFocus />
           </F>
           <F label="Difficulty">
             <div style={{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}}>
@@ -1337,9 +1338,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                   plainPaste ? handlePlainPaste(e) : handleRichPaste(e, t.text);
                 }}
                 className="mb-dv-input"
-                style={{...inp, minHeight:200, lineHeight:'1.7',
+                style={{...inp, minHeight:240, lineHeight:'1.85', padding:'16px 18px',
                   marginTop:0, borderRadius:RADIUS.xl,
-                  fontSize:FONT.size.lg, whiteSpace:'pre-wrap', overflowWrap:'break-word',
+                  fontSize:fs(18), whiteSpace:'pre-wrap', overflowWrap:'break-word',
                   fontWeight:400, letterSpacing:'normal',
                   WebkitTextSizeAdjust:'100%', textSizeAdjust:'100%',
                   caretColor:t.text, color:t.text}} />
@@ -1519,66 +1520,57 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           keep this the visually lightest element on the screen, on
           purpose — the medical content should carry the weight, not the
           container around it. */}
-      <div className="mb-detail-card mb-e-notes" style={{background:t.surface,
-        border:`1px solid ${t.border}`,borderRadius:RADIUS.md}}>
+      <div className="mb-e-notes" style={{padding:'4px 2px 0'}}>
 
-        <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6,flexWrap:'wrap'}}>
-          <span style={{fontSize:FONT.size.sm,fontWeight:FONT.weight.semibold,color}}>{entry.system}</span>
+        {/* Page header: system and date, the title, review history, then
+            the two everyday actions as labelled pills and the rest as
+            quiet icons. No card: the notes below are the page. */}
+        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',fontSize:FONT.size.base,color:t.text3}}>
+          <span aria-hidden style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
+          <span style={{fontWeight:FONT.weight.semibold,color}}>{entry.system}</span>
+          <span aria-hidden>·</span>
+          <span style={{fontVariantNumeric:'tabular-nums'}}>{fmt(entry.created_at)}</span>
           {savedFlash && <SavedChip t={t} />}
         </div>
 
-        <div style={{fontSize:FONT.size.xl3,fontWeight:FONT.weight.bold,color:t.text,
-          lineHeight:FONT.leading.tight,marginBottom:SPACE.md}}>
+        <h1 style={{margin:`${SPACE.md}px 0 ${SPACE.sm}px`,fontSize:'calc(clamp(28px, 3.4vw, 40px) * var(--mb-fs, 1))',
+          fontWeight:FONT.weight.semibold,color:t.text,lineHeight:1.12,letterSpacing:'-0.02em',overflowWrap:'anywhere'}}>
           {entry.title}
-          {entry.pinned && <IconPin size={16} style={{marginLeft:8,color:t.warn,verticalAlign:-2}} />}
-        </div>
+          {entry.pinned && <IconPin size={18} aria-label="Pinned" style={{marginLeft:10,color:t.warn,verticalAlign:1}} />}
+        </h1>
 
-        {/* Difficulty is intentionally not shown here — see the same note
-            in EntryCard.js. It's still fully editable in Edit mode. Meta
-            and the entry toolbar share a row: compact, and it keeps the
-            header short enough to start reading without much scrolling. */}
-        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}>
-          <span style={{fontSize:FONT.size.xs,color:t.text4}}>
-            {fmt(entry.created_at)}
-            {entry.review_count>0 && (
-              <> · <span style={{color:t.ok,fontWeight:FONT.weight.semibold}}>
-                Reviewed {entry.review_count}×{entry.last_reviewed&&` · Last: ${fmt(entry.last_reviewed)}`}
-              </span></>
-            )}
-          </span>
-
-          <div style={{display:'flex',gap:6,flexShrink:0}}>
-            <ActionButton t={t} tone="ok" icon={<IconCheck size={14} />} label="Mark reviewed"
-              onClick={markReviewed} pulse={reviewedFlash} />
-            <ActionButton t={t} tone="accent" icon={<IconEdit size={14} />} label="Edit entry"
-              onClick={openEdit} />
-            <ActionButton t={t} tone={entry.pinned?'warn':'neutral'} icon={<IconPin size={14} />}
-              label={entry.pinned?'Unpin entry':'Pin entry'} onClick={togglePin} />
-            <ActionButton t={t} tone="neutral" icon={<IconShare size={14} />} label="Share entry"
-              onClick={()=>setSharing(true)} />
-            <ActionButton t={t} tone="neutral" icon={<IconDownload size={14} />} label="Export as PDF"
-              onClick={exportPDF} />
-            <ActionButton t={t} tone="danger" label={deleting?'Deleting…':'Delete entry'}
-              onClick={deleteEntry} disabled={deleting}
-              icon={deleting
-                ? <span style={{display:'inline-block',width:12,height:12,border:`2px solid ${t.border}`,
-                    borderTop:`2px solid ${t.danger}`,borderRadius:RADIUS.circle,
-                    animation:'medbook-spin .7s linear infinite'}} />
-                : <IconTrash size={14} />} />
+        {entry.review_count>0 && (
+          <div style={{display:'flex',alignItems:'center',gap:6,fontSize:FONT.size.base,color:t.text3}}>
+            <span aria-hidden style={{width:6,height:6,borderRadius:RADIUS.circle,background:t.ok}} />
+            Reviewed {entry.review_count}×{entry.last_reviewed&&` · last ${fmt(entry.last_reviewed)}`}
           </div>
+        )}
+
+        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:SPACE.lg}}>
+          <ActionButton t={t} tone="ok" icon={<IconCheck size={15} />} label="Mark reviewed" text="Mark reviewed"
+            onClick={markReviewed} pulse={reviewedFlash} />
+          <ActionButton t={t} tone="accent" icon={<IconEdit size={15} />} label="Edit entry" text="Edit"
+            onClick={openEdit} />
+          {entry.notes && <HighlightToggle t={t} on={hlViewOn} onClick={()=>setHVOn(p=>!p)} />}
+          <span style={{flex:1}} />
+          <ActionButton t={t} tone={entry.pinned?'warn':'neutral'} icon={<IconPin size={17} />}
+            label={entry.pinned?'Unpin entry':'Pin entry'} onClick={togglePin} />
+          <ActionButton t={t} tone="neutral" icon={<IconShare size={17} />} label="Share entry"
+            onClick={()=>setSharing(true)} />
+          <ActionButton t={t} tone="neutral" icon={<IconDownload size={17} />} label="Export as PDF"
+            onClick={exportPDF} />
+          <ActionButton t={t} tone="danger" label={deleting?'Deleting…':'Delete entry'}
+            onClick={deleteEntry} disabled={deleting}
+            icon={deleting
+              ? <span style={{display:'inline-block',width:14,height:14,border:`2px solid ${t.border}`,
+                  borderTop:`2px solid ${t.danger}`,borderRadius:RADIUS.circle,
+                  animation:'medbook-spin .7s linear infinite'}} />
+              : <IconTrash size={17} />} />
         </div>
 
         {entry.notes && (
           <>
-            <div style={{height:1,background:t.border,margin:`${SPACE.lg}px 0`}} />
-
-            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',
-              marginBottom:SPACE.md,flexWrap:'wrap',gap:8}}>
-              <div style={{fontSize:FONT.size.md,color:t.text2,fontWeight:FONT.weight.semibold}}>
-                Review notes
-              </div>
-              <HighlightToggle t={t} on={hlViewOn} onClick={()=>setHVOn(p=>!p)} />
-            </div>
+            <div style={{height:SPACE.xl3}} />
             {hlViewOn && (
               <>
                 {/* Static toolbar — always available, and the reliable path on mobile
@@ -1621,7 +1613,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               className={`${STUDY_SCOPE_CLASS} mb-notes-measure`}
               data-selectable="true"
               onContextMenu={suppressContextMenu}
-              style={{lineHeight:1.9,fontSize:FONT.size.lg,color:t.text2}}>
+              style={{lineHeight:1.85,fontSize:fs(18),color:t.text}}>
               <RenderedNotes text={entry.notes} highlights={viewHL} />
             </div>
           </>
@@ -1637,7 +1629,12 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           from the Flashcards card further below — see the Key Points state
           block's own comment on why entries.ai_sections.keyPoints and the
           old six-section fields must each preserve the other on write. */}
+      {/* ---- Study tools: Key Points + Flashcards as ONE side panel
+          (sections split by a hairline, see .mb-e-rail); Visual Learning
+          follows as its own card. */}
       {entry.notes && AIService.isConfigured() && (
+        <aside className="mb-e-rail" aria-label="Study tools" style={{background:t.surface,border:`1px solid ${t.border}`,
+          borderRadius:RADIUS.xl,padding:`0 ${SPACE.xl}px`,boxShadow:elevation(t,'sm')}}>
         <div className="mb-e-kp"><KeyPointsPanel
           keyPoints={kp?.content || null}
           isStale={kpIsStale}
@@ -1645,23 +1642,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           error={kpErr}
           onGenerate={runKeyPoints}
         /></div>
-      )}
 
-      {/* ---- Visual Learning --------------------------------------------------
-          Prioritized second, right after Key Points, per the Phase 5
-          brief ("prioritize Key Points first, followed by Visual
-          Learning"). Deliberately its OWN card — this never reads or
-          writes entry.ai_sections at all. Gated on entry.notes existing
-          but NOT on AIService.isConfigured() — Visual Learning has its
-          own provider check (VisualizationService.isConfigured(), via the
-          same REACT_APP_AI_ENABLED signal) rather than depending on the
-          AI Analysis service module at all. */}
-      {entry.notes && VisualizationService.isConfigured() && (
-        <div className="mb-e-vl">
-          <VisualLearningPanel entryId={entry.id} notes={entry.notes || ''}
-            collapsible={vizTop} onHasDiagramChange={setVizHasDiagram} />
-        </div>
-      )}
 
       {/* ---- Flashcards (suggestions) ------------------------------------------
           The one piece of the OLD "AI Analysis" card deliberately KEPT, not
@@ -1674,7 +1655,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           writes for "Add to my deck" — only the surrounding presentation
           (this card's own header/labels, and no longer showing the other
           five now-removed sections) changed. */}
-      {entry.notes && AIService.isConfigured() && (
         <div className="mb-detail-card mb-e-fc" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
           boxShadow:elevation(t,'sm')}}>
 
@@ -1791,6 +1771,23 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             )}
           </div>
           </Collapse>
+        </div>
+        </aside>
+      )}
+
+      {/* ---- Visual Learning --------------------------------------------------
+          Prioritized second, right after Key Points, per the Phase 5
+          brief ("prioritize Key Points first, followed by Visual
+          Learning"). Deliberately its OWN card — this never reads or
+          writes entry.ai_sections at all. Gated on entry.notes existing
+          but NOT on AIService.isConfigured() — Visual Learning has its
+          own provider check (VisualizationService.isConfigured(), via the
+          same REACT_APP_AI_ENABLED signal) rather than depending on the
+          AI Analysis service module at all. */}
+      {entry.notes && VisualizationService.isConfigured() && (
+        <div className="mb-e-vl">
+          <VisualLearningPanel entryId={entry.id} notes={entry.notes || ''}
+            collapsible={vizTop} onHasDiagramChange={setVizHasDiagram} />
         </div>
       )}
 
