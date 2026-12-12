@@ -10,6 +10,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
    - #136 3.1 Entry page (read + edit): done
    - #137 3.2 Systems overview + System page: done
    - #138 3.3 System Review: done
+   - #139 3.4 Add Entry + Quick Add: done
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -166,3 +167,21 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 **Risks:** low; one file.
 
 **Decisions:** I left the rating strip and the side image column untouched, as you asked earlier.
+
+### 3.4 Add Entry + Quick Add: done
+
+- **PR #139:** https://github.com/bahlahsurka/medbook/pull/139
+- **Preview:** https://medbook-3j95xpqws-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/add/`
+
+**Changed:**
+- Plain form card, with no gradient or coloured glows.
+- Sentence-case labels and copy.
+- The ✓ text glyph becomes an icon.
+- 44px controls on touch screens; Quick Add fields are 16px.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+**Risks:** low.
+
+**Decisions:** Quick Add only opens from the phone + button, so it has phone screenshots only.
