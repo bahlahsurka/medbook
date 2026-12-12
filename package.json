@@ -20,7 +20,7 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "build": "react-scripts build && node scripts/stamp-pwa-assets.js",
+    "build": "react-scripts build && node scripts/stamp-pwa-assets.js && node scripts/prerender-landing.js",
     "test": "react-scripts test"
   },
   "browserslist": {
