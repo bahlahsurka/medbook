@@ -185,6 +185,9 @@ function Lightbox({ images, start, onClose }) {
   );
 }
 
+// Keyboard keys for each rating (lib/useReviewKeyboard.js), shown as keycaps.
+const RATING_KEYS = { again:'A', hard:'H', good:'G', easy:'↵' };
+
 const RATINGS = [
   { key:'again', label:'Again', tone:'danger' },
   { key:'hard',  label:'Hard',  tone:'warn'   },
@@ -226,6 +229,56 @@ const SESSION_SCOPE = 'queue';
 // exact counts. A custom number input sits alongside these for "an exact
 // block" beyond these presets.
 const CARD_COUNT_PRESETS = [10, 20, 30, 50];
+const SYSTEMS_COLLAPSED = 8; // systems listed before "Show all"
+
+// The overview's one object: the queue as a small stack of index cards.
+// The stack grows with what's waiting (one card per ~15, up to five), each
+// card carrying a tab in the colour of a system with cards due — a ruled
+// index card on top. Built in CSS; with nothing waiting it's a single card
+// with a check. Settles into place once on load (reduced motion: instant).
+function CardStack({ rt, count, colors, isDark, top: topSys, countLabel = 'due' }) {
+  const n = count <= 0 ? 1 : Math.min(5, Math.max(2, Math.ceil(count / 15)));
+  const rule = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(17,24,39,0.07)';
+  const cards = Array.from({ length: n }, (_, i) => i); // 0 = bottom
+  return (
+    <div className="mb-rq-stack" aria-hidden>
+      {cards.map(i => {
+        const fromTop = n - 1 - i;
+        const tab = count > 0 ? (colors[fromTop % Math.max(1, colors.length)] || rt.accent) : rt.border;
+        const top = fromTop === 0;
+        return (
+          <div key={i} className="mb-rq-stackcard" style={{
+            '--rot': `${(fromTop % 2 ? -1 : 1) * Math.min(fromTop, 3) * 2.5}deg`,
+            '--dx': `${fromTop * 5}px`, '--dy': `${-fromTop * 6}px`,
+            zIndex: i, animationDelay: `${i * 45}ms`,
+            background: rt.surfaceRaised, borderColor: rt.border,
+            backgroundImage: top ? `repeating-linear-gradient(180deg, transparent 0 15px, ${rule} 15px 16px)` : 'none',
+            backgroundPosition: '0 40px',
+          }}>
+            <span className="mb-rq-stacktab" style={{ background: tab, left: 10 + (fromTop * 14) % 44 }} />
+            {top && count > 0 && topSys && (
+              <span style={{ position:'absolute', left:12, right:12, top:12, display:'block', textAlign:'left' }}>
+                <span style={{ display:'block', fontSize:FONT.size.xs, color:rt.text3, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+                  Most waiting
+                </span>
+                <span style={{ display:'block', marginTop:2, fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color:rt.text,
+                  whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{topSys.name}</span>
+                <span style={{ display:'block', marginTop:2, fontSize:FONT.size.xs, color:rt.text3, fontVariantNumeric:'tabular-nums' }}>
+                  {topSys.count} {countLabel}
+                </span>
+              </span>
+            )}
+            {top && count <= 0 && (
+              <span style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', color: rt.success }}>
+                <IconCheck size={22} />
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 // mm:ss (or h:mm:ss past an hour) for the live header timer — deliberately
 // a different shape from Insights' own formatDuration (seconds → "2m"/"1h
@@ -1015,6 +1068,39 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     scopedEntries.filter(e => !e.next_review).length,
   [scopedEntries]);
 
+  // Per-system counts for the setup checklist: due (or new, in "New"
+  // mode) under the chosen difficulty, most first, so the systems that need
+  // attention lead and the list can stay short.
+  const systemRows = useMemo(() => {
+    const now = new Date();
+    const counts = {};
+    Object.values(allEntries).flat().forEach(e => {
+      if (filterDifficulty !== 'All' && e.difficulty !== filterDifficulty) return;
+      const isDueNow = e.next_review && new Date(e.next_review) <= now;
+      const isNew = !e.next_review;
+      const hit = filterMode === 'new' ? isNew : filterMode === 'due' ? isDueNow : (isDueNow || isNew);
+      if (hit) counts[e.system] = (counts[e.system] || 0) + 1;
+    });
+    return (userSystems || [])
+      .map((s, order) => ({ name: s.name, color: s.color || SYS_COLOR[s.name] || rt.accent, count: counts[s.name] || 0, order }))
+      .sort((a, b) => (b.count - a.count) || (a.order - b.order));
+  }, [allEntries, userSystems, filterMode, filterDifficulty, rt.accent]);
+  const [systemsExpanded, setSystemsExpanded] = useState(false);
+  // The card stack's tabs: the systems with the most waiting.
+  const stackColors = useMemo(() => systemRows.filter(r => r.count > 0).slice(0, 5).map(r => r.color), [systemRows]);
+
+  // Whether the main Start review button is on screen; when it scrolls out
+  // of view on a phone, a compact copy stays at the bottom.
+  const startBtnRef = useRef(null);
+  const [startVisible, setStartVisible] = useState(true);
+  useEffect(() => {
+    const el = startBtnRef.current;
+    if (sessionStarted || !el || typeof IntersectionObserver !== 'function') { setStartVisible(true); return undefined; }
+    const io = new IntersectionObserver(([en]) => setStartVisible(en.isIntersecting), { threshold: 0.5 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [sessionStarted, globalDueCount, globalNewCount]);
+
   const nextDue = useMemo(() => {
     const now = new Date();
     const upcoming = scopedEntries
@@ -1114,54 +1200,94 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-row:active { transform: scale(0.99); }
     .mb-rq-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
 
-    /* Secondary-element chips (mode / system / difficulty / count) — subtle
-       outline by default, a short lift + border/background shift on hover,
-       a firm press. Selection itself is communicated by fill + border
-       colour (set inline per-chip), never by this rule alone. */
-    .mb-rq-chip {
-      transition: background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease},
-        color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease};
-    }
-    .mb-rq-chip:hover:not(:disabled) { transform: translateY(-1px); }
-    .mb-rq-chip:active:not(:disabled) { transform: translateY(0) scale(0.97); }
+    /* ── Overview ─────────────────────────────────────────────────────
+       Graphite surfaces, one blue accent, sentence-case labels. Panels
+       share one radius (14) and padding (20/24); controls share 8. */
+    .mb-rq-ov { max-width:1120px; margin:0 auto; display:flex; flex-direction:column; gap:${SPACE.lg}px; padding-bottom:${SPACE.xl4}px; }
+    .mb-rq-panel { background:${rt.surface}; border:1px solid ${rt.border}; border-radius:14px; padding:${SPACE.xl}px ${SPACE.xl2}px; min-width:0; }
+    .mb-rq-paneltitle { font-size:${FONT.size.md}; font-weight:${FONT.weight.semibold}; color:${rt.text}; margin-bottom:${SPACE.lg}px; }
+    .mb-rq-eyebrow { font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; color:${rt.text3}; margin-bottom:${SPACE.xs}px; }
+    .mb-rq-bigfig { font-size:${fs(56)}; font-weight:${FONT.weight.semibold}; color:${rt.text}; line-height:1; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
+    .mb-rq-subfig { font-size:${FONT.size.lg}; color:${rt.text3}; font-variant-numeric:tabular-nums; }
+    .mb-rq-todaytitle { font-size:${fs(28)}; font-weight:${FONT.weight.semibold}; color:${rt.text}; line-height:1.15; }
+    .mb-rq-todaymeta { font-size:${FONT.size.sm}; color:${rt.text3}; margin-top:${SPACE.md}px; line-height:1.5; font-variant-numeric:tabular-nums; }
+    .mb-rq-today { display:flex; align-items:center; gap:${SPACE.xl2}px; padding:${SPACE.xl2}px ${SPACE.xl3}px; }
+    .mb-rq-today-main { flex:1; min-width:0; }
+    .mb-rq-start { margin-top:${SPACE.xl}px; height:44px !important; padding:0 ${SPACE.xl2}px !important; }
+    .mb-rq-resume { display:flex; align-items:center; gap:${SPACE.md}px; flex-wrap:wrap; padding:${SPACE.lg}px ${SPACE.xl}px;
+      box-shadow:inset 3px 0 0 ${rt.accent}; }
 
-    .mb-rq-cta-btn { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease},
-      box-shadow ${MOTION.fast} ${MOTION.ease}; }
-    .mb-rq-cta-btn:hover { filter: brightness(1.08); box-shadow: 0 10px 28px -10px ${rt.accentDeep}; }
-    .mb-rq-cta-btn:active { transform: scale(0.98); }
+    .mb-rq-primary { display:inline-flex; align-items:center; justify-content:center; gap:${SPACE.sm}px; height:40px; padding:0 ${SPACE.lg}px;
+      background:${rt.accent}; color:#fff; border:none; border-radius:${RADIUS.md}px; font-family:${SANS}; font-size:${FONT.size.base};
+      font-weight:${FONT.weight.semibold}; cursor:pointer; white-space:nowrap; }
+    .mb-rq-ghost { height:40px; padding:0 ${SPACE.lg}px; background:transparent; color:${rt.text2}; border:1px solid ${rt.border};
+      border-radius:${RADIUS.md}px; font-family:${SANS}; font-size:${FONT.size.base}; font-weight:${FONT.weight.medium}; cursor:pointer; }
+    .mb-rq-ghost:hover { background:${rt.surfaceQuiet}; }
+    .mb-rq-link { background:none; border:none; padding:${SPACE.xs}px 0; color:${rt.accent}; font-family:${SANS};
+      font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; cursor:pointer; }
+    .mb-rq-link:hover { text-decoration:underline; text-underline-offset:3px; }
+    .mb-rq-primary:focus-visible, .mb-rq-ghost:focus-visible, .mb-rq-link:focus-visible, .mb-rq-seg button:focus-visible,
+    .mb-rq-sysrow:focus-visible, .mb-rq-num:focus-visible { outline:2px solid ${rt.accent}; outline-offset:2px; }
 
-    /* Setup-screen composition — single column until there's real width,
-       then an asymmetric two-column workspace: configuration on the left,
-       a standing session-summary + Start Review instrument on the right.
-       The right column becomes sticky-to-top on desktop (see .mb-rq-cta's
-       own media query below) — the SAME markup repositioned, not two
-       different renders. */
-    .mb-rq-shell {
-      display: grid; grid-template-columns: minmax(0,1fr);
-      grid-template-areas: "identity" "resume" "progress" "status" "config" "cta";
-      gap: ${SPACE.xl2}px;
+    /* Two columns once there's room: setup beside syllabus progress. */
+    .mb-rq-cols { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.lg}px; align-items:start; }
+    @media (min-width:${BREAKPOINT.tablet}px) { .mb-rq-cols { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); } }
+
+    .mb-rq-setrow { display:grid; grid-template-columns:96px minmax(0,1fr); align-items:center; gap:${SPACE.md}px; padding:${SPACE.sm}px 0; }
+    .mb-rq-setlabel { font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; color:${rt.text2}; }
+    @media (max-width:520px) { .mb-rq-setrow { grid-template-columns:minmax(0,1fr); gap:${SPACE.sm}px; } }
+
+    /* Segmented control: one sunken track, the chosen option a raised step. */
+    .mb-rq-seg { display:inline-flex; max-width:100%; overflow-x:auto; scrollbar-width:none; background:${rt.surfaceSunken};
+      border-radius:10px; padding:2px; gap:2px; }
+    .mb-rq-seg::-webkit-scrollbar { display:none; }
+    .mb-rq-seg button { flex-shrink:0; height:36px; padding:0 ${SPACE.md}px; border:none; border-radius:${RADIUS.md}px; background:transparent;
+      color:${rt.text3}; font-family:${SANS}; font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; cursor:pointer;
+      font-variant-numeric:tabular-nums; transition:background ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}; }
+    .mb-rq-seg button:hover:not([aria-pressed="true"]) { color:${rt.text}; }
+    .mb-rq-seg button[aria-pressed="true"] { background:${rt.surfaceRaised}; color:${rt.text}; font-weight:${FONT.weight.semibold};
+      box-shadow:0 1px 2px ${rt.shadow}, 0 0 0 1px ${rt.border}; }
+    .mb-rq-num { width:88px; height:40px; box-sizing:border-box; padding:0 ${SPACE.md}px; border:1px solid ${rt.border}; border-radius:${RADIUS.md}px;
+      background:transparent; color:${rt.text}; font-family:${SANS}; font-size:${FONT.size.sm}; outline:none; }
+
+    /* Systems checklist: name, colour dot, how many are waiting. */
+    .mb-rq-colhead { font-size:${FONT.size.xs}; color:${rt.text4}; width:32px; text-align:right; }
+    .mb-rq-syslist { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; }
+    .mb-rq-sysrow { display:flex; align-items:center; gap:${SPACE.sm + 2}px; min-height:40px; padding:0 ${SPACE.sm}px; border:none;
+      border-radius:${RADIUS.md}px; background:transparent; cursor:pointer; font-family:${SANS}; text-align:left;
+      transition:background ${MOTION.fast} ${MOTION.ease}; }
+    .mb-rq-sysrow:hover { background:${rt.surfaceQuiet}; }
+    .mb-rq-sysrow[aria-pressed="true"] { background:${rt.accentBg}; }
+    .mb-rq-check { width:16px; height:16px; box-sizing:border-box; border-radius:5px; border:1.5px solid ${rt.borderRich}; flex-shrink:0;
+      display:flex; align-items:center; justify-content:center; color:#fff; }
+    .mb-rq-sysrow[aria-pressed="true"] .mb-rq-check { background:${rt.accent}; border-color:${rt.accent}; }
+    .mb-rq-sysname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:${FONT.size.base}; color:${rt.text2}; }
+    .mb-rq-sysrow[aria-pressed="true"] .mb-rq-sysname { color:${rt.text}; font-weight:${FONT.weight.medium}; }
+    .mb-rq-syscount { width:32px; text-align:right; font-size:${FONT.size.sm}; font-variant-numeric:tabular-nums; }
+
+    /* The card stack. */
+    .mb-rq-stack { position:relative; width:200px; height:136px; flex-shrink:0; margin-right:${SPACE.sm}px; }
+    .mb-rq-stackcard { position:absolute; left:16px; bottom:8px; width:156px; height:100px; box-sizing:border-box; border:1px solid;
+      border-radius:8px; box-shadow:0 1px 2px ${rt.shadow}, 0 6px 14px -8px ${rt.shadowRich};
+      transform:translate(var(--dx), var(--dy)) rotate(var(--rot)); transform-origin:50% 100%;
+      animation:mb-rq-stack-in 520ms cubic-bezier(0.22,1,0.36,1) backwards; }
+    .mb-rq-stacktab { position:absolute; top:-6px; width:26px; height:8px; border-radius:3px 3px 0 0; }
+    @keyframes mb-rq-stack-in { from { opacity:0; transform:translate(0, 10px) rotate(0deg); } }
+    @media (max-width:560px) {
+      .mb-rq-today { padding:${SPACE.xl}px; gap:${SPACE.md}px; }
+      .mb-rq-today { flex-direction:column; align-items:stretch; }
+      .mb-rq-stack { order:-1; transform:scale(0.8); transform-origin:0 100%; height:112px; margin:-${SPACE.sm}px 0 -${SPACE.xs}px -${SPACE.sm}px; }
+      .mb-rq-bigfig { font-size:${fs(44)}; }
+      .mb-rq-start { width:100%; }
+      .mb-rq-panel { padding:${SPACE.lg}px; }
     }
-    .mb-rq-progress { grid-area:progress; }
-    @media (min-width:${BREAKPOINT.tablet}px) {
-      .mb-rq-shell {
-        grid-template-columns: minmax(0,1fr) 336px;
-        grid-template-areas: "identity identity" "resume resume" "progress progress" "status cta" "config cta";
-        gap: ${SPACE.xl3}px;
-        align-items: start;
-      }
-      /* Sticky-top only — the right column is naturally shorter than the
-         left, so this keeps Start Review in view while the left column
-         scrolls past it. Deliberately NOT mirrored as sticky-bottom on the
-         single-column mobile/tablet layout below: with the CTA as a grid
-         item in an implicitly-sized row, sticky-bottom was confirmed (by
-         direct measurement, not guesswork) to engage immediately at the
-         top of the page instead of only after scrolling past it, pinning
-         the CTA over the configuration controls above it. Keeping the CTA
-         in normal document flow at those widths avoids that — it's still
-         the clearly-visible final element in a short, scannable sequence,
-         "reachable" the same way the pre-redesign page always was. */
-      .mb-rq-cta { position: sticky; top: ${SPACE.xl}px; }
-    }
+
+    /* Compact Start bar on phones once the main button is out of view. */
+    .mb-rq-startbar { position:fixed; left:${SPACE.md}px; right:${SPACE.md}px; bottom:calc(${SPACE.md}px + env(safe-area-inset-bottom));
+      z-index:${Z.fab}; display:flex; align-items:center; gap:${SPACE.md}px; padding:${SPACE.sm}px ${SPACE.sm}px ${SPACE.sm}px ${SPACE.lg}px;
+      background:${rt.surfaceRaised}; border:1px solid ${rt.border}; border-radius:14px;
+      box-shadow:0 8px 24px -12px ${rt.shadowRich}; animation:medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
+    @media (min-width:${BREAKPOINT.tablet}px) { .mb-rq-startbar { display:none; } }
 
     /* Card column + supporting column — single column (card alone, or
        card then supporting info stacked) until there's real width to work
@@ -1203,13 +1329,45 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-img { transition:transform ${MOTION.fast} ${MOTION.ease}, box-shadow ${MOTION.fast} ${MOTION.ease}; }
     .mb-rq-img:hover { transform:translateY(-2px); }
 
-    /* Anchored rating footer — a top divider plus an upward-cast shadow so
-       it reads as a surface sitting above the study area, not just content
-       that happens to trail the card. */
-    .mb-rq-ratingbar {
-      padding:${SPACE.lg}px 2px ${SPACE.xs}px; border-top:1px solid ${rt.border};
-      box-shadow:0 -16px 28px -20px ${rt.shadowRich};
-    }
+    /* Anchored rating footer — a hairline on top so it reads as a bar
+       sitting above the study area as the answer scrolls beneath it. */
+    /* The app's content area has ~20px of bottom padding that a sticky
+       element stops short of; the second shadow paints the page colour
+       over that band so the answer doesn't show through under the bar. */
+    .mb-rq-ratingbar { padding:${SPACE.md}px 2px ${SPACE.md}px; border-top:1px solid ${rt.border};
+      box-shadow:0 -12px 24px -20px ${rt.shadowRich}, 0 24px 0 0 ${t.bg}; z-index:2; }
+
+    /* The review card: an index card with its system's tab. */
+    .mb-rq-card { position:relative; margin-top:6px; background:${rt.surfaceRaised};
+      border:1px solid ${rt.border}; border-radius:14px; padding:${SPACE.xl2 + 4}px; min-height:240px; box-sizing:border-box;
+      box-shadow:0 1px 2px ${rt.shadow}, 0 16px 36px -24px ${rt.shadowRich}; }
+    .mb-rq-cardtab { position:absolute; top:-6px; left:${SPACE.xl2 + 4}px; width:40px; height:6px; border-radius:4px 4px 0 0; }
+    @media (max-width:560px) { .mb-rq-card { padding:${SPACE.xl}px; } .mb-rq-cardtab { left:${SPACE.xl}px; } }
+
+    .mb-rq-kbd { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 5px;
+      box-sizing:border-box; border:1px solid ${rt.border}; border-bottom-width:2px; border-radius:5px; background:${rt.surface};
+      color:${rt.text3}; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:${FONT.size.micro}; font-weight:${FONT.weight.medium}; }
+    .mb-rq-reveal { width:100%; height:52px; display:flex; align-items:center; justify-content:center; gap:${SPACE.sm}px;
+      background:${rt.surfaceQuiet}; border:1px dashed ${rt.borderRich}; border-radius:10px; color:${rt.text2};
+      font-family:${SANS}; font-size:${FONT.size.md}; font-weight:${FONT.weight.medium}; cursor:pointer;
+      transition:background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}; }
+    .mb-rq-reveal:hover { background:${rt.surfaceSunken}; border-color:${rt.accent}; }
+    .mb-rq-skip { background:none; border:none; padding:${SPACE.sm}px ${SPACE.md}px; color:${rt.text3}; font-family:${SANS};
+      font-size:${FONT.size.sm}; cursor:pointer; border-radius:${RADIUS.md}px; }
+    .mb-rq-skip:hover { color:${rt.text}; background:${rt.surfaceQuiet}; }
+
+    .mb-rq-rate { position:relative; min-height:64px; padding:${SPACE.sm}px ${SPACE.xs}px; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:2px; background:${rt.surfaceRaised}; border:1px solid ${rt.border};
+      border-radius:10px; cursor:pointer; font-family:${SANS};
+      transition:background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
+    .mb-rq-rate:hover { background:var(--tone-bg); border-color:var(--tone); }
+    .mb-rq-ratelabel { display:inline-flex; align-items:center; gap:6px; font-size:${FONT.size.md}; font-weight:${FONT.weight.semibold}; color:${rt.text}; }
+    .mb-rq-ratemark { width:8px; height:8px; border-radius:50%; background:var(--tone); }
+    .mb-rq-rateint { font-size:${FONT.size.xs}; color:${rt.text3}; font-variant-numeric:tabular-nums; }
+    .mb-rq-ratekey { position:absolute; top:6px; right:6px; min-width:18px; height:18px; }
+    .mb-rq-rate:focus-visible, .mb-rq-reveal:focus-visible, .mb-rq-skip:focus-visible { outline:2px solid ${rt.accent}; outline-offset:2px; }
+    @media (pointer:coarse) { .mb-rq-ratekey, .mb-rq-reveal .mb-rq-kbd { display:none; } }
+    @media (max-width:480px) { .mb-rq-ratekey { display:none; } }
   `;
 
   // ── Overview / landing screen ────────────────────────────────────────
@@ -1217,311 +1375,175 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     const nothingAtAll = globalDueCount === 0 && globalNewCount === 0;
     const sessionSummary = describeSession(filterMode, filterSystem.length, filterDifficulty);
     const willReviewCount = cardLimit !== 'all' ? Math.min(cardLimit, dueCount + newCount) : (dueCount + newCount);
+    const hasResume = pendingResume && (pendingResume.sessionDone > 0 || pendingResume.idx > 0)
+      && Array.isArray(pendingResume.entryIds) && pendingResume.entryIds.length > 0;
+    const startLabel = `${dueCount > 0 ? 'Start review' : 'Review new cards'}${cardLimit !== 'all' ? ` · ${willReviewCount}` : ''}`;
+    const sysRows = systemsExpanded
+      ? systemRows
+      : systemRows.filter((r, i) => i < SYSTEMS_COLLAPSED || filterSystem.includes(r.name));
+    const countLabel = filterMode === 'new' ? 'New' : 'Due';
+    const fmtDate = (d, withYear) => d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', ...(withYear ? { year:'numeric' } : {}) });
+
+    const segmented = (options, value, onChange, label) => (
+      <div role="group" aria-label={label} className="mb-rq-seg">
+        {options.map(o => (
+          <button key={String(o.key)} type="button" aria-pressed={value === o.key} onClick={() => onChange(o.key)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
+    const setupRow = (label, control) => (
+      <div className="mb-rq-setrow">
+        <div className="mb-rq-setlabel">{label}</div>
+        <div style={{ minWidth:0 }}>{control}</div>
+      </div>
+    );
 
     return (
-      <div className="mb-rq-fade" style={{ maxWidth:1060, margin:'0 auto', fontFamily:SANS }}>
+      <div className="mb-rq-fade mb-rq-ov" style={{ fontFamily:SANS }}>
         <style>{localCss}</style>
 
-        <div className="mb-rq-shell">
-          {/* ── Identity — page title + study context, no border: text and
-              hierarchy carry it, matching the brief's "minimal boundaries
-              around ordinary text." ───────────────────────────────────── */}
-          <div style={{ gridArea:'identity' }}>
-            <div style={{ fontSize:FONT.size.micro, color:rt.accent, letterSpacing:1.6, fontWeight:FONT.weight.bold,
-              textTransform:'uppercase', marginBottom:8 }}>
-              Study Session
+        {/* Pick up where you left off — same logic as before. */}
+        {hasResume && (
+          <div className="mb-rq-panel mb-rq-resume">
+            <div style={{ flex:1, minWidth:180 }}>
+              <div style={{ fontSize:FONT.size.base, fontWeight:FONT.weight.semibold, color:rt.text }}>
+                Resume your last session
+              </div>
+              <div style={{ fontSize:FONT.size.sm, color:rt.text3, marginTop:2, fontVariantNumeric:'tabular-nums' }}>
+                {pendingResume.sessionDone || 0} of {pendingResume.entryIds.length} cards reviewed
+                {pendingResume.elapsedSec > 0 ? ` · ${formatElapsed(pendingResume.elapsedSec)}` : ''}
+              </div>
             </div>
-            <div style={{ fontFamily:SANS, fontSize:fs(28), fontWeight:FONT.weight.bold,
-              color:rt.text, lineHeight:1.15, letterSpacing:-.3 }}>
-              Review Queue
-            </div>
-            <div style={{ fontSize:FONT.size.base, color:rt.text3, marginTop:6, maxWidth:440, lineHeight:1.5 }}>
-              What should you review right now?
-            </div>
+            <button className="mb-rq-btn mb-rq-primary" onClick={() => resumeSession(pendingResume)}>Resume</button>
+            <button className="mb-rq-btn mb-rq-ghost" onClick={discardResume}>Discard</button>
           </div>
+        )}
 
-          {/* ── Resumable session — same logic as before, restyled into an
-              accent-tinted banner that reads as "pick up where you left
-              off", distinct from the rest of the page's graphite surfaces. */}
-          {pendingResume && (pendingResume.sessionDone > 0 || pendingResume.idx > 0) && Array.isArray(pendingResume.entryIds) && pendingResume.entryIds.length > 0 && (
-            <div style={{ gridArea:'resume', background:rt.accentBg, border:`1px solid ${rt.accentBorder}`,
-              borderRadius:RADIUS.lg, padding:`${SPACE.md+2}px ${SPACE.lg}px`,
-              display:'flex', alignItems:'center', gap:14, flexWrap:'wrap' }}>
-              <div style={{ flex:1, minWidth:180 }}>
-                <div style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color:rt.accentStrong }}>
-                  Resume your last session
+        {/* Today: what's waiting, as figures and as a small stack of index
+            cards, and the one action — Start review. */}
+        <div className="mb-rq-panel mb-rq-today">
+          <div className="mb-rq-today-main">
+            {nothingAtAll ? (
+              <>
+                <div className="mb-rq-eyebrow">All caught up</div>
+                <div className="mb-rq-todaytitle">Nothing due right now</div>
+                <div className="mb-rq-todaymeta">
+                  {globalNextDue
+                    ? <>Next review on <span style={{ color:rt.text }}>{fmtDate(globalNextDue, true)}</span></>
+                    : 'Rate entries as you review them to start scheduling'}
                 </div>
-                <div style={{ fontSize:FONT.size.xs, color:rt.text3, marginTop:2 }}>
-                  {pendingResume.sessionDone || 0} of {pendingResume.entryIds.length} cards reviewed
-                  {pendingResume.elapsedSec > 0 ? ` · ${formatElapsed(pendingResume.elapsedSec)}` : ''}
+              </>
+            ) : (
+              <>
+                <div className="mb-rq-eyebrow">Due now</div>
+                <div style={{ display:'flex', alignItems:'baseline', gap:SPACE.lg, flexWrap:'wrap' }}>
+                  <span className="mb-rq-bigfig">{formatDueCount(dueCount)}</span>
+                  <span className="mb-rq-subfig"><span style={{ color:rt.text }}>{newCount}</span> new</span>
                 </div>
-              </div>
-              <button className="mb-rq-btn" onClick={() => resumeSession(pendingResume)} style={{
-                background:rt.accent, color:isDark?'#1b1420':'#fff', border:'none', borderRadius:RADIUS.sm+1,
-                padding:'9px 18px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, cursor:'pointer',
-                fontFamily:SANS }}>
-                Resume
-              </button>
-              <button className="mb-rq-btn" onClick={discardResume} style={{
-                background:'none', color:rt.text3, border:`1px solid ${rt.border}`, borderRadius:RADIUS.sm+1,
-                padding:'9px 14px', fontSize:FONT.size.sm, cursor:'pointer', fontFamily:SANS }}>
-                Discard
-              </button>
-            </div>
-          )}
+                <div className="mb-rq-todaymeta">
+                  {dueCount === 0 && nextDue ? <>Next due {fmtDate(nextDue)} · </> : null}
+                  {sessionSummary}{cardLimit !== 'all' && <> · up to {willReviewCount} cards</>}
+                </div>
+                <button ref={startBtnRef} className="mb-rq-btn mb-rq-primary mb-rq-start" onClick={() => startNewSession()}>
+                  <IconPlay size={14} /> {startLabel}
+                </button>
+              </>
+            )}
+          </div>
+          <CardStack rt={rt} count={nothingAtAll ? 0 : dueCount + newCount} colors={stackColors} isDark={isDark}
+            top={systemRows[0]?.count ? systemRows[0] : null} countLabel={filterMode === 'new' ? 'new' : filterMode === 'due' ? 'due' : 'waiting'} />
+        </div>
 
-          {/* ── Syllabus progress — the compact version of the same shared
-              composition Dashboard shows, reusing the exact same
-              calculation and ranking (lib/syllabusProgress.js). Unlike
-              Dashboard, clicking a system row here toggles it into the
-              upcoming session's filter in place (same state the "Medical
-              Systems" chips below drive) rather than navigating away.
-              Deliberately kept out of the Due/New masthead below — that's
-              due-review scheduling, this is cumulative coverage, and the
-              brief asks the two never be mixed. Only shown once there's
-              at least one active entry, so a brand-new account's "nothing
-              at all" state stays exactly as it was. ────────────────────── */}
-          {overallProgress.total > 0 && (
-            <div className="mb-rq-progress" style={{ background:rt.surface, border:`1px solid ${rt.borderRich}`,
-              borderRadius:RADIUS.xl2, boxShadow:`0 1px 2px ${rt.shadow}`, padding:`${SPACE.lg}px ${SPACE.xl2}px` }}>
-              <div style={{ fontSize:FONT.size.micro, color:rt.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-                textTransform:'uppercase', marginBottom:SPACE.md }}>
-                Syllabus Progress
-              </div>
-              <OverallSyllabusProgress colors={syllabusColors} compact
-                total={overallProgress.total} reviewed={overallProgress.reviewed} unreviewed={overallProgress.unreviewed} />
-              <div style={{ height:1, background:rt.border, margin:`${SPACE.lg}px 0 ${SPACE.sm}px` }} />
-              <SystemProgressRegister colors={syllabusColors} register={syllabusRegister}
-                onRowClick={toggleRegisterSystem} selectedNames={filterSystem}
-                maxRows={5} expanded={syllabusExpanded} onToggleExpand={() => setSyllabusExpanded(e => !e)} />
-            </div>
-          )}
+        <div className="mb-rq-cols" style={nothingAtAll ? { gridTemplateColumns:'minmax(0,1fr)' } : undefined}>
+          {/* Session setup */}
+          {!nothingAtAll && (
+            <div className="mb-rq-panel">
+              <div className="mb-rq-paneltitle">Session setup</div>
+              {setupRow('Cards', segmented([
+                { key:'all', label:'All' },
+                { key:'due', label:`Due ${formatDueCount(dueCount)}` },
+                { key:'new', label:`New ${newCount}` },
+              ], filterMode, setFilterMode, 'Which cards'))}
+              {setupRow('Difficulty', segmented(
+                ['All', ...REVIEW_DIFFICULTIES].map(d => ({ key:d, label:d })),
+                filterDifficulty, setFilterDifficulty, 'Difficulty'))}
+              {setupRow('How many', (
+                <div style={{ display:'flex', gap:SPACE.sm, alignItems:'center', flexWrap:'wrap' }}>
+                  {segmented([{ key:'all', label:'All' }, ...CARD_COUNT_PRESETS.map(n => ({ key:n, label:String(n) }))],
+                    CARD_COUNT_PRESETS.includes(cardLimit) || cardLimit === 'all' ? cardLimit : null, setCardLimit, 'How many cards')}
+                  <input type="number" min="1" placeholder="Custom" aria-label="Custom number of cards" className="mb-rq-num"
+                    value={typeof cardLimit === 'number' && !CARD_COUNT_PRESETS.includes(cardLimit) ? cardLimit : ''}
+                    onChange={e => { const v = parseInt(e.target.value, 10); setCardLimit(v > 0 ? v : 'all'); }} />
+                </div>
+              ))}
 
-          {nothingAtAll ? (
-            <div style={{ gridArea:'status', background:rt.surface, border:`1px solid ${rt.borderRich}`,
-              borderRadius:RADIUS.xl2, padding:'52px 28px', textAlign:'center',
-              boxShadow:`0 1px 2px ${rt.shadow}` }}>
-              <div style={{ width:52, height:52, borderRadius:RADIUS.xl2, background:rt.successBg,
-                border:`1px solid ${rt.successBorder}`,
-                display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 18px' }}>
-                <IconCheck size={22} style={{ color:rt.success }} />
-              </div>
-              <div style={{ fontFamily:SANS, fontSize:FONT.size.xl, fontWeight:FONT.weight.bold,
-                color:rt.text, marginBottom:8 }}>
-                You're caught up
-              </div>
-              <div style={{ fontSize:FONT.size.sm, color:rt.text3, lineHeight:1.65, maxWidth:360, margin:'0 auto' }}>
-                {globalNextDue
-                  ? <>No reviews are due right now. Next card is scheduled for{' '}
-                      <strong style={{ color:rt.text2 }}>
-                        {globalNextDue.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}
-                      </strong>.</>
-                  : 'No cards due. Rate entries here as you review them to start scheduling.'}
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* ── Review status — the due/new counter, which changes with
-                  whatever system/mode configuration is selected below.
-                  The High Priority system list that used to live beneath
-                  it (and the separate boxed Start Review CTA further
-                  down) were removed per explicit feedback — this card is
-                  just the numbers now. ──────────────────────────────── */}
-              <div style={{ gridArea:'status', background:rt.surface, border:`1px solid ${rt.borderRich}`,
-                borderRadius:RADIUS.xl2, boxShadow:`0 1px 2px ${rt.shadow}`, overflow:'hidden' }}>
-                <div style={{ display:'flex', alignItems:'stretch', padding:`${SPACE.xl}px ${SPACE.xl2}px` }}>
-                  <div style={{ flex:1 }}>
-                    <div style={{ fontFamily:SANS, fontSize:FONT.size.display, fontWeight:FONT.weight.bold,
-                      color: dueCount>0 ? rt.due : rt.text, lineHeight:1, letterSpacing:-1, fontVariantNumeric:'tabular-nums' }}>
-                      {formatDueCount(dueCount)}
+              {userSystems?.length > 0 && (
+                <div style={{ marginTop:SPACE.lg }}>
+                  <div style={{ display:'flex', alignItems:'baseline', gap:SPACE.sm, marginBottom:SPACE.sm }}>
+                    <div className="mb-rq-setlabel" style={{ flex:1 }}>
+                      Systems <span style={{ color:rt.text4, fontWeight:FONT.weight.regular }}>
+                        · {filterSystem.length ? `${filterSystem.length} selected` : 'all'}
+                      </span>
                     </div>
-                    <div style={{ fontSize:FONT.size.xs, color:rt.text3, letterSpacing:.6, fontWeight:FONT.weight.semibold,
-                      textTransform:'uppercase', marginTop:8 }}>
-                      Due Today
-                    </div>
+                    {filterSystem.length > 0 && (
+                      <button className="mb-rq-link" onClick={() => setFilterSystem([])}>Clear</button>
+                    )}
+                    <span className="mb-rq-colhead">{countLabel}</span>
                   </div>
-                  <div style={{ width:1, background:rt.border, margin:'2px 0' }} />
-                  <div style={{ flex:1, paddingLeft:SPACE.xl2 }}>
-                    <div style={{ fontFamily:SANS, fontSize:FONT.size.display, fontWeight:FONT.weight.bold,
-                      color: newCount>0 ? rt.fresh : rt.text, lineHeight:1, letterSpacing:-1, fontVariantNumeric:'tabular-nums' }}>
-                      {newCount}
-                    </div>
-                    <div style={{ fontSize:FONT.size.xs, color:rt.text3, letterSpacing:.6, fontWeight:FONT.weight.semibold,
-                      textTransform:'uppercase', marginTop:8 }}>
-                      New
-                    </div>
-                  </div>
-                  {nextDue && dueCount===0 && (
-                    <div style={{ flex:1, paddingLeft:SPACE.xl2, borderLeft:`1px solid ${rt.border}`,
-                      display:'flex', flexDirection:'column', justifyContent:'center' }}>
-                      <div style={{ fontSize:FONT.size.xs, color:rt.text4 }}>Next due</div>
-                      <div style={{ fontSize:FONT.size.sm, color:rt.text2, fontWeight:FONT.weight.semibold, marginTop:2 }}>
-                        {nextDue.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-              </div>
-
-              {/* ── Configure Session — one rich container, sub-sections
-                  separated by hairline rules rather than stacked boxes.
-                  System selection gets the most internal space of the
-                  four, per the brief's call for "appropriate visual
-                  prominence." ──────────────────────────────────────── */}
-              <div style={{ gridArea:'config', background:rt.surface, border:`1px solid ${rt.borderRich}`,
-                borderRadius:RADIUS.xl2, boxShadow:`0 1px 2px ${rt.shadow}`, padding:`${SPACE.xl}px ${SPACE.xl2}px` }}>
-                <div style={{ fontFamily:SANS, fontSize:FONT.size.lg, fontWeight:FONT.weight.bold,
-                  color:rt.text, marginBottom:SPACE.lg }}>
-                  Configure Session
-                </div>
-
-                {/* Mode */}
-                <div style={{ marginBottom:SPACE.lg }}>
-                  <div style={{ fontSize:FONT.size.micro, color:rt.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-                    textTransform:'uppercase', marginBottom:SPACE.sm }}>Review Mode</div>
-                  <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                    {[
-                      { key:'all', label:'All' },
-                      { key:'due', label:`Due (${formatDueCount(dueCount)})` },
-                      { key:'new', label:`New (${newCount})` },
-                    ].map(f => (
-                      <button key={f.key} className="mb-rq-chip" onClick={()=>setFilterMode(f.key)} style={{
-                        fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, fontFamily:SANS,
-                        background: filterMode===f.key ? rt.accentBg : 'transparent',
-                        color: filterMode===f.key ? rt.accentStrong : rt.text3,
-                        border:`1px solid ${filterMode===f.key ? rt.accentBorder : rt.border}`,
-                        borderRadius:RADIUS.pill, padding:'8px 16px', cursor:'pointer' }}>
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div style={{ height:1, background:rt.border, margin:`${SPACE.lg}px 0` }} />
-
-                {/* Systems — given the most room, per the brief. */}
-                {userSystems?.length > 0 && (
-                  <div style={{ marginBottom:SPACE.lg }}>
-                    <div style={{ fontSize:FONT.size.micro, color:rt.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-                      textTransform:'uppercase', marginBottom:SPACE.sm }}>
-                      Medical Systems {filterSystem.length>0 && <span style={{ color:rt.accent }}>· {filterSystem.length} selected</span>}
-                    </div>
-                    <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                      <button className="mb-rq-chip" onClick={()=>setFilterSystem([])} style={{
-                        fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, fontFamily:SANS,
-                        background: filterSystem.length===0 ? rt.accentBg : 'transparent',
-                        color: filterSystem.length===0 ? rt.accentStrong : rt.text3,
-                        border:`1px solid ${filterSystem.length===0 ? rt.accentBorder : rt.border}`,
-                        borderRadius:RADIUS.pill, padding:'8px 16px', cursor:'pointer' }}>
-                        All systems
-                      </button>
-                      {userSystems.map(s => {
-                        const active = filterSystem.includes(s.name);
-                        const dot = s.color || SYS_COLOR[s.name] || rt.accent;
-                        return (
-                          <button key={s.name} className="mb-rq-chip"
-                            onClick={() => setFilterSystem(prev => prev.includes(s.name) ? prev.filter(n => n !== s.name) : [...prev, s.name])}
-                            style={{
-                              display:'flex', alignItems:'center', gap:7,
-                              fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, fontFamily:SANS,
-                              background: active ? rt.accentBg : 'transparent',
-                              color: active ? rt.accentStrong : rt.text2,
-                              border:`1px solid ${active ? rt.accentBorder : rt.border}`,
-                              borderRadius:RADIUS.pill, padding:'7px 14px 7px 10px', cursor:'pointer' }}>
-                            <span style={{ width:6, height:6, borderRadius:RADIUS.circle, background:dot, flexShrink:0 }} />
-                            {s.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div style={{ height:1, background:rt.border, margin:`${SPACE.lg}px 0` }} />
-
-                {/* Difficulty */}
-                <div style={{ marginBottom:SPACE.lg }}>
-                  <div style={{ fontSize:FONT.size.micro, color:rt.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-                    textTransform:'uppercase', marginBottom:SPACE.sm }}>Difficulty</div>
-                  <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                    {['All', ...REVIEW_DIFFICULTIES].map(d => {
-                      const active = filterDifficulty === d;
-                      const c = d === 'All' ? rt.text3 : (DIFF_COLOR[d] || rt.text3);
+                  <div className="mb-rq-syslist" role="group" aria-label="Systems">
+                    {sysRows.map(r => {
+                      const on = filterSystem.includes(r.name);
                       return (
-                        <button key={d} className="mb-rq-chip" onClick={()=>setFilterDifficulty(d)} style={{
-                          fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, fontFamily:SANS,
-                          background: active ? `${c}1f` : 'transparent', color: active ? c : rt.text3,
-                          border:`1px solid ${active ? `${c}55` : rt.border}`,
-                          borderRadius:RADIUS.pill, padding:'8px 16px', cursor:'pointer' }}>
-                          {d}
+                        <button key={r.name} type="button" className="mb-rq-sysrow" aria-pressed={on}
+                          onClick={() => toggleRegisterSystem(r.name)}>
+                          <span className="mb-rq-check" aria-hidden>{on && <IconCheck size={11} />}</span>
+                          <span aria-hidden style={{ width:8, height:8, borderRadius:RADIUS.circle, background:r.color, flexShrink:0 }} />
+                          <span className="mb-rq-sysname">{r.name}</span>
+                          <span className="mb-rq-syscount" style={{ color: r.count ? rt.text2 : rt.text4 }}>{r.count}</span>
                         </button>
                       );
                     })}
                   </div>
-                </div>
-
-                <div style={{ height:1, background:rt.border, margin:`${SPACE.lg}px 0` }} />
-
-                {/* Card Count */}
-                <div>
-                  <div style={{ fontSize:FONT.size.micro, color:rt.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-                    textTransform:'uppercase', marginBottom:SPACE.sm }}>Review Quantity</div>
-                  <div style={{ display:'flex', gap:8, flexWrap:'wrap', alignItems:'center' }}>
-                    <button className="mb-rq-chip" onClick={()=>setCardLimit('all')} style={{
-                      fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, fontFamily:SANS,
-                      background: cardLimit==='all' ? rt.accentBg : 'transparent',
-                      color: cardLimit==='all' ? rt.accentStrong : rt.text3,
-                      border:`1px solid ${cardLimit==='all' ? rt.accentBorder : rt.border}`,
-                      borderRadius:RADIUS.pill, padding:'8px 16px', cursor:'pointer' }}>
-                      All
+                  {systemRows.length > SYSTEMS_COLLAPSED && (
+                    <button className="mb-rq-link" style={{ marginTop:SPACE.sm }} onClick={() => setSystemsExpanded(v => !v)}>
+                      {systemsExpanded ? 'Show fewer' : `Show all ${systemRows.length} systems`}
                     </button>
-                    {CARD_COUNT_PRESETS.map(n => (
-                      <button key={n} className="mb-rq-chip" onClick={()=>setCardLimit(n)} style={{
-                        fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, fontFamily:SANS,
-                        background: cardLimit===n ? rt.accentBg : 'transparent',
-                        color: cardLimit===n ? rt.accentStrong : rt.text3,
-                        border:`1px solid ${cardLimit===n ? rt.accentBorder : rt.border}`,
-                        borderRadius:RADIUS.pill, padding:'8px 16px', cursor:'pointer' }}>
-                        {n}
-                      </button>
-                    ))}
-                    <input type="number" min="1" placeholder="Custom"
-                      value={typeof cardLimit === 'number' && !CARD_COUNT_PRESETS.includes(cardLimit) ? cardLimit : ''}
-                      onChange={e => {
-                        const v = parseInt(e.target.value, 10);
-                        setCardLimit(v > 0 ? v : 'all');
-                      }}
-                      style={{ width:92, fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, fontFamily:SANS,
-                        background:'transparent', color:rt.text2, border:`1px solid ${rt.border}`,
-                        borderRadius:RADIUS.pill, padding:'8px 12px', outline:'none' }} />
-                  </div>
+                  )}
                 </div>
-              </div>
+              )}
+            </div>
+          )}
 
-              {/* ── Start Review — a plain button, no surrounding card.
-                  Used to be a heavily-boxed "Ready to begin" CTA card;
-                  removed per explicit feedback, keeping just the action
-                  itself. Still sticky on desktop (same .mb-rq-cta class,
-                  now carrying no box styling) so it stays reachable while
-                  Configure Session scrolls past it. ─────────────────── */}
-              <div className="mb-rq-cta" style={{ gridArea:'cta' }}>
-                <div style={{ fontSize:FONT.size.xs, color:rt.text3, lineHeight:1.5, marginBottom:SPACE.sm }}>
-                  {sessionSummary}
-                  {cardLimit !== 'all' && <> · up to {willReviewCount} cards</>}
-                </div>
-                <button className="mb-rq-cta-btn" onClick={()=>startNewSession()} style={{
-                  width:'100%', background:rt.accent, color:isDark?'#1b1420':'#fff', border:'none',
-                  borderRadius:RADIUS.md, padding:'15px 20px', fontSize:FONT.size.base, fontWeight:FONT.weight.bold,
-                  cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8, fontFamily:SANS }}>
-                  <IconPlay size={14} />
-                  {dueCount>0 ? 'Start Review' : 'Review New Cards'}
-                  {cardLimit !== 'all' ? ` · ${willReviewCount}` : ''}
-                </button>
-              </div>
-            </>
+          {/* Syllabus coverage — the same shared calculation Dashboard
+              shows (lib/syllabusProgress.js). Clicking a row toggles that
+              system in the session setup, as before. */}
+          {overallProgress.total > 0 && (
+            <div className="mb-rq-panel">
+              <div className="mb-rq-paneltitle">Syllabus progress</div>
+              <OverallSyllabusProgress colors={syllabusColors} compact isDark={isDark}
+                total={overallProgress.total} reviewed={overallProgress.reviewed} unreviewed={overallProgress.unreviewed} />
+              <div style={{ height:1, background:rt.border, margin:`${SPACE.lg}px 0 ${SPACE.sm}px` }} />
+              <SystemProgressRegister colors={syllabusColors} register={syllabusRegister} isDark={isDark}
+                onRowClick={toggleRegisterSystem} selectedNames={filterSystem}
+                maxRows={5} expanded={syllabusExpanded} onToggleExpand={() => setSyllabusExpanded(e => !e)} />
+            </div>
           )}
         </div>
+
+        {/* Phones and narrow tablets: once Start review has scrolled out of
+            view while setting up, a compact copy stays at the bottom. */}
+        {!nothingAtAll && !startVisible && (
+          <div className="mb-rq-startbar">
+            <span style={{ flex:1, minWidth:0, fontSize:FONT.size.sm, color:rt.text3, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+              {sessionSummary}
+            </span>
+            <button className="mb-rq-btn mb-rq-primary" onClick={() => startNewSession()}>
+              <IconPlay size={13} /> {startLabel}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -1543,14 +1565,11 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
       return (
         <div className="mb-rq-fade" style={{ maxWidth:480, margin:'0 auto', textAlign:'center', paddingTop:'14vh', fontFamily:SANS }}>
           <style>{localCss}</style>
-          <div style={{ fontFamily:SANS, fontSize:FONT.size.xl, fontWeight:FONT.weight.bold, color:rt.text, marginBottom:8 }}>
+          <div style={{ fontFamily:SANS, fontSize:FONT.size.xl, fontWeight:FONT.weight.semibold, color:rt.text, marginBottom:8 }}>
             Nothing matches this filter
           </div>
-          <button className="mb-rq-btn" onClick={backToOverview} style={{
-            background:'transparent', color:rt.text2, border:`1px solid ${rt.borderRich}`, borderRadius:RADIUS.sm+1,
-            padding:'10px 20px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, cursor:'pointer',
-            marginTop:14, fontFamily:SANS }}>
-            Back to Overview
+          <button className="mb-rq-btn mb-rq-ghost" onClick={backToOverview} style={{ marginTop:SPACE.md }}>
+            Back to overview
           </button>
         </div>
       );
@@ -1564,41 +1583,31 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
           display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 18px' }}>
           {done ? <IconCheck size={22} style={{ color:rt.success }} /> : <IconPause size={20} style={{ color:rt.text3 }} />}
         </div>
-        <div style={{ fontFamily:SANS, fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold, color:rt.text, marginBottom:8 }}>
+        <div style={{ fontFamily:SANS, fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold, color:rt.text, marginBottom:8 }}>
           {done ? 'Session complete' : 'Paused'}
         </div>
         <div style={{ fontSize:FONT.size.base, color:rt.text3, marginBottom:6 }}>
           Reviewed <strong style={{ color:rt.text2 }}>{sessionDone}</strong> of <strong style={{ color:rt.text2 }}>{total}</strong> cards this session
-          {elapsedSec > 0 && <> in <strong style={{ color:rt.text2 }}>{formatElapsed(elapsedSec)}</strong></>}.
+          {elapsedSec > 0 && <> in <strong style={{ color:rt.text2 }}>{formatElapsed(elapsedSec)}</strong></>}
         </div>
         {!done && (
-          <div style={{ fontSize:FONT.size.xs, color:rt.text4, marginBottom:26 }}>
+          <div style={{ fontSize:FONT.size.sm, color:rt.text3, marginBottom:SPACE.xl2 }}>
             {total - idx - 1} card{total-idx-1!==1?'s':''} remaining. They'll be here when you come back.
           </div>
         )}
-        {done && <div style={{ fontSize:FONT.size.xs, color:rt.text4, marginBottom:26 }}>All cards reviewed!</div>}
+        {done && <div style={{ fontSize:FONT.size.sm, color:rt.text3, marginBottom:SPACE.xl2 }}>Every card in this session is done</div>}
 
-        <div style={{ display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap' }}>
+        <div style={{ display:'flex', gap:SPACE.sm, justifyContent:'center', flexWrap:'wrap', alignItems:'center' }}>
           {!done && (
-            <button className="mb-rq-btn" onClick={() => { setFlipped(false); setEnded(false); setTimerRunning(true); }} style={{
-              background:rt.accent, color:isDark?'#1b1420':'#fff', border:'none', borderRadius:RADIUS.sm+1,
-              padding:'11px 22px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, cursor:'pointer',
-              display:'flex', alignItems:'center', gap:7, fontFamily:SANS }}>
+            <button className="mb-rq-btn mb-rq-primary" onClick={() => { setFlipped(false); setEnded(false); setTimerRunning(true); }}>
               <IconPlay size={12} /> Resume
             </button>
           )}
-          <button className="mb-rq-btn" onClick={()=>startNewSession()} style={{
-            background: done ? rt.accent : 'transparent', color: done ? (isDark?'#1b1420':'#fff') : rt.text2,
-            border: done ? 'none' : `1px solid ${rt.borderRich}`, borderRadius:RADIUS.sm+1,
-            padding:'11px 22px', fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, cursor:'pointer',
-            fontFamily:SANS }}>
-            Start New Session
+          <button className={`mb-rq-btn ${done ? 'mb-rq-primary' : 'mb-rq-ghost'}`} onClick={()=>startNewSession()}>
+            Start new session
           </button>
-          <button className="mb-rq-btn" onClick={backToOverview} style={{
-            background:'none', color:rt.text4, border:`1px solid ${rt.border}`, borderRadius:RADIUS.sm+1,
-            padding:'11px 18px', fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, cursor:'pointer',
-            fontFamily:SANS }}>
-            Back to Overview
+          <button className="mb-rq-btn mb-rq-link" onClick={backToOverview} style={{ padding:`0 ${SPACE.md}px`, height:40 }}>
+            Back to overview
           </button>
         </div>
       </div>
@@ -1765,21 +1774,21 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             borderRadius:RADIUS.xl2, padding:SPACE.xl, width:'100%', maxWidth:480, maxHeight:'85vh', overflowY:'auto',
             boxShadow:`0 24px 48px -20px ${rt.shadowRich}`, fontFamily:SANS, boxSizing:'border-box' }}>
             <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:SPACE.lg }}>
-              <div style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.bold, color:rt.text, letterSpacing:.2 }}>Quick edit</div>
+              <div style={{ fontSize:FONT.size.md, fontWeight:FONT.weight.semibold, color:rt.text }}>Quick edit</div>
               <button onClick={cancelEditCard} title="Close" aria-label="Close" style={{
                 background:'none', border:'none', color:rt.text3, cursor:'pointer', padding:4,
                 display:'flex', alignItems:'center', justifyContent:'center' }}><IconX size={16} /></button>
             </div>
 
-            <label style={{ display:'block', fontSize:FONT.size.micro, color:rt.text4, letterSpacing:.6,
-              textTransform:'uppercase', fontWeight:FONT.weight.semibold, marginBottom:6 }}>Title</label>
+            <label style={{ display:'block', fontSize:FONT.size.sm, color:rt.text2,
+              fontWeight:FONT.weight.medium, marginBottom:6 }}>Title</label>
             <input value={editTitleField} onChange={e=>setEditTitleField(e.target.value)} style={{
               width:'100%', background:rt.surfaceSunken, border:`1px solid ${rt.border}`, borderRadius:RADIUS.md,
               color:rt.text, padding:'10px 12px', fontSize:FONT.size.md, outline:'none', boxSizing:'border-box',
               fontFamily:SANS, marginBottom:SPACE.md }} />
 
-            <label style={{ display:'block', fontSize:FONT.size.micro, color:rt.text4, letterSpacing:.6,
-              textTransform:'uppercase', fontWeight:FONT.weight.semibold, marginBottom:6 }}>Notes</label>
+            <label style={{ display:'block', fontSize:FONT.size.sm, color:rt.text2,
+              fontWeight:FONT.weight.medium, marginBottom:6 }}>Notes</label>
             <textarea value={editNotesField} onChange={e=>setEditNotesField(e.target.value)} rows={8} style={{
               width:'100%', background:rt.surfaceSunken, border:`1px solid ${rt.border}`, borderRadius:RADIUS.md,
               color:rt.text, padding:'10px 12px', fontSize:FONT.size.md, outline:'none', boxSizing:'border-box',
@@ -1831,7 +1840,11 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
           unconditionally left a large dead gap under a short card; sticky
           only pulls it down to the bottom edge once there's enough content
           to scroll, and otherwise it just follows the card normally. */}
-      <div className="mb-rq-scroll" style={{ flex:1, minHeight:0, overflowY:'auto' }}>
+      {/* In fullscreen this area is the scroller; otherwise the app's own
+          content area scrolls, and the rating bar below sticks to ITS
+          bottom edge (an inner scroller that never actually scrolled kept
+          the bar off screen under tall content on tablets and laptops). */}
+      <div className="mb-rq-scroll" style={fullscreen ? { flex:1, minHeight:0, overflowY:'auto' } : { flex:1 }}>
         {/* Card column + supporting info column — the column only appears
             once there's something real to put in it (images and/or AI key
             points, revealed state only); otherwise the card column alone
@@ -1841,42 +1854,28 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
           style={{ paddingTop:SPACE.lg, paddingBottom:SPACE.md, ...(planGrid || {}) }}>
           <div className="mb-rq-card-col" style={plan ? planCardCol : (showSide ? undefined : { maxWidth:760, margin:'0 auto', width:'100%' })}>
 
-            {/* Card — a soft colour-tinted wash fading into the surface plus
-                a colour-matched glow shadow, plus a richer border than the
-                quiet chrome around it — this is the one primary container
-                the whole screen exists to show. */}
-            <div key={idx} className="mb-rq-fade mb-rq-card" style={{
-              // Tint layered OVER the opaque card surface (it used to fade
-              // from a translucent tint, letting the page show through).
-              background:`linear-gradient(180deg, ${color}14 0%, ${color}00 220px), ${rt.surface}`,
-              border:`1px solid ${rt.borderRich}`, borderRadius:RADIUS.xl2, padding:SPACE.xl2,
-              boxShadow:`0 24px 48px -20px ${color}40, 0 1px 2px ${rt.shadow}`, minHeight:260 }}>
+            {/* Card — an index card: a quiet raised surface with the
+                system's colour as a tab on its top edge (the same tab as the
+                overview's card stack), no colour wash or glow. */}
+            <div key={idx} className="mb-rq-fade mb-rq-card">
+              <span className="mb-rq-cardtab" aria-hidden style={{ background:color }} />
 
-              {/* System + review count — a dot + small-caps label instead of
-                  a boxed pill, lighter and quieter than another bordered
-                  rectangle competing with the card's own border. */}
-              <div style={{ display:'flex', gap:8, marginBottom:SPACE.lg, flexWrap:'wrap', alignItems:'center' }}>
-                <span style={{ width:7, height:7, borderRadius:RADIUS.circle, background:color, flexShrink:0 }} />
-                <span style={{ fontSize:FONT.size.xs, fontWeight:FONT.weight.bold, letterSpacing:.6,
-                  textTransform:'uppercase', color }}>{card.system}</span>
-                {card.review_count > 0 && (
-                  <span style={{ fontSize:FONT.size.xs, color:rt.text4 }}>· Reviewed {card.review_count}×</span>
-                )}
+              <div style={{ display:'flex', gap:SPACE.sm, marginBottom:SPACE.md, flexWrap:'wrap', alignItems:'center',
+                fontSize:FONT.size.sm, color:rt.text3 }}>
+                <span style={{ fontWeight:FONT.weight.medium, color:rt.text2 }}>{card.system}</span>
+                {card.review_count > 0 && <span>· Reviewed {card.review_count}×</span>}
               </div>
 
               {/* Title — always visible. */}
-              <div style={{ fontFamily:SANS, fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold,
+              <div style={{ fontFamily:SANS, fontSize:FONT.size.xl2, fontWeight:FONT.weight.semibold,
                 color:rt.text, lineHeight:1.3, marginBottom:SPACE.xl, textWrap:'balance', overflowWrap:'anywhere' }}>
                 {card.title}
               </div>
 
               {/* Answer */}
               {!flipped ? (
-                <button className="mb-rq-btn" onClick={()=>setFlipped(true)} style={{
-                  width:'100%', background:rt.surfaceSunken, border:`2px solid ${rt.borderRich}`,
-                  borderRadius:RADIUS.pill, padding:16, fontSize:FONT.size.md, color:rt.text3,
-                  cursor:'pointer', fontWeight:FONT.weight.semibold, fontFamily:SANS }}>
-                  Tap to reveal <span style={{ opacity:.7, fontWeight:FONT.weight.regular }}>· Space</span>
+                <button className="mb-rq-btn mb-rq-reveal" onClick={()=>setFlipped(true)}>
+                  Show answer <kbd className="mb-rq-kbd">Space</kbd>
                 </button>
               ) : (
                 <div className="mb-rq-fade">
@@ -1957,35 +1956,34 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             content scrolling underneath it. */}
         {flipped ? (
           <div className="mb-rq-fade mb-rq-ratingbar" style={{ position:'sticky', bottom:0, background:t.bg,
-            paddingBottom: fullscreen && fsNoticeLift ? FS_NOTICE_LIFT_PX : 0,
+            paddingBottom: fullscreen && fsNoticeLift ? FS_NOTICE_LIFT_PX : (fullscreen ? SPACE.md : SPACE.xs),
             transition:`padding-bottom ${MOTION.slow} ${MOTION.ease}` }}>
             <div style={{ maxWidth:ratingMaxWidth, margin:'0 auto' }}>
-            <div style={{ fontSize:FONT.size.xs, color:rt.text4, fontWeight:FONT.weight.semibold,
-              textAlign:'center', marginBottom:SPACE.sm+2, letterSpacing:.4 }}>
+            <div style={{ fontSize:FONT.size.sm, color:rt.text3, textAlign:'center', marginBottom:SPACE.sm }}>
               How well did you know this?
             </div>
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:10 }}>
+            {/* Four quiet buttons; each answer's colour lives in a small
+                mark and its label, the next interval sits underneath, and
+                the keyboard key is shown as a keycap (not on touch screens). */}
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:SPACE.sm }}>
               {RATINGS.map(r => (
-                <button key={r.key} className="mb-rq-rate mb-rq-btn" onClick={()=>rate(r.key)} style={{
-                  background:toneBg[r.tone], border:`1px solid ${toneColor[r.tone]}33`,
-                  borderRadius:RADIUS.lg, padding:'12px 6px', minHeight:60, cursor:'pointer',
-                  fontFamily:SANS, display:'flex', flexDirection:'column',
-                  alignItems:'center', justifyContent:'center', gap:3 }}>
-                  <div style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.bold, color:toneColor[r.tone] }}>{r.label}</div>
-                  <div style={{ fontSize:FONT.size.micro, color:toneColor[r.tone], opacity:.8 }}>{previews[r.key]}</div>
+                <button key={r.key} className="mb-rq-rate mb-rq-btn" onClick={()=>rate(r.key)}
+                  aria-label={`${r.label}, next review in ${previews[r.key]}`}
+                  style={{ '--tone': toneColor[r.tone], '--tone-bg': toneBg[r.tone] }}>
+                  <span className="mb-rq-ratelabel">
+                    <span aria-hidden className="mb-rq-ratemark" />
+                    {r.label}
+                  </span>
+                  <span className="mb-rq-rateint">{previews[r.key]}</span>
+                  <kbd className="mb-rq-kbd mb-rq-ratekey" aria-hidden>{RATING_KEYS[r.key]}</kbd>
                 </button>
               ))}
-            </div>
-            <div style={{ fontSize:FONT.size.micro, color:rt.text4, textAlign:'center', marginTop:8 }}>
-              a · h · g · enter
             </div>
             </div>
           </div>
         ) : (
           <div style={{ textAlign:'center', padding:'14px 0 2px' }}>
-            <button className="mb-rq-btn" onClick={skip} style={{ background:'none', border:'none',
-              color:rt.text4, fontSize:FONT.size.xs, cursor:'pointer',
-              textDecoration:'underline', fontFamily:SANS }}>
+            <button className="mb-rq-btn mb-rq-skip" onClick={skip}>
               Skip this card
             </button>
           </div>
