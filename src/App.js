@@ -38,6 +38,7 @@ const LandingPage = lazy(() => import('./components/LandingPage'));
 import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
+import ClearInputButton from './components/ClearInputButton';
 
 const ONBOARD_KEY = 'medbook_onboarded';
 const NAV_PINNED_KEY = 'mb.nav.pinned';
@@ -956,7 +957,7 @@ export default function App() {
           )}
 
           {view==='stats'  && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Dashboard</span>}
-          {view==='search' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Global Search</span>}
+          {view==='search' && !isMobile && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Global Search</span>}
           {view==='review' && <span className="mb-portal-header-label" style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Review Queue</span>}
           {view==='cards'  && <span className="mb-portal-header-label" style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Flashcards</span>}
           {view==='insights' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Insights</span>}
@@ -992,11 +993,15 @@ export default function App() {
           <div id="mb-header-progress-slot" style={{position:'absolute', left:0, right:0, bottom:0, height:3, overflow:'hidden'}} />
 
           {view==='search' && (
-            <input value={globalSearch} onChange={e=>setGS(e.target.value)}
-              placeholder="Search all systems…" autoFocus
-              style={{background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.sm+1,
-                color:t.text,padding:'7px 12px',fontSize:FONT.size.base,outline:'none',
-                width:isMobile?'100%':260,flex:isMobile?1:'none'}} />
+            <div style={{position:'relative',width:isMobile?'auto':260,flex:isMobile?'8 1 0':'none',minWidth:0}}>
+              <input value={globalSearch} onChange={e=>setGS(e.target.value)}
+                placeholder="Search all systems…" autoFocus
+                onKeyDown={e=>{ if (e.key==='Escape' && globalSearch) { e.preventDefault(); e.stopPropagation(); setGS(''); } }}
+                style={{background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.sm+1,
+                  color:t.text,padding:'7px 36px 7px 12px',fontSize:FONT.size.base,outline:'none',
+                  width:'100%',boxSizing:'border-box'}} />
+              <ClearInputButton value={globalSearch} onClear={()=>setGS('')} right={5} size={24} />
+            </div>
           )}
 
           {/* Dashboard-only quick-search trigger — a clean, understated

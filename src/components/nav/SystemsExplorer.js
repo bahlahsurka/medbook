@@ -12,6 +12,7 @@ import { IconSearch, IconX, IconChevronLeft, IconChevronDown } from '../../lib/i
 import { EXPLORER_FILTERS, EXPLORER_SORTS, matchesFilter, systemMatches, sortSystems, recentSystems,
   systemStatus, progressPct, totalDue } from '../../lib/navSystems';
 import { DuePill, ProgressBar, CompletedMark } from './navParts';
+import ClearInputButton from '../ClearInputButton';
 
 const SORT_KEY = 'mb.nav.explorerSort';
 
@@ -112,14 +113,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
               style={{ width: '100%', boxSizing: 'border-box', height: 44, padding: '0 36px 0 40px', borderRadius: 18,
                 border: `1px solid ${t.border}`, background: t.surface, color: t.text, fontFamily: 'inherit',
                 fontSize: FONT.size.md, outline: 'none', transition: `border-color ${MOTION.fast} ${MOTION.ease}` }} />
-            {query && (
-              <button type="button" onClick={() => { setQuery(''); searchRef.current?.focus(); }} aria-label="Clear search"
-                style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32,
-                  border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 14,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <IconX size={14} />
-              </button>
-            )}
+            <ClearInputButton value={query} onClear={() => setQuery('')} right={9} />
           </label>
           <label style={{ position: 'relative', flex: '0 0 auto' }}>
             <span className="mb-sr-only">Sort systems</span>

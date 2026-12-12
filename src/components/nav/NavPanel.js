@@ -12,6 +12,7 @@ import { IconPulse, IconX, IconPin, IconSearch, IconLayers, IconSettings, IconCh
 import { systemMatches, systemStatus, progressPct, recentSystems } from '../../lib/navSystems';
 import { NAV_ITEMS } from './navItems';
 import { DuePill, ProgressBar, CompletedMark, ThemeGlyph, Avatar, AccountMenu } from './navParts';
+import ClearInputButton from '../ClearInputButton';
 
 export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, onTogglePin, onClose,
   view, onNavigate, stats, activeSystem, inSystem, dueTotal, onOpenSystem, onOpenExplorer,
@@ -138,14 +139,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
             style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 32px 0 34px', borderRadius: 16,
               border: `1px solid ${t.border}`, background: t.surface2, color: t.text, fontFamily: 'inherit',
               fontSize: FONT.size.base, outline: 'none', transition: `border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}` }} />
-          {query && (
-            <button type="button" onClick={() => setQuery('')} aria-label="Clear search"
-              style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 28, height: 28,
-                border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 14,
-                display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <IconX size={13} />
-            </button>
-          )}
+          <ClearInputButton value={query} onClear={() => setQuery('')} right={5} size={24} />
         </label>
 
         <div ref={listRef} onKeyDown={onListKey}>

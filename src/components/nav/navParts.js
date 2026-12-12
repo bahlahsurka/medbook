@@ -210,9 +210,9 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
     ? { left: Math.min(anchor.right + 10, vw - width - 8), bottom: Math.max(8, vh - anchor.bottom) }
     : { left: Math.max(8, Math.min(anchor.left, vw - width - 8)), bottom: Math.max(8, vh - anchor.top + 8) };
   const name = user?.email?.split('@')[0] || 'Account';
-  const run = (fn) => () => { onClose(false); fn?.(); };
-  const item = (Icon, label, fn, danger) => (
-    <button type="button" role="menuitem" className={`mb-nav-menuitem${danger ? ' mb-nav-menuitem--danger' : ''}`} onClick={run(fn)}
+  const run = (fn, passEvent) => (e) => { onClose(false); if (passEvent) fn?.(e); else fn?.(); };
+  const item = (Icon, label, fn, danger, passEvent) => (
+    <button type="button" role="menuitem" className={`mb-nav-menuitem${danger ? ' mb-nav-menuitem--danger' : ''}`} onClick={run(fn, passEvent)}
       style={{ display: 'flex', alignItems: 'center', gap: 11, width: '100%', minHeight: 40, padding: '0 12px', border: 'none',
         background: 'none', borderRadius: 14, cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: FONT.size.base,
         fontWeight: FONT.weight.medium, color: danger ? t.danger : t.text2, textAlign: 'left' }}>
@@ -236,7 +236,7 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
       {item(IconSettings, 'Manage systems', onManageSystems)}
       {item(IconDownload, 'Export data', onExport)}
       {item(IconUpload, 'Import data', onImport)}
-      {themeItem && item(themeItem.isDark ? IconSun : IconMoon, themeItem.isDark ? 'Light mode' : 'Dark mode', themeItem.onToggle)}
+      {themeItem && item(themeItem.isDark ? IconSun : IconMoon, themeItem.isDark ? 'Light mode' : 'Dark mode', themeItem.onToggle, false, true)}
       <div style={{ height: 1, background: t.border, margin: '4px 6px' }} />
       {item(IconLogout, 'Sign out', onLogout, true)}
     </div>

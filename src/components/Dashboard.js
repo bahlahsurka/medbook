@@ -256,10 +256,34 @@ function SystemsTable({ t, isDark, rows, onNavigateSystem, onReviewSystem }) {
 }
 
 // ── Recently added ──────────────────────────────────────────────────────
+// Collapsible: the header's chevron folds the list away (remembered on this
+// device), leaving just the title and how many entries it holds.
+const RECENT_COLLAPSED_KEY = 'medbook_dash_recent_collapsed';
+function readRecentCollapsed() {
+  try { return localStorage.getItem(RECENT_COLLAPSED_KEY) === '1'; } catch { return false; }
+}
+
 function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
+  const [collapsed, setCollapsed] = useState(readRecentCollapsed);
+  const toggle = () => setCollapsed(c => {
+    const next = !c;
+    try { localStorage.setItem(RECENT_COLLAPSED_KEY, next ? '1' : '0'); } catch {}
+    return next;
+  });
   return (
-    <section className="mb-db-card mb-db-recent" aria-label="Recently added">
-      <h2 className="mb-db-h2" style={{ marginBottom: SPACE.sm }}>Recently added</h2>
+    <section className={`mb-db-card mb-db-recent${collapsed ? ' mb-db-recent--collapsed' : ''}`} aria-label="Recently added">
+      <div className="mb-db-recent-head">
+        <h2 className="mb-db-h2">
+          Recently added <span style={{ color: t.text4, fontWeight: FONT.weight.regular }}>{list.length}</span>
+        </h2>
+        <button type="button" className="mb-db-collapse" onClick={toggle} aria-expanded={!collapsed}
+          aria-controls="mb-db-recent-body" aria-label={collapsed ? 'Show recently added' : 'Hide recently added'}
+          title={collapsed ? 'Show' : 'Hide'}>
+          <IconChevronDown size={16} />
+        </button>
+      </div>
+      <div id="mb-db-recent-body" className="mb-db-recent-body" aria-hidden={collapsed || undefined} inert={collapsed ? '' : undefined}>
+      <div className="mb-db-recent-inner">
       <div className="mb-db-recent-list mb-stagger-sm" style={{ '--d': '320ms' }}>
         {list.map(e => {
           const color = ensureDarkContrastFloor(colorOf(e.system), isDark);
@@ -282,6 +306,8 @@ function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
             </button>
           );
         })}
+      </div>
+      </div>
       </div>
     </section>
   );
@@ -483,6 +509,19 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           .mb-db-recent-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: ${SPACE.sm}px; }
         }
         .mb-db-recent .mb-db-h2 { padding: 0 ${SPACE.sm}px; }
+        .mb-db-recent-head { display: flex; align-items: center; justify-content: space-between; gap: ${SPACE.sm}px;
+          margin: -6px 0 ${SPACE.xs}px; }
+        .mb-db-collapse { width: 34px; height: 34px; flex-shrink: 0; padding: 0; border: none; border-radius: 50%;
+          background: ${t.surface2}; color: ${t.text2}; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .mb-db-collapse:hover { background: ${t.surface3}; color: ${t.text}; }
+        .mb-db-collapse svg { transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+        .mb-db-recent--collapsed .mb-db-collapse svg { transform: rotate(-90deg); }
+        .mb-db-recent-body { display: grid; grid-template-rows: 1fr; opacity: 1;
+          transition: grid-template-rows 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease; }
+        .mb-db-recent-inner { min-height: 0; overflow: hidden; }
+        .mb-db-recent--collapsed .mb-db-recent-body { grid-template-rows: 0fr; opacity: 0; }
+        .mb-db-recent--collapsed { padding-bottom: ${SPACE.md}px; }
+        @media (prefers-reduced-motion: reduce) { .mb-db-recent-body, .mb-db-collapse svg { transition: none; } }
         .mb-db-entry { display: flex; align-items: center; gap: ${SPACE.md}px; width: 100%; min-height: 60px;
           padding: ${SPACE.sm}px; border: none; border-radius: 16px; background: none; cursor: pointer; text-align: left;
           transition: background-color ${MOTION.fast} ${MOTION.ease}; }

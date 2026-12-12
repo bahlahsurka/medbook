@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 
 const STORAGE_KEY = 'medbook_theme';
 
@@ -188,6 +189,54 @@ function applyBodyTheme(pal) {
   } catch {}
 }
 
+// ── Animated theme switch ────────────────────────────────────────────────
+export const THEME_SWITCH_MS = 900;
+
+function reducedMotion() {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+}
+
+// Where the reveal starts: the centre of the control that was pressed (so
+// keyboard activation works too), else the pointer, else the screen centre.
+function themeSwitchOrigin(evt) {
+  try {
+    const el = evt && evt.currentTarget;
+    if (el && el.getBoundingClientRect) {
+      const r = el.getBoundingClientRect();
+      if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    if (evt && typeof evt.clientX === 'number' && (evt.clientX || evt.clientY)) return { x: evt.clientX, y: evt.clientY };
+  } catch {}
+  return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+}
+
+let fadeTimer = 0;
+function animateThemeSwitch(flip, { x, y }) {
+  if (typeof document === 'undefined' || reducedMotion()) { flip(); return; }
+  const root = document.documentElement;
+  if (typeof document.startViewTransition === 'function') {
+    const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    root.classList.add('mb-theme-vt');
+    let vt;
+    try {
+      vt = document.startViewTransition(() => { flushSync(flip); });
+    } catch { root.classList.remove('mb-theme-vt'); flip(); return; }
+    vt.ready.then(() => {
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: THEME_SWITCH_MS, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' },
+      );
+    }).catch(() => {});
+    vt.finished.finally(() => root.classList.remove('mb-theme-vt'));
+    return;
+  }
+  // Fallback: crossfade every colour.
+  root.classList.add('mb-theme-fade');
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => root.classList.remove('mb-theme-fade'), THEME_SWITCH_MS + 100);
+  flip();
+}
+
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(readInitial);
   const t = theme === 'dark' ? DARK : LIGHT;
@@ -231,12 +280,20 @@ export function ThemeProvider({ children }) {
   // who's never explicitly chosen a theme keeps following the OS on every
   // fresh load, and an explicit choice (this toggle) is the only thing
   // that ever overrides that going forward.
-  const toggle = useCallback(() => {
-    setTheme(p => {
+  //
+  // The switch itself is animated: where the browser supports View
+  // Transitions, the new theme opens as a circle growing out of the button
+  // that was pressed (THEME_SWITCH_MS); elsewhere every colour crossfades
+  // over the same time via the .mb-theme-fade class (public/index.html).
+  // Reduced-motion users get an instant switch.
+  const toggle = useCallback((evt) => {
+    const flip = () => setTheme(p => {
       const next = p === 'dark' ? 'light' : 'dark';
       try { localStorage.setItem(STORAGE_KEY, next); } catch {}
+      applyBodyTheme(next === 'dark' ? DARK : LIGHT);
       return next;
     });
+    animateThemeSwitch(flip, themeSwitchOrigin(evt));
   }, []);
 
   return (
