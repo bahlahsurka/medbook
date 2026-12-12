@@ -454,10 +454,10 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-db-systems { padding: ${SPACE.xl}px ${SPACE.xl}px ${SPACE.sm}px; }
         .mb-db-systems-head { display: flex; align-items: center; justify-content: space-between; gap: ${SPACE.md}px;
           flex-wrap: wrap; margin-bottom: ${SPACE.lg}px; }
-        .mb-db-seg { display: flex; gap: 2px; padding: 2px; border-radius: 16px; background: ${isDark ? 'rgba(255,255,255,0.05)' : t.surface3};
+        .mb-db-seg { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: ${isDark ? 'rgba(255,255,255,0.05)' : t.surface3};
           overflow-x: auto; max-width: 100%; scrollbar-width: none; }
         .mb-db-segbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
-          min-height: 32px; padding: 0 10px; border-radius: 14px; border: none; background: transparent; cursor: pointer;
+          height: 32px; padding: 0 14px; border-radius: 999px; border: none; flex-shrink: 0; justify-content: center; background: transparent; cursor: pointer;
           font-size: ${FONT.size.sm}; font-weight: ${FONT.weight.medium}; color: ${t.text3};
           transition: background-color ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}; }
         .mb-db-segbtn::before { content: ''; position: absolute; inset: -6px 0; }

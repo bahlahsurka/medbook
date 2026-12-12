@@ -190,51 +190,41 @@ function applyBodyTheme(pal) {
 }
 
 // ── Animated theme switch ────────────────────────────────────────────────
-export const THEME_SWITCH_MS = 900;
+// One smooth crossfade between the two themes. With View Transitions the
+// browser snapshots the old and new page and fades between them on the
+// compositor, so it stays fluid even while React re-renders the whole app.
+// Without them, a one-off overlay in the old background colour fades out
+// over the new theme (opacity only, also compositor-driven).
+export const THEME_SWITCH_MS = 420;
 
 function reducedMotion() {
   try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 }
 
-// Where the reveal starts: the centre of the control that was pressed (so
-// keyboard activation works too), else the pointer, else the screen centre.
-function themeSwitchOrigin(evt) {
-  try {
-    const el = evt && evt.currentTarget;
-    if (el && el.getBoundingClientRect) {
-      const r = el.getBoundingClientRect();
-      if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    }
-    if (evt && typeof evt.clientX === 'number' && (evt.clientX || evt.clientY)) return { x: evt.clientX, y: evt.clientY };
-  } catch {}
-  return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-}
-
-let fadeTimer = 0;
-function animateThemeSwitch(flip, { x, y }) {
+function animateThemeSwitch(flip, fromBg) {
   if (typeof document === 'undefined' || reducedMotion()) { flip(); return; }
   const root = document.documentElement;
   if (typeof document.startViewTransition === 'function') {
-    const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
     root.classList.add('mb-theme-vt');
     let vt;
     try {
       vt = document.startViewTransition(() => { flushSync(flip); });
     } catch { root.classList.remove('mb-theme-vt'); flip(); return; }
-    vt.ready.then(() => {
-      root.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-        { duration: THEME_SWITCH_MS, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' },
-      );
-    }).catch(() => {});
     vt.finished.finally(() => root.classList.remove('mb-theme-vt'));
     return;
   }
-  // Fallback: crossfade every colour.
-  root.classList.add('mb-theme-fade');
-  clearTimeout(fadeTimer);
-  fadeTimer = setTimeout(() => root.classList.remove('mb-theme-fade'), THEME_SWITCH_MS + 100);
+  let veil = null;
+  try {
+    veil = document.createElement('div');
+    veil.setAttribute('aria-hidden', 'true');
+    veil.style.cssText = `position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:${fromBg};`
+      + `opacity:1;will-change:opacity;transition:opacity ${THEME_SWITCH_MS}ms cubic-bezier(0.4,0,0.2,1);`;
+    document.body.appendChild(veil);
+  } catch { veil = null; }
   flip();
+  if (!veil) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.opacity = '0'; }));
+  setTimeout(() => veil.remove(), THEME_SWITCH_MS + 80);
 }
 
 export function ThemeProvider({ children }) {
@@ -281,20 +271,17 @@ export function ThemeProvider({ children }) {
   // fresh load, and an explicit choice (this toggle) is the only thing
   // that ever overrides that going forward.
   //
-  // The switch itself is animated: where the browser supports View
-  // Transitions, the new theme opens as a circle growing out of the button
-  // that was pressed (THEME_SWITCH_MS); elsewhere every colour crossfades
-  // over the same time via the .mb-theme-fade class (public/index.html).
-  // Reduced-motion users get an instant switch.
-  const toggle = useCallback((evt) => {
+  // The switch itself is one smooth crossfade (animateThemeSwitch above,
+  // THEME_SWITCH_MS). Reduced-motion users get an instant switch.
+  const toggle = useCallback(() => {
     const flip = () => setTheme(p => {
       const next = p === 'dark' ? 'light' : 'dark';
       try { localStorage.setItem(STORAGE_KEY, next); } catch {}
       applyBodyTheme(next === 'dark' ? DARK : LIGHT);
       return next;
     });
-    animateThemeSwitch(flip, themeSwitchOrigin(evt));
-  }, []);
+    animateThemeSwitch(flip, (theme === 'dark' ? DARK : LIGHT).appBg);
+  }, [theme]);
 
   return (
     <ThemeContext.Provider value={{ t, theme, toggle, isDark: theme === 'dark' }}>
