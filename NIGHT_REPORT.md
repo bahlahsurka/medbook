@@ -148,56 +148,47 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 - The build compiles.
 - No console errors on the entry page or in the Review Queue drawer.
 
-### 3.2 Systems overview + System page: done
+### 3.2 Systems overview + System page: done, redone structurally
 
 - **PR #137:** https://github.com/bahlahsurka/medbook/pull/137
-- **Preview:** https://medbook-6f3gpvufm-bahlah-s-projects.vercel.app
+- **Preview:** https://medbook-8a1gk5wk7-bahlah-s-projects.vercel.app
 - **Screenshots:** `docs/night-run/systems/`
 
 **Changed:**
-- System tiles now show a colour dot instead of a left colour stripe.
-- System page entry rows lose their redundant stripe; titles are 15px and previews 13px.
-- Controls are 44px on touch screens.
+- "All systems" is now a list panel, matching the Dashboard table. The tile grid is gone.
+- System page entries form one list panel split by hairlines.
+- The hero gets a reviewed-progress bar.
+- Colour dots replace stripes, and controls are 44px on touch screens.
 
 **Verified:** Jest 851/851, the build compiles, and there are no console errors.
 
-**Risks:** low. These are visual-only changes in two files.
+**Risks:** keyboard arrow navigation in the overview still works but now moves down a list.
 
-**Decisions:**
-- I kept the coloured progress bars, which carry meaning.
-- The hero photo backdrop is untouched, as you asked earlier.
-
-### 3.3 System Review: done
+### 3.3 System Review: done, redone structurally
 
 - **PR #138:** https://github.com/bahlahsurka/medbook/pull/138
-- **Preview:** https://medbook-1ferk29qa-bahlah-s-projects.vercel.app
+- **Preview:** https://medbook-aewk3q8tn-bahlah-s-projects.vercel.app
 - **Screenshots:** `docs/night-run/sysreview/`
 
 **Changed:**
-- The study card loses its system-colour gradient and glow.
-- Difficulty, Images and rating-prompt labels are now sentence case.
-- Header and Skip buttons are 44px on touch screens.
+- On phones it is a full-screen study sheet.
+- No card inside the card; the question title is 22–30px.
+- The header shows the system and an "N of M" counter.
+- No glow, sentence-case labels, 44px targets.
 
-**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+**Verified:**
+- Jest 851/851; one test regex now reads "N of M".
+- The build compiles.
 
-**Risks:** low; one file.
-
-**Decisions:** I left the rating strip and the side image column untouched, as you asked earlier.
-
-### 3.4 Add Entry + Quick Add: done
+### 3.4 Add Entry + Quick Add: done, redone structurally
 
 - **PR #139:** https://github.com/bahlahsurka/medbook/pull/139
-- **Preview:** https://medbook-3j95xpqws-bahlah-s-projects.vercel.app
+- **Preview:** https://medbook-5hpnbizad-bahlah-s-projects.vercel.app
 - **Screenshots:** `docs/night-run/add/`
 
 **Changed:**
-- Plain form card, with no gradient or coloured glows.
-- Sentence-case labels and copy.
-- The ✓ text glyph becomes an icon.
-- 44px controls on touch screens; Quick Add fields are 16px.
+- Add Entry is a writing page: no form card, a heading-size title, a properties row, 18px notes, and a sticky Save bar.
+- Quick Add gets an icon instead of the ✓ glyph, 44px difficulty buttons, and 16px fields.
 
-**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+**Verified:** Jest 851/851, and the build compiles.
 
-**Risks:** low.
-
-**Decisions:** Quick Add only opens from the phone + button, so it has phone screenshots only.
