@@ -9,6 +9,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
 3. Phase 3 screen PRs, in this order (each is based on `master` on its own):
    - #136 3.1 Entry page (read + edit): done
    - #137 3.2 Systems overview + System page: done
+   - #138 3.3 System Review: done
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -148,3 +149,20 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 **Decisions:**
 - I kept the coloured progress bars, which carry meaning.
 - The hero photo backdrop is untouched, as you asked earlier.
+
+### 3.3 System Review: done
+
+- **PR #138:** https://github.com/bahlahsurka/medbook/pull/138
+- **Preview:** https://medbook-1ferk29qa-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/sysreview/`
+
+**Changed:**
+- The study card loses its system-colour gradient and glow.
+- Difficulty, Images and rating-prompt labels are now sentence case.
+- Header and Skip buttons are 44px on touch screens.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+**Risks:** low; one file.
+
+**Decisions:** I left the rating strip and the side image column untouched, as you asked earlier.
