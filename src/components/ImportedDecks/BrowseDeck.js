@@ -13,6 +13,7 @@ import * as api from '../../lib/importedDecks/api';
 import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
 import CardRenderer, { cardMediaFilenames } from './CardRenderer';
 import { useBackClose } from '../../lib/backStack';
+import ClearInputButton from '../ClearInputButton';
 
 const PAGE_SIZE = 30;
 const STATES = ['new', 'learning', 'review', 'suspended']; // Phase K's required state filters
@@ -70,10 +71,14 @@ export default function BrowseDeck({ deck, userId, onExit }) {
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search cards…"
-          style={{ flex: 1, minWidth: 160, background: t.surface2, border: `1px solid ${t.borderStrong}`,
-            borderRadius: 14, color: t.text, padding: '9px 12px', fontSize: fs(13.5), outline: 'none',
-            fontFamily: 'Inter,sans-serif' }} />
+        <div style={{ flex: 1, minWidth: 160, position: 'relative' }}>
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search cards…"
+            onKeyDown={e => { if (e.key === 'Escape' && search) { e.preventDefault(); e.stopPropagation(); setSearch(''); } }}
+            style={{ width: '100%', boxSizing: 'border-box', background: t.surface2, border: `1px solid ${t.borderStrong}`,
+              borderRadius: 14, color: t.text, padding: '9px 38px 9px 12px', fontSize: fs(13.5), outline: 'none',
+              fontFamily: 'Inter,sans-serif' }} />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
+        </div>
         <select value={state} onChange={e => setState(e.target.value)}
           style={{ background: t.surface2, border: `1px solid ${t.borderStrong}`, borderRadius: 14,
             color: t.text, padding: '9px 10px', fontSize: fs(13), fontFamily: 'Inter,sans-serif' }}>

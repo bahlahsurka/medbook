@@ -22,11 +22,12 @@
 // mode that doesn't touch persistence.
 import React, { useState, useMemo, useRef } from 'react';
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
-import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconX, IconCheck, IconPin, IconTrash } from '../lib/icons';
+import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash } from '../lib/icons';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
 import RichRuns from '../lib/RichRuns';
 import { ensureDarkContrastFloor } from '../lib/colorContrast';
 import FilterChips from './FilterChips';
+import ClearInputButton from './ClearInputButton';
 
 // One comfortable reading column: wide enough for a thumbnail, a title and a
 // line of notes side by side, narrow enough that the eye never travels far.
@@ -405,14 +406,7 @@ export default function SystemHome({
                   onKeyDown={e=>{ if (e.key==='Escape' && search) { e.preventDefault(); setSearch(''); } }}
                   placeholder={`Search ${system}`} type="search" autoComplete="off" enterKeyHint="search"
                   style={{ ...control, width:'100%', padding:'0 36px 0 38px', color:t.text, outline:'none' }} />
-                {search && (
-                  <button type="button" onClick={()=>setSearch('')} aria-label="Clear search"
-                    style={{ position:'absolute', right:4, top:'50%', transform:'translateY(-50%)', width:32, height:32,
-                      border:'none', background:'none', color:t.text4, cursor:'pointer', borderRadius:RADIUS.md,
-                      display:'flex', alignItems:'center', justifyContent:'center' }}>
-                    <IconX size={14} />
-                  </button>
-                )}
+                <ClearInputButton value={search} onClear={()=>setSearch('')} right={8} />
               </label>
 
               {!bulkMode && !isMobile && (

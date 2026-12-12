@@ -101,6 +101,11 @@
       }
       body.medbook-dark :focus-visible { outline-color: #3b82f6; }
 
+      /* Search boxes use the app's own round × (ClearInputButton), so the
+         browser's built-in clear icon on type="search" is hidden. */
+      input[type="search"]::-webkit-search-cancel-button,
+      input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+
       /* Animated light/dark switch (lib/theme.js animateThemeSwitch).
          View Transitions: the new theme is revealed as a growing circle,
          so the default crossfade is switched off and the new snapshot sits

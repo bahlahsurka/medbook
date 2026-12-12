@@ -22,6 +22,7 @@ import WeakSpotsPanel from './WeakSpotsPanel';
 import { renderOwnCardText, stripOwnCardSyntax, findSimilarCard } from '../lib/ownCards/cardText';
 import { OWN_CARDS_DEFAULTS, studyMinutesToCardBudget } from '../lib/ownCards/settings';
 import { mergeOutboxIntoRows } from '../lib/ratingOutbox';
+import ClearInputButton from './ClearInputButton';
 
 // Sentinel key for cards with no system assigned (legacy cards, or anything
 // created before folders existed). Never stored in the DB as this string —
@@ -1098,11 +1099,15 @@ export default function FlashCards({ userId, userSystems }) {
       )}
 
       {folderCards.length > 0 && !bulkMode && (
-        <input value={folderSearch} onChange={e => setFolderSearch(e.target.value)}
-          placeholder="Search this folder…"
-          style={{ width:'100%', boxSizing:'border-box', background:t.surface2, border:`1px solid ${t.borderStrong}`,
-            borderRadius:RADIUS.md, color:t.text, padding:'10px 12px', fontSize:FONT.size.sm, outline:'none',
-            fontFamily:'Inter,sans-serif', marginBottom:SPACE.lg }} />
+        <div style={{ position:'relative', marginBottom:SPACE.lg }}>
+          <input value={folderSearch} onChange={e => setFolderSearch(e.target.value)}
+            placeholder="Search this folder…"
+            onKeyDown={e => { if (e.key === 'Escape' && folderSearch) { e.preventDefault(); e.stopPropagation(); setFolderSearch(''); } }}
+            style={{ width:'100%', boxSizing:'border-box', background:t.surface2, border:`1px solid ${t.borderStrong}`,
+              borderRadius:RADIUS.md, color:t.text, padding:'10px 40px 10px 12px', fontSize:FONT.size.sm, outline:'none',
+              fontFamily:'Inter,sans-serif' }} />
+          <ClearInputButton value={folderSearch} onClear={() => setFolderSearch('')} right={7} />
+        </div>
       )}
 
       {folderCards.length === 0 ? (

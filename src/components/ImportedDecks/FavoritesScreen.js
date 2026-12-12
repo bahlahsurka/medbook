@@ -16,6 +16,7 @@ import { FLAG_COLORS } from '../../lib/importedDecks/flags';
 import { IconStar, IconPlay, IconSearch } from '../../lib/icons';
 import CardRenderer, { cardMediaFilenames } from './CardRenderer';
 import { useBackClose } from '../../lib/backStack';
+import ClearInputButton from '../ClearInputButton';
 
 /** Mirrors BrowseDeck.js's own stripHtml — a one-line pure helper, cheaper
  *  to duplicate than to thread through a shared-utils import for. */
@@ -140,9 +141,11 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
           <div style={{ flex: 1, minWidth: 160, position: 'relative' }}>
             <IconSearch size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: t.text4 }} />
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search favorites…"
+              onKeyDown={e => { if (e.key === 'Escape' && search) { e.preventDefault(); e.stopPropagation(); setSearch(''); } }}
               style={{ width: '100%', boxSizing: 'border-box', background: t.surface2, border: `1px solid ${t.borderStrong}`,
-                borderRadius: 14, color: t.text, padding: '9px 12px 9px 30px', fontSize: fs(13.5), outline: 'none',
+                borderRadius: 14, color: t.text, padding: '9px 38px 9px 30px', fontSize: fs(13.5), outline: 'none',
                 fontFamily: 'Inter,sans-serif' }} />
+            <ClearInputButton value={search} onClear={() => setSearch('')} />
           </div>
           {deckOptions.length > 1 && (
             <select value={deckId} onChange={e => setDeckId(e.target.value)}
