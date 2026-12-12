@@ -22,6 +22,7 @@ import { adjustHighlights, matchHighlightShortcutEditing, matchRichShortcut,
 import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import HLPopover from './HLPopover';
+import RatingStrip from './RatingStrip';
 import ZoomableImage from './ZoomableImage';
 import { useBackClose } from '../lib/backStack';
 
@@ -79,11 +80,9 @@ function Lightbox({ images, start, onClose }) {
   );
 }
 
-// Same four ratings ReviewQueue.js uses, by tone rather than a literal
-// hardcoded colour/hint per rating — toneColor/toneBg below resolve each
-// tone against the current theme, and the hint under each button is a REAL
-// per-card interval preview (formatDays(calcNext(...))), not a generic
-// "~1 week" that doesn't reflect this card's actual scheduling state.
+// Same four ratings ReviewQueue.js uses. They render through the shared
+// RatingStrip; the interval under each one is a REAL per-card preview
+// (formatDays(calcNext(...))), not a generic "~1 week".
 const RATINGS = [
   { key:'again', label:'Again', tone:'danger' },
   { key:'hard',  label:'Hard',  tone:'warn'   },
@@ -576,13 +575,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     acc[r.key] = formatDays(calcNext(card, r.key).review_interval);
     return acc;
   }, {}) : {};
-  const toneColor = { danger:t.danger, warn:t.warn, accent:t.accent, ok:t.ok };
-  const toneBg = {
-    danger: isDark ? `${t.danger}22` : t.dangerBg,
-    warn:   isDark ? `${t.warn}22`   : t.warnBg,
-    accent: isDark ? `${t.accent}22` : t.navActiveBg,
-    ok:     isDark ? `${t.ok}22`     : t.okBg,
-  };
+
 
   // A side column only appears once the answer is revealed AND there's
   // actually something to put in it (images or key points) — same rule
@@ -594,7 +587,6 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     .mb-sr-btn:hover:not(:disabled) { filter: brightness(0.97); }
     body.medbook-dark .mb-sr-btn:hover:not(:disabled) { filter: brightness(1.15); }
     .mb-sr-btn:active:not(:disabled) { transform: scale(0.96); }
-    .mb-sr-rate:active { transform: scale(0.95); }
     .mb-sr-content { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.xl}px; align-items:start; }
     @media (min-width:${BREAKPOINT.tablet}px) {
       .mb-sr-content.has-side { grid-template-columns:minmax(0,1fr) 280px; gap:${SPACE.xl2}px; }
@@ -783,22 +775,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
                 textAlign:'center',marginBottom:SPACE.sm+2,letterSpacing:.4}}>
                 How well did you know this?
               </div>
-              <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:10}}>
-                {RATINGS.map(r=>(
-                  <button key={r.key} className="mb-sr-rate mb-sr-btn" onClick={()=>rate(r.key)} style={{
-                    background:toneBg[r.tone], border:'none',
-                    borderRadius:RADIUS.lg, padding:'14px 4px', minHeight:64, cursor:'pointer',
-                    fontFamily:'Inter,sans-serif', display:'flex', flexDirection:'column',
-                    alignItems:'center', justifyContent:'center', gap:3,
-                    boxShadow:`0 2px 10px -4px ${toneColor[r.tone]}50`}}>
-                    <div style={{fontSize:FONT.size.sm,fontWeight:FONT.weight.bold,color:toneColor[r.tone]}}>{r.label}</div>
-                    <div style={{fontSize:FONT.size.micro,color:toneColor[r.tone],opacity:.8}}>{previews[r.key]}</div>
-                  </button>
-                ))}
-              </div>
-              <div style={{fontSize:FONT.size.micro,color:t.text4,textAlign:'center',marginTop:8}}>
-                a · h · g · enter
-              </div>
+              <RatingStrip onRate={rate} intervals={previews} showHints />
             </div>
           ) : (
             <div style={{textAlign:'center',marginTop:SPACE.md}}>

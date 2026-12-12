@@ -303,11 +303,13 @@ function FlashcardFlip({ P }) {
   );
 }
 
+// Same strip as the app's RatingStrip (components/RatingStrip.js): solid
+// red / amber / green / blue segments, fixed to the light palette here.
 const RATINGS = [
-  { key: 'again', label: 'Again', when: '6m', border: '#FECDD3', bg: '#FFF1F2', color: '#9F1239' },
-  { key: 'hard', label: 'Hard', when: '1d', border: '#FED7AA', bg: '#FFF7ED', color: '#9A3412' },
-  { key: 'good', label: 'Good', when: '3d', border: '#BBF7D0', bg: '#F0FDF4', color: '#166534' },
-  { key: 'easy', label: 'Easy', when: '7d', border: '#BFDBFE', bg: '#EFF6FF', color: '#1E40AF' },
+  { key: 'again', label: 'Again', when: '6m', color: '#dc2626' },
+  { key: 'hard', label: 'Hard', when: '1d', color: '#d97706' },
+  { key: 'good', label: 'Good', when: '3d', color: '#16a34a' },
+  { key: 'easy', label: 'Easy', when: '7d', color: '#2563eb' },
 ];
 
 function RatingRow() {
@@ -317,14 +319,16 @@ function RatingRow() {
   const rate = (key) => { setSaved(key); clearTimeout(timer.current); timer.current = setTimeout(() => setSaved(null), 1600); };
   return (
     <div style={{ marginTop: 'auto', paddingTop: 8 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
-        {RATINGS.map(r => (
-          <button key={r.key} type="button" onClick={() => rate(r.key)}
-            style={{ fontFamily: 'inherit', border: `1px solid ${r.border}`, background: r.bg, color: r.color, borderRadius: 10,
-              padding: '8px 4px', fontSize: 12, fontWeight: 700, lineHeight: 1.3, cursor: 'pointer', minHeight: 44,
-              transition: 'transform .15s ease', transform: saved === r.key ? 'scale(0.96)' : 'none' }}>
+      <div style={{ display: 'flex', borderRadius: 18, overflow: 'hidden', boxShadow: '0 1px 3px rgba(15,23,42,.12)' }}>
+        {RATINGS.map((r, i) => (
+          <button key={r.key} type="button" className="mb-rate-seg" onClick={() => rate(r.key)}
+            style={{ flex: 1, minWidth: 0, fontFamily: 'inherit', border: 'none', color: '#fff',
+              borderRight: i < RATINGS.length - 1 ? '1px solid rgba(255,255,255,0.22)' : 'none',
+              background: `color-mix(in srgb, ${r.color} 90%, #ffffff)`,
+              padding: '8px 4px', fontSize: 12, fontWeight: 700, lineHeight: 1.3, cursor: 'pointer', minHeight: 48,
+              transition: 'filter .15s ease', filter: saved === r.key ? 'brightness(0.88)' : 'none' }}>
             {r.label}<br />
-            <span style={{ fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+            <span style={{ fontWeight: 500, opacity: 0.85, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
               {saved === r.key ? <><IconCheck size={11} /> Saved</> : r.when}
             </span>
           </button>
