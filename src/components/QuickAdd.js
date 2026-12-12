@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
 import { useTheme, fs } from '../lib/theme';
+import { IconCheck } from '../lib/icons';
 
 export default function QuickAdd({ userId, activeSystem, userSystems, color, onSaved, onClose }) {
   const { t } = useTheme();
@@ -41,7 +42,7 @@ export default function QuickAdd({ userId, activeSystem, userSystems, color, onS
   const sysColor = sys?.color || color;
 
   const inp = { width:'100%', border:`1px solid ${t.borderStrong}`, borderRadius:14,
-    padding:'12px', fontSize:fs(15), outline:'none', boxSizing:'border-box',
+    padding:'12px', fontSize:fs(16), outline:'none', boxSizing:'border-box',
     fontFamily:'Inter,sans-serif', color:t.text, background:t.surface2 };
 
   return (
@@ -57,7 +58,7 @@ export default function QuickAdd({ userId, activeSystem, userSystems, color, onS
           margin:'0 auto 20px' }} />
 
         <div style={{ fontSize:fs(15), fontWeight:700, color:t.text, marginBottom:16 }}>
-          Quick Add
+          Quick add
         </div>
 
         <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
@@ -74,7 +75,7 @@ export default function QuickAdd({ userId, activeSystem, userSystems, color, onS
           <div style={{ display:'flex', gap:8 }}>
             {DIFFICULTY.map(d => (
               <button key={d} onClick={()=>setDiff(d)} style={{
-                flex:1, padding:'9px 4px', borderRadius:10, border:`1px solid ${diff===d?DIFF_COLOR[d]:t.border}`,
+                flex:1, minHeight:44, padding:'9px 4px', borderRadius:10, border:`1px solid ${diff===d?DIFF_COLOR[d]:t.border}`,
                 background:diff===d?`${DIFF_COLOR[d]}12`:t.surface,
                 color:diff===d?DIFF_COLOR[d]:t.text3,
                 fontSize:fs(12), fontWeight:600, cursor:'pointer', fontFamily:'Inter,sans-serif'
@@ -84,16 +85,17 @@ export default function QuickAdd({ userId, activeSystem, userSystems, color, onS
 
           <textarea value={notes} onChange={e=>setNotes(e.target.value)}
             placeholder="Notes (optional)" rows={4}
-            style={{ ...inp, fontSize:fs(14), resize:'none', lineHeight:1.6 }} />
+            style={{ ...inp, fontSize:fs(16), resize:'none', lineHeight:1.6 }} />
 
           {err && <div style={{ fontSize:fs(13), color:t.danger }}>{err}</div>}
 
           <button onClick={save} disabled={saving} style={{
             background:saving?'#93c5fd':sysColor, color:'#fff', border:'none',
             borderRadius:16, padding:'14px', fontSize:fs(15), fontWeight:600,
-            cursor:saving?'not-allowed':'pointer', fontFamily:'Inter,sans-serif'
+            cursor:saving?'not-allowed':'pointer', fontFamily:'Inter,sans-serif',
+            display:'flex', alignItems:'center', justifyContent:'center', gap:8
           }}>
-            {saving ? 'Saving…' : '✓ Save Entry'}
+            {saving ? 'Saving…' : <><IconCheck size={16} /> Save entry</>}
           </button>
         </div>
       </div>

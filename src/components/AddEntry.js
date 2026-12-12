@@ -27,7 +27,7 @@ function F({ label, children }) {
   const { t } = useTheme();
   return (
     <div>
-      <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>{label}</div>
+      <div style={{fontSize:FONT.size.base,color:t.text2,fontWeight:FONT.weight.semibold}}>{label}</div>
       {children}
     </div>
   );
@@ -186,7 +186,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
     body.medbook-dark .mb-ae-btn:hover:not(:disabled) { filter: brightness(1.15); }
     .mb-ae-btn:active:not(:disabled) { transform: scale(0.96); }
     .mb-ae-drop { transition: border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}, box-shadow ${MOTION.fast} ${MOTION.ease}; }
-    .mb-ae-drop:hover { border-color: ${color}; box-shadow: 0 6px 20px -10px ${color}50; }
+    .mb-ae-drop:hover { border-color: ${color}; }
+    @media (pointer: coarse) { .mb-ae-root button { min-height: 44px; } }
     .mb-ae-chip { transition: filter ${MOTION.fast} ${MOTION.ease}; }
     .mb-ae-chip:hover { filter: brightness(0.96); }
     .mb-ae-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
@@ -205,32 +206,26 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   `;
 
   return (
-    <div className="mb-ae-fade" style={{maxWidth:720,margin:'0 auto',fontFamily:'Inter,sans-serif'}}>
+    <div className="mb-ae-fade mb-ae-root" style={{maxWidth:720,margin:'0 auto',fontFamily:'Inter,sans-serif'}}>
       <style>{localCss}</style>
       <ImageDropOverlay show={drop.dragging} color={color} />
 
       <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:SPACE.xl}}>
         <span style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
-        <div style={{fontSize:FONT.size.xl,fontWeight:FONT.weight.bold,color:t.text}}>New Entry</div>
+        <div style={{fontSize:FONT.size.xl,fontWeight:FONT.weight.bold,color:t.text}}>New entry</div>
         {hasDraft && <span style={{fontSize:FONT.size.xs,background:t.hlBtnBg,color:t.hlBtnText,
           borderRadius:RADIUS.sm-1,padding:'2px 9px',fontWeight:FONT.weight.semibold,border:`1px solid ${t.hlBtnBorder}`}}>
           Draft restored</span>}
       </div>
 
-      {/* One premium-feeling shell for the whole form — a colour-tinted
-          wash fading into the surface plus a colour-matched glow shadow
-          (the same language the Review Queue card and the Add Entry CTA
-          elsewhere in the app already use), instead of a flat bordered
-          rectangle. Inner fields are deliberately simpler (a recessed
-          surface2 fill, see .mb-ae-input) so this one shell reads as the
-          premium surface rather than every element piling on its own
-          gradient. */}
-      <div style={{background:`linear-gradient(180deg, ${color}10 0%, ${t.surface} 240px)`,
+      {/* One plain surface card for the whole form; inner fields use the
+          recessed surface2 fill (see .mb-ae-input). */}
+      <div style={{background:t.surface,
         border:`1px solid ${t.border}`,borderRadius:RADIUS.xl2,
-        boxShadow:`0 24px 56px -30px ${color}40, ${elevation(t,'sm')}`,padding:SPACE.xl2}}>
+        boxShadow:elevation(t,'sm'),padding:SPACE.xl2}}>
         <div style={{display:'flex',flexDirection:'column',gap:SPACE.xl}}>
 
-          <F label="TITLE *">
+          <F label="Title">
             <input value={title} onChange={e=>setTitle(e.target.value)}
               onBlur={()=>setTitle(tt=>toTitleCase(tt))}
               onKeyDown={e=>{ if (e.key==='Enter') e.target.blur(); }}
@@ -239,7 +234,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               style={inp} autoFocus disabled={saving} />
           </F>
 
-          <F label="SYSTEMS">
+          <F label="Systems">
             <div style={{marginTop:8}}>
               <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:8}}>
                 {systems.map(s => {
@@ -279,7 +274,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="DIFFICULTY">
+          <F label="Difficulty">
             <div style={{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}}>
               {DIFFICULTY.map(d => (
                 <button key={d} className="mb-ae-btn" onClick={()=>!saving&&setDiff(d)} style={{
@@ -294,7 +289,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="REVIEW NOTES">
+          <F label="Review notes">
             <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8,marginBottom:6,flexWrap:'wrap'}}>
               <button
                 className="mb-ae-btn"
@@ -398,7 +393,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="SCREENSHOTS / IMAGES">
+          <F label="Images">
             <div style={{display:'flex',gap:10,marginTop:8,flexWrap:'wrap'}}>
               <div className="mb-ae-drop" data-image-drop
                 onClick={()=>!saving&&fileRef.current?.click()}
@@ -406,13 +401,13 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   borderRadius:RADIUS.xl,padding:'20px 14px',textAlign:'center',
                   cursor:saving?'default':'pointer',background:drop.dragging?`${color}12`:t.surface2}}>
                 <IconImages size={20} style={{color:t.text3,marginBottom:6}} />
-                <div style={{fontSize:FONT.size.sm,color:t.text3}}>Drag & Drop or Paste</div>
+                <div style={{fontSize:FONT.size.sm,color:t.text3}}>Drag and drop or paste</div>
               </div>
               <div className="mb-ae-drop" onClick={()=>!saving&&galRef.current?.click()}
                 style={{flex:1,minWidth:120,border:`2px dashed ${t.borderStrong}`,borderRadius:RADIUS.xl,
                   padding:'20px 14px',textAlign:'center',cursor:saving?'default':'pointer',background:t.surface2}}>
                 <IconUpload size={20} style={{color:t.text3,marginBottom:6}} />
-                <div style={{fontSize:FONT.size.sm,color:t.text3}}>From Gallery</div>
+                <div style={{fontSize:FONT.size.sm,color:t.text3}}>From gallery</div>
               </div>
             </div>
             <input ref={fileRef} type="file" accept="image/*" multiple style={{display:'none'}}
@@ -476,8 +471,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   border:`1px solid ${t.navActiveBorder}`,
                   borderRadius:RADIUS.md, padding:'12px 20px', fontSize:FONT.size.md, fontWeight:FONT.weight.semibold,
                   cursor:'pointer', fontFamily:'Inter,sans-serif',
-                  display:'flex', alignItems:'center', gap:7,
-                  boxShadow:`0 4px 14px -4px ${t.navActiveText}40`
+                  display:'flex', alignItems:'center', gap:7
                 }}>
                 <IconSparkle size={13} /> Save + Key Points
               </button>
