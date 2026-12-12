@@ -33,7 +33,7 @@ export default function WeakSpotsPanel({ t, userId, onStudySystem }) {
   if (!spots || spots.length === 0) return null;
 
   return (
-    <div style={{ background:t.surface, border:`1px solid ${t.border}`, borderRadius:12, padding:14, marginBottom:16, fontFamily:'Inter,sans-serif' }}>
+    <div style={{ background:t.surface, border:`1px solid ${t.border}`, borderRadius:18, padding:14, marginBottom:16, fontFamily:'Inter,sans-serif' }}>
       <div style={{ fontSize:fs(11), color:t.text4, letterSpacing:.6, fontWeight:700, textTransform:'uppercase', marginBottom:8 }}>
         Weak spots
       </div>
@@ -41,7 +41,7 @@ export default function WeakSpotsPanel({ t, userId, onStudySystem }) {
         {spots.slice(0, MAX_ROWS).map(s => (
           <button key={s.system} onClick={() => onStudySystem(s.system)} style={{
             display:'flex', justifyContent:'space-between', alignItems:'center', width:'100%',
-            background:t.surface2, border:`1px solid ${t.border}`, borderRadius:8, padding:'8px 10px',
+            background:t.surface2, border:`1px solid ${t.border}`, borderRadius:14, padding:'8px 10px',
             cursor:'pointer', fontFamily:'Inter,sans-serif', textAlign:'left' }}>
             <span style={{ fontSize:fs(13), fontWeight:600, color:t.text }}>{s.system}</span>
             <span style={{ fontSize:fs(12), color: s.retentionPct < 70 ? t.danger : t.text3, fontWeight:600 }}>

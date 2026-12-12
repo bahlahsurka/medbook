@@ -1,0 +1,148 @@
+/* MedBook motion layer.
+ *
+ * One easing family and a handful of durations, shared by every screen:
+ *   --mb-out     decelerating curve for things that enter or settle
+ *   --mb-spring  a small overshoot for presses and pops
+ *
+ * Entrances use `animation-fill-mode: backwards` so the start state holds
+ * through a stagger delay, and nothing (no transform, no opacity) is left
+ * applied once the animation ends. A transform left on an ancestor would
+ * re-anchor `position: fixed` children (the phone start bar, the FAB), so
+ * wrappers that can contain those only ever fade.
+ *
+ * Presses use the independent `scale` / `translate` properties, so they
+ * compose with any `transform` an element already has (centring, rotation).
+ *
+ * prefers-reduced-motion collapses all of this (see public/index.html).
+ */
+
+:root {
+  --mb-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --mb-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --mb-enter: 560ms;
+  --mb-step: 55ms;
+}
+
+@keyframes mb-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mb-rise-sm {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mb-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes mb-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mb-grow-x {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@keyframes mb-grow-y {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
+@keyframes mb-slide-next {
+  from { opacity: 0; transform: translateX(36px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mb-slide-prev {
+  from { opacity: 0; transform: translateX(-36px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mb-reveal {
+  from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+@keyframes mb-tick {
+  0%   { scale: 1; }
+  45%  { scale: 1.08; }
+  100% { scale: 1; }
+}
+
+/* ── Utilities ─────────────────────────────────────────────────────────── */
+
+/* Screen change: opacity only (see the note on fixed children above). */
+.mb-view { animation: mb-fade 320ms var(--mb-out) backwards; }
+
+/* A block rising into place. Delay with style={{ '--d': '120ms' }}. */
+.mb-rise { animation: mb-rise var(--mb-enter) var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
+.mb-rise-sm { animation: mb-rise-sm 420ms var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
+.mb-pop { animation: mb-pop 460ms var(--mb-spring) backwards; animation-delay: var(--d, 0ms); }
+.mb-fade { animation: mb-fade 400ms var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
+
+/* Children enter one after another. */
+.mb-stagger > * { animation: mb-rise var(--mb-enter) var(--mb-out) backwards; animation-delay: calc(var(--d, 0ms) + 11 * var(--mb-step)); }
+.mb-stagger-sm > * { animation: mb-rise-sm 420ms var(--mb-out) backwards; animation-delay: calc(var(--d, 0ms) + 11 * var(--mb-step)); }
+.mb-stagger > :nth-child(1),  .mb-stagger-sm > :nth-child(1)  { animation-delay: calc(var(--d, 0ms) + 0 * var(--mb-step)); }
+.mb-stagger > :nth-child(2),  .mb-stagger-sm > :nth-child(2)  { animation-delay: calc(var(--d, 0ms) + 1 * var(--mb-step)); }
+.mb-stagger > :nth-child(3),  .mb-stagger-sm > :nth-child(3)  { animation-delay: calc(var(--d, 0ms) + 2 * var(--mb-step)); }
+.mb-stagger > :nth-child(4),  .mb-stagger-sm > :nth-child(4)  { animation-delay: calc(var(--d, 0ms) + 3 * var(--mb-step)); }
+.mb-stagger > :nth-child(5),  .mb-stagger-sm > :nth-child(5)  { animation-delay: calc(var(--d, 0ms) + 4 * var(--mb-step)); }
+.mb-stagger > :nth-child(6),  .mb-stagger-sm > :nth-child(6)  { animation-delay: calc(var(--d, 0ms) + 5 * var(--mb-step)); }
+.mb-stagger > :nth-child(7),  .mb-stagger-sm > :nth-child(7)  { animation-delay: calc(var(--d, 0ms) + 6 * var(--mb-step)); }
+.mb-stagger > :nth-child(8),  .mb-stagger-sm > :nth-child(8)  { animation-delay: calc(var(--d, 0ms) + 7 * var(--mb-step)); }
+.mb-stagger > :nth-child(9),  .mb-stagger-sm > :nth-child(9)  { animation-delay: calc(var(--d, 0ms) + 8 * var(--mb-step)); }
+.mb-stagger > :nth-child(10), .mb-stagger-sm > :nth-child(10) { animation-delay: calc(var(--d, 0ms) + 9 * var(--mb-step)); }
+.mb-stagger > :nth-child(11), .mb-stagger-sm > :nth-child(11) { animation-delay: calc(var(--d, 0ms) + 10 * var(--mb-step)); }
+
+/* Progress fills sweep in from the left; chart columns grow from the base. */
+.mb-grow-x { transform-origin: left center; animation: mb-grow-x 900ms var(--mb-out) backwards; animation-delay: var(--d, 120ms); }
+.mb-grow-y { transform-origin: center bottom; animation: mb-grow-y 820ms var(--mb-out) backwards; animation-delay: var(--d, 120ms); }
+
+/* Next / previous card in a study session. */
+.mb-slide-next { animation: mb-slide-next 420ms var(--mb-out) backwards; }
+.mb-slide-prev { animation: mb-slide-prev 420ms var(--mb-out) backwards; }
+
+/* An answer or a freshly loaded block resolving into focus. */
+.mb-reveal { animation: mb-reveal 460ms var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
+
+/* One-shot bump, e.g. a counter that just changed. */
+.mb-tick { animation: mb-tick 360ms var(--mb-spring); }
+
+/* ── Press and hover feedback, app-wide ─────────────────────────────────── */
+
+button, [role="button"], a.mb-btnlike {
+  transition-property: scale, translate, background-color, border-color, color, box-shadow, filter, opacity;
+  transition-duration: 220ms, 220ms, 180ms, 180ms, 180ms, 220ms, 180ms, 180ms;
+  transition-timing-function: var(--mb-spring), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out);
+}
+button:not(:disabled):active { scale: 0.95; transition-duration: 90ms; }
+[role="button"]:active { scale: 0.985; transition-duration: 90ms; }
+
+/* Larger, card-like targets press more gently and lift on hover. */
+html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-card, .mb-rq-sysrow, .mb-nav-row) {
+  transition-property: scale, translate, background-color, border-color, color, box-shadow;
+  transition-duration: 260ms;
+  transition-timing-function: var(--mb-out);
+}
+.mb-nav-card:not(:disabled):active, .mb-db-entry:active, .mb-fc-folder:active, .mb-syl-row:active,
+.mb-sh-card:active, .mb-entrycard:active, .mb-rq-sysrow:active, .mb-nav-row:active { scale: 0.985; transition-duration: 90ms; }
+
+@media (hover: hover) and (pointer: fine) {
+  .mb-db-entry:hover, .mb-fc-folder:hover, .mb-sh-card:hover, .mb-syl-row:hover { translate: 0 -2px; }
+  .mb-db-primary:hover, .mb-rq-primary:hover, .mb-rq-start:hover, .mb-sh-primary:hover { translate: 0 -1px; box-shadow: 0 8px 20px -10px rgba(37, 99, 235, 0.7); }
+  .mb-rq-rate:hover { translate: 0 -2px; }
+}
+
+/* Dialogs and sheets pop in; their scrims fade. */
+.mb-dialog { animation: mb-pop 380ms var(--mb-spring) backwards; }
+.mb-scrim { animation: mb-fade 240ms var(--mb-out) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active, [role="button"]:active { scale: 1; }
+  .mb-db-entry:hover, .mb-fc-folder:hover, .mb-sh-card:hover, .mb-syl-row:hover,
+  .mb-db-primary:hover, .mb-rq-primary:hover, .mb-rq-start:hover, .mb-sh-primary:hover, .mb-rq-rate:hover { translate: none; }
+}
+
+/* ── Entry page: the notes card, then the panels beside it ─────────────── */
+.mb-e-notes        { animation: mb-rise var(--mb-enter) var(--mb-out) backwards; }
+.mb-detail-images  { animation: mb-rise var(--mb-enter) var(--mb-out) 90ms backwards; }
+.mb-e-kp           { animation: mb-rise var(--mb-enter) var(--mb-out) 140ms backwards; }
+.mb-e-vl           { animation: mb-rise var(--mb-enter) var(--mb-out) 200ms backwards; }
+.mb-e-fc           { animation: mb-rise var(--mb-enter) var(--mb-out) 260ms backwards; }

@@ -81,10 +81,10 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
   };
 
   return (
-    <div style={{ position:'fixed', inset:0, background:t.overlay, zIndex:200,
+    <div className="mb-scrim" style={{ position:'fixed', inset:0, background:t.overlay, zIndex:200,
       display:'flex', alignItems:'center', justifyContent:'center', padding:16,
       fontFamily:'Inter,sans-serif' }}>
-      <div style={{ background:t.surface, borderRadius:14, width:'100%', maxWidth:520,
+      <div className="mb-dialog" style={{ background:t.surface, borderRadius:20, width:'100%', maxWidth:520,
         maxHeight:'88vh', display:'flex', flexDirection:'column',
         boxShadow:`0 8px 32px ${t.shadowStrong}` }}>
 
@@ -103,7 +103,7 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
         <div style={{ flex:1, overflowY:'auto', padding:'10px 16px' }}>
           {list.map((sys, idx) => (
             <div key={idx} style={{ display:'flex', alignItems:'center', gap:8,
-              padding:'8px 10px', borderRadius:8, marginBottom:4,
+              padding:'8px 10px', borderRadius:14, marginBottom:4,
               background:t.surface2, border:`1px solid ${t.border}` }}>
               <div style={{ position:'relative', flexShrink:0 }}>
                 <div style={{ width:16, height:16, borderRadius:'50%',
@@ -116,7 +116,7 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
                 <input value={editName} onChange={e=>setEditName(e.target.value)}
                   onKeyDown={e=>{ if(e.key==='Enter')saveEditName(idx); if(e.key==='Escape')setEditIdx(null); }}
                   autoFocus
-                  style={{ flex:1, border:`1px solid ${t.accent}`, borderRadius:6,
+                  style={{ flex:1, border:`1px solid ${t.accent}`, borderRadius:10,
                     padding:'4px 8px', fontSize:fs(13), outline:'none', color:t.text,
                     background:t.surface, fontFamily:'Inter,sans-serif' }} />
               ) : (
@@ -157,7 +157,7 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
           {err && <div style={{ fontSize:fs(12), color:t.danger, marginBottom:8 }}>{err}</div>}
           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
             <div style={{ position:'relative', flexShrink:0 }}>
-              <div style={{ width:32, height:32, borderRadius:8, background:newColor,
+              <div style={{ width:32, height:32, borderRadius:14, background:newColor,
                 border:`1px solid ${t.border}`, cursor:'pointer' }} />
               <input type="color" value={newColor} onChange={e=>setNewColor(e.target.value)}
                 style={{ position:'absolute', opacity:0, inset:0, cursor:'pointer' }} />
@@ -165,11 +165,11 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
             <input value={newName} onChange={e=>{ setNewName(e.target.value); setErr(''); }}
               onKeyDown={e=>e.key==='Enter'&&addSystem()}
               placeholder="New system name…"
-              style={{ flex:1, border:`1px solid ${t.borderStrong}`, borderRadius:8,
+              style={{ flex:1, border:`1px solid ${t.borderStrong}`, borderRadius:14,
                 padding:'8px 12px', fontSize:fs(13), outline:'none', color:t.text,
                 background:t.surface2, fontFamily:'Inter,sans-serif' }} />
             <button onClick={addSystem} style={{ background:t.accent, color:'#fff',
-              border:'none', borderRadius:8, padding:'8px 16px', fontSize:fs(13),
+              border:'none', borderRadius:14, padding:'8px 16px', fontSize:fs(13),
               fontWeight:600, cursor:'pointer', flexShrink:0, fontFamily:'Inter,sans-serif' }}>
               + Add
             </button>
@@ -188,12 +188,12 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
           display:'flex', gap:10, flexShrink:0 }}>
           <button onClick={handleSave} disabled={saving} style={{
             flex:1, background:saving?'#93c5fd':t.accent, color:'#fff', border:'none',
-            borderRadius:8, padding:11, fontSize:fs(14), fontWeight:600,
+            borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
             cursor:saving?'not-allowed':'pointer', fontFamily:'Inter,sans-serif' }}>
             {saving?'Saving…':'Save Changes'}
           </button>
           <button onClick={onClose} style={{ background:t.surface3, color:t.text3,
-            border:`1px solid ${t.border}`, borderRadius:8, padding:'11px 20px',
+            border:`1px solid ${t.border}`, borderRadius:14, padding:'11px 20px',
             fontSize:fs(14), cursor:'pointer', fontFamily:'Inter,sans-serif' }}>Cancel</button>
         </div>
       </div>
@@ -205,7 +205,7 @@ function IBtn({ onClick, color, children, disabled }) {
   return (
     <button onClick={onClick} disabled={disabled} style={{
       background:`${color}18`, color, border:`1px solid ${color}40`,
-      borderRadius:6, padding:'4px 8px', fontSize:fs(12),
+      borderRadius:10, padding:'4px 8px', fontSize:fs(12),
       cursor:disabled?'not-allowed':'pointer', opacity:disabled?.4:1,
       fontWeight:600, fontFamily:'Inter,sans-serif'
     }}>{children}</button>

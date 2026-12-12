@@ -100,7 +100,9 @@ export const SPACE = { xs:4, sm:8, md:12, lg:16, xl:20, xl2:24, xl3:32, xl4:40, 
 
 // Corner radii. `circle`/`pill` are the two special-cased shapes (avatars,
 // dots, badges) that don't belong on the linear scale.
-export const RADIUS = { sm:6, md:8, lg:10, xl:14, xl2:20, pill:999, circle:'50%' };
+// Softly rounded throughout (controls are pills — see the global rule in
+// public/index.html — and cards/panels use the larger steps here).
+export const RADIUS = { sm:12, md:16, lg:20, xl:24, xl2:28, pill:999, circle:'50%' };
 
 // Type scale + weight/line-height ramp. Replaces one-off sizes like 10.5,
 // 12.5, 13.5 that crept in from ad hoc tweaks.
@@ -130,8 +132,11 @@ export function elevation(t, level = 'md') {
 // opacity-first, 120–250ms. `ease` is a standard "ease-out"-ish curve that
 // reads as calm rather than bouncy, matching the "premium, calm" direction.
 export const MOTION = {
-  fast: '120ms', normal: '180ms', slow: '250ms',
-  ease: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  fast: '160ms', normal: '300ms', slow: '480ms',
+  // Decelerating "out" curve: quick start, long soft settle. Shared with
+  // src/styles/motion.css (--mb-out); --mb-spring there adds the overshoot.
+  ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
 };
 
 // Stacking order, consolidated from what components were already doing

@@ -91,7 +91,7 @@ export function TrendChart({ t, values, dayLabels, width = 100, height = 56 }) {
           transform: hoverIdx === 0 ? 'translate(0,-100%)'
             : hoverIdx === values.length - 1 ? 'translate(-100%,-100%)' : 'translate(-50%,-100%)',
           background: t.text, color: t.appBg, fontSize: fs(11), fontWeight: 600,
-          padding: '4px 8px', borderRadius: 6, whiteSpace: 'nowrap', boxShadow: `0 4px 16px ${t.shadowStrong}` }}>
+          padding: '4px 8px', borderRadius: 10, whiteSpace: 'nowrap', boxShadow: `0 4px 16px ${t.shadowStrong}` }}>
           {dayLabels[hoverIdx]} · {values[hoverIdx]} review{values[hoverIdx] === 1 ? '' : 's'}
         </div>
       )}

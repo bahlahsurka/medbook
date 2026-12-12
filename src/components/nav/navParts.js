@@ -110,7 +110,7 @@ export function RailTooltip({ tip, t }) {
   return (
     <div role="tooltip" style={{ position: 'fixed', top: tip.top, left: tip.left, transform: 'translateY(-50%)',
       zIndex: Z.dropdown + 5, pointerEvents: 'none', background: t.text, color: t.surface, fontFamily: 'Inter,sans-serif',
-      fontSize: 12.5, fontWeight: 600, padding: '6px 10px', borderRadius: 8, whiteSpace: 'nowrap',
+      fontSize: 12.5, fontWeight: 600, padding: '6px 10px', borderRadius: 14, whiteSpace: 'nowrap',
       boxShadow: '0 6px 20px rgba(0,0,0,.18)', animation: `mb-nav-tip-in ${MOTION.fast} ${MOTION.ease}` }}>
       {tip.text}
     </div>
@@ -135,8 +135,8 @@ export function DuePill({ t, count, strong }) {
 export function ProgressBar({ t, pct, color, height = 3, isDark = false }) {
   return (
     <div aria-hidden style={{ height, background: t.surface3, borderRadius: height, overflow: 'hidden' }}>
-      <div style={{ height: '100%', width: `${pct > 0 ? Math.max(3, pct) : 0}%`, background: softBarFill(color, isDark), borderRadius: height,
-        transition: `width ${MOTION.slow} ${MOTION.ease}` }} />
+      <div className="mb-grow-x" style={{ height: '100%', width: `${pct > 0 ? Math.max(3, pct) : 0}%`, background: softBarFill(color, isDark), borderRadius: height,
+        transition: `width ${MOTION.slow} ${MOTION.ease}`, '--d': '260ms' }} />
     </div>
   );
 }
@@ -214,14 +214,14 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
   const item = (Icon, label, fn, danger) => (
     <button type="button" role="menuitem" className={`mb-nav-menuitem${danger ? ' mb-nav-menuitem--danger' : ''}`} onClick={run(fn)}
       style={{ display: 'flex', alignItems: 'center', gap: 11, width: '100%', minHeight: 40, padding: '0 12px', border: 'none',
-        background: 'none', borderRadius: 8, cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: FONT.size.base,
+        background: 'none', borderRadius: 14, cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: FONT.size.base,
         fontWeight: FONT.weight.medium, color: danger ? t.danger : t.text2, textAlign: 'left' }}>
       <Icon size={16} style={{ flexShrink: 0, opacity: danger ? 1 : 0.85 }} />{label}
     </button>
   );
   return (
     <div ref={ref} role="menu" aria-label="Account and data" style={{ position: 'fixed', ...pos, width, zIndex: Z.dropdown + 2,
-      background: t.surface, border: `1px solid ${t.border}`, borderRadius: 14, padding: 6,
+      background: t.surface, border: `1px solid ${t.border}`, borderRadius: 20, padding: 6,
       boxShadow: `0 18px 48px -12px ${t.shadowStrong}, 0 2px 6px ${t.shadow}`,
       animation: `mb-nav-pop-${placement} ${MOTION.normal} ${NAV_EASE}`, fontFamily: 'Inter,sans-serif' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px 10px' }}>
@@ -273,7 +273,7 @@ export function NavStyles({ t }) {
       .mb-nav-theme-icon { transition: transform ${MOTION.slow} ${MOTION.ease}, opacity ${MOTION.slow} ${MOTION.ease}; }
       .mb-nav-scroll { scrollbar-width: thin; scrollbar-color: ${t.borderStrong} transparent; }
       .mb-nav-scroll::-webkit-scrollbar { width: 8px; }
-      .mb-nav-scroll::-webkit-scrollbar-thumb { background: ${t.borderStrong}; border-radius: 8px; border: 2px solid ${t.surface}; }
+      .mb-nav-scroll::-webkit-scrollbar-thumb { background: ${t.borderStrong}; border-radius: 14px; border: 2px solid ${t.surface}; }
       .mb-nav-rail-scroll { scrollbar-width: none; }
       .mb-nav-rail-scroll::-webkit-scrollbar { display: none; }
       .mb-sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }

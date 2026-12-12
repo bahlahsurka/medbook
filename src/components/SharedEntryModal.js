@@ -62,10 +62,10 @@ export default function SharedEntryModal({ token, userId, userSystems, onClose, 
   const close = () => { if (!savingRef.current) onClose(); };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Shared entry" onClick={close}
+    <div className="mb-scrim" role="dialog" aria-modal="true" aria-label="Shared entry" onClick={close}
       style={{ position: 'fixed', inset: 0, zIndex: Z.modalStack, background: t.overlay, display: 'flex',
         alignItems: 'center', justifyContent: 'center', padding: SPACE.lg, fontFamily: 'Inter,sans-serif' }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 720, maxHeight: 'calc(100vh - 32px)',
+      <div className="mb-dialog" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 720, maxHeight: 'calc(100vh - 32px)',
         background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.lg, boxSizing: 'border-box',
         boxShadow: `0 16px 48px -12px ${t.shadowStrong}`, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 

@@ -1049,7 +1049,7 @@ export default function App() {
               <div style={{fontSize:fs(14),color:'#dc2626',marginBottom:8}}>Could not load entries</div>
               <div style={{fontSize:fs(12),color:t.text4,marginBottom:20}}>{fetchErr}</div>
               <button onClick={()=>loadEntries(userId,userSystems)}
-                style={{background:t.accent,color:'#fff',border:'none',borderRadius:8,
+                style={{background:t.accent,color:'#fff',border:'none',borderRadius:14,
                   padding:'10px 24px',fontSize:fs(14),fontWeight:600,cursor:'pointer'}}>Retry</button>
             </div>
           )}
@@ -1061,7 +1061,7 @@ export default function App() {
             // different `selected` — does not retrigger it. Purely a
             // presentational wrapper around each destination's own render
             // output; nothing inside any of them changes.
-            <div key={view} style={{animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}`}}>
+            <div key={view} className="mb-view">
               {view==='search' && (
                 <div style={{maxWidth:680,margin:'0 auto'}}>
                   {!globalSearch && (

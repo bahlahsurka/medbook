@@ -65,8 +65,8 @@ export function OverallSyllabusProgress({ colors: c, total, reviewed, unreviewed
 
       <div style={{ marginTop: compact ? 12 : 16, height: compact ? 6 : 8,
         background:trackColor, borderRadius:RADIUS.pill, overflow:'hidden' }}>
-        <div style={{
-          height:'100%', borderRadius:RADIUS.pill, background:barFillGradient(c.accent, isDark),
+        <div className="mb-grow-x" style={{
+          height:'100%', borderRadius:RADIUS.pill, background:barFillGradient(c.accent, isDark), '--d':'200ms',
           width:`${fillPct}%`, minWidth: reviewed > 0 ? 2 : 0,
           transition:`width ${MOTION.slow} ${MOTION.ease}` }} />
       </div>
@@ -175,7 +175,7 @@ function SystemRow({ colors: c, row, onClick, selected, muted, isDark, completed
           {pctLabel}
         </span>
         <span style={{ height:5, background:trackColor, borderRadius:RADIUS.pill, overflow:'hidden' }}>
-          <span style={{ display:'block', height:'100%', borderRadius:RADIUS.pill, background:barFill,
+          <span className="mb-grow-x" style={{ display:'block', height:'100%', borderRadius:RADIUS.pill, background:barFill, '--d':'320ms',
             width:`${fillPct}%`, minWidth: row.reviewed > 0 ? 2 : 0,
             transition:`width ${MOTION.slow} ${MOTION.ease}` }} />
         </span>
@@ -194,7 +194,7 @@ function SystemRow({ colors: c, row, onClick, selected, muted, isDark, completed
             fontVariantNumeric:'tabular-nums', flexShrink:0 }}>{pctLabel}</span>
         </div>
         <div style={{ height:5, background:trackColor, borderRadius:RADIUS.pill, overflow:'hidden', margin:'8px 0 4px' }}>
-          <div style={{ height:'100%', borderRadius:RADIUS.pill, background:barFill,
+          <div className="mb-grow-x" style={{ height:'100%', borderRadius:RADIUS.pill, background:barFill, '--d':'320ms',
             width:`${fillPct}%`, minWidth: row.reviewed > 0 ? 2 : 0,
             transition:`width ${MOTION.slow} ${MOTION.ease}` }} />
         </div>
@@ -293,7 +293,7 @@ export function SystemProgressRegister({ colors: c, register, onRowClick, select
       {rendered.map(g => (
         <div key={g.key}>
           {activeGroup === 'all' && <GroupLabel colors={c} label={GROUP_LABEL[g.key]} count={g.rows.length} />}
-          <div style={{ display:'flex', flexDirection:'column', gap:2 }}>
+          <div className="mb-stagger-sm" style={{ display:'flex', flexDirection:'column', gap:2, '--d':'160ms' }}>
             {g.rows.map(row => (
               <SystemRow key={row.name} colors={c} row={row} isDark={isDark} completed={g.key === 'completed'}
                 onClick={onRowClick ? () => onRowClick(row.name) : undefined}

@@ -90,7 +90,7 @@ export default function KeyPointsContent({ sections, compact = false, idPrefix =
             <button type="button" className="mb-kp-head" onClick={() => toggle(i)}
               aria-expanded={open} aria-controls={bodyId}
               style={{ width: 'calc(100% + 12px)', margin: '0 -6px', padding: '6px 6px', minHeight: 34, boxSizing: 'border-box',
-                display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', borderRadius: 8,
+                display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', borderRadius: 14,
                 cursor: 'pointer', fontFamily: 'Inter,sans-serif', textAlign: 'left' }}>
               <span aria-hidden style={{ width: 3, alignSelf: 'stretch', minHeight: 14, maxHeight: 18, margin: 'auto 0',
                 borderRadius: 2, background: accent, flexShrink: 0 }} />

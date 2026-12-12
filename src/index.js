@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import App from './App';
+import './styles/motion.css';
 import { BackStackProvider } from './lib/backStack';
 import { ThemeProvider } from './lib/theme';
 import { initInstallPrompt } from './lib/installPrompt';

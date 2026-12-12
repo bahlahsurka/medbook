@@ -59,7 +59,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
 
       {/* Brand */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 12px 12px 16px', flexShrink: 0 }}>
-        <span aria-hidden style={{ width: 36, height: 36, borderRadius: 10, background: t.accent, color: '#fff', flexShrink: 0,
+        <span aria-hidden style={{ width: 36, height: 36, borderRadius: 16, background: t.accent, color: '#fff', flexShrink: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <IconPulse size={18} />
         </span>
@@ -97,7 +97,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
               <button key={item.id} type="button" className="mb-nav-btn" onClick={() => onNavigate(item.id)}
                 aria-current={active ? 'page' : undefined}
                 style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 40, padding: '0 12px',
-                  border: 'none', borderRadius: 10, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
+                  border: 'none', borderRadius: 16, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
                   background: active ? t.navActiveBg : 'transparent', color: active ? t.navActiveText : t.text2,
                   fontSize: FONT.size.md, fontWeight: active ? FONT.weight.semibold : FONT.weight.medium }}>
                 <Icon size={18} style={{ flexShrink: 0, opacity: active ? 1 : 0.85 }} />
@@ -120,7 +120,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
           </div>
           <button type="button" className="mb-nav-btn" onClick={() => onOpenExplorer(query)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px', border: 'none',
-              borderRadius: 8, background: 'transparent', color: t.navActiveText, cursor: 'pointer', fontFamily: 'inherit',
+              borderRadius: 14, background: 'transparent', color: t.navActiveText, cursor: 'pointer', fontFamily: 'inherit',
               fontSize: FONT.size.sm, fontWeight: FONT.weight.semibold }}>
             <IconLayers size={14} /> Explore
           </button>
@@ -135,13 +135,13 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
           <IconSearch size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: t.text4, pointerEvents: 'none' }} />
           <input className="mb-nav-input" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onSearchKey}
             placeholder="Find a system" type="search" enterKeyHint="go" autoComplete="off" spellCheck={false}
-            style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 32px 0 34px', borderRadius: 10,
+            style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 32px 0 34px', borderRadius: 16,
               border: `1px solid ${t.border}`, background: t.surface2, color: t.text, fontFamily: 'inherit',
               fontSize: FONT.size.base, outline: 'none', transition: `border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}` }} />
           {query && (
             <button type="button" onClick={() => setQuery('')} aria-label="Clear search"
               style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 28, height: 28,
-                border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 8,
+                border: 'none', background: 'none', color: t.text4, cursor: 'pointer', borderRadius: 14,
                 display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <IconX size={13} />
             </button>
@@ -174,7 +174,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
               {empty.length > 0 && (collapseEmpty && !showEmpty ? (
                 <button type="button" className="mb-nav-row" onClick={() => setShowEmpty(true)}
                   style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 12px',
-                    border: 'none', background: 'none', borderRadius: 10, cursor: 'pointer', color: t.text4, fontFamily: 'inherit',
+                    border: 'none', background: 'none', borderRadius: 16, cursor: 'pointer', color: t.text4, fontFamily: 'inherit',
                     fontSize: FONT.size.sm, fontWeight: FONT.weight.medium, textAlign: 'left' }}>
                   <IconChevronDown size={13} /> {empty.length} more with no entries yet
                 </button>
@@ -193,7 +193,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
           onClick={() => setAccount(a => (a ? null : accountBtn.current.getBoundingClientRect()))}
           aria-haspopup="menu" aria-expanded={!!account} aria-label="Account, data and settings"
           style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, height: 44, padding: '0 8px',
-            border: 'none', borderRadius: 10, background: account ? t.surface2 : 'transparent', cursor: 'pointer',
+            border: 'none', borderRadius: 16, background: account ? t.surface2 : 'transparent', cursor: 'pointer',
             fontFamily: 'inherit', textAlign: 'left', color: t.text2 }}>
           <Avatar t={t} user={user} size={30} />
           <span style={{ flex: 1, minWidth: 0 }}>
@@ -219,7 +219,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
 }
 
 function iconBtn(t, on) {
-  return { width: 36, height: 36, borderRadius: 8, border: 'none', cursor: 'pointer', flexShrink: 0, padding: 0,
+  return { width: 36, height: 36, borderRadius: 14, border: 'none', cursor: 'pointer', flexShrink: 0, padding: 0,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     background: on ? t.navActiveBg : 'transparent', color: on ? t.navActiveText : t.text3 };
 }
@@ -239,7 +239,7 @@ function SystemRow({ t, s, active, onClick, caption, showProgress, isDark }) {
     <button type="button" className={`mb-nav-row${active ? ' mb-nav-row--active' : ''}`} onClick={onClick}
       aria-current={active ? 'page' : undefined}
       aria-label={`${s.name}: ${s.count} entries${s.dueCount ? `, ${s.dueCount} due` : ''}${status === 'completed' ? ', all reviewed' : ''}`}
-      style={{ display: 'block', width: '100%', padding: '8px 12px', border: 'none', borderRadius: 10, cursor: 'pointer',
+      style={{ display: 'block', width: '100%', padding: '8px 12px', border: 'none', borderRadius: 16, cursor: 'pointer',
         textAlign: 'left', fontFamily: 'inherit', background: active ? `${s.color}1c` : 'transparent', marginBottom: 2,
         boxShadow: active ? `inset 3px 0 0 ${s.color}` : 'none' }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

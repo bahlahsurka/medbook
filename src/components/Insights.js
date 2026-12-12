@@ -441,9 +441,8 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
   );
 
   return (
-    <div className="mb-insights-shell">
+    <div className="mb-insights-shell mb-stagger">
       <style>{`
-        .mb-insights-shell { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
         @media (min-width:768px) { .mb-insights-shell { max-width:1160px; margin:0 auto; } }
 
         .mb-insights-row { transition: background ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
@@ -566,7 +565,7 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
           <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold, color:t.text, marginBottom:SPACE.md }}>
             {consistency.activeDays} / 7 days
           </div>
-          <div className="mb-insights-week">
+          <div className="mb-insights-week mb-stagger-sm" style={{ '--d':'260ms' }}>
             {last7Days.map((d, i) => {
               const active = consistency.activeDaySet.has(d.getTime());
               return (
@@ -638,7 +637,7 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
             Nothing due right now. You're caught up.
           </div>
         ) : (
-          <div style={{ ...card, padding:SPACE.sm }}>
+          <div className="mb-stagger-sm" style={{ ...card, padding:SPACE.sm, '--d':'320ms' }}>
             {attention.map((s, i) => {
               // Real per-system retention where the migration has run AND
               // this system has logged ratings this week; otherwise the

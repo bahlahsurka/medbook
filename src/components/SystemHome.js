@@ -80,7 +80,7 @@ function HeroCollageBackground({ t, isDark, images, isMobile }) {
   const imgOpacity = isDark ? 0.18 : 0.1;
 
   return (
-    <div aria-hidden="true" style={{ position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none' }}>
+    <div aria-hidden="true" className="mb-fade" style={{ position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none', animationDuration:'900ms' }}>
       <div style={{ position:'absolute', inset:0, display:'grid',
         gridTemplateColumns:`repeat(auto-fit, minmax(${tileMin}px, 1fr))` }}>
         {images.map(img => (
@@ -109,7 +109,7 @@ function SystemHero({ t, system, color, total, progress, onAdd, onReview, contin
   return (
     <div style={{ position:'relative', minHeight: hasCollage ? (isMobile?240:300) : 'auto' }}>
       <HeroCollageBackground t={t} isDark={isDark} images={heroImages} isMobile={isMobile} />
-      <div style={{ position:'relative', maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto',
+      <div className="mb-stagger" style={{ position:'relative', maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto',
         padding: isMobile ? `${SPACE.xl2}px ${SPACE.lg}px 0` : `${SPACE.xl4}px ${SPACE.xl3}px 0` }}>
         <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm, marginBottom:SPACE.md }}>
           <span style={{ width:8, height:8, borderRadius:RADIUS.circle, background:color, flexShrink:0 }} />
@@ -195,7 +195,7 @@ const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day:'2-digit
 // Only the first screenful of cards staggers in; anything further down just
 // fades, so a long list never makes you wait for it.
 const STAGGER_MAX = 14;
-const STAGGER_MS = 24;
+const STAGGER_MS = 38;
 
 // One entry as a compact card in a single list: a small thumbnail (the
 // whole image, over a soft blurred fill of itself), the title, one line of
@@ -348,15 +348,15 @@ export default function SystemHome({
         .mb-sh-search { transition: border-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-search:focus { border-color: ${t.navActiveBorder} !important; outline: none; }
         .mb-sh-search::placeholder { color: ${t.text4}; }
-        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
         .mb-sh-card { position: relative; display: flex; align-items: center; min-width: 0; cursor: pointer; outline: none;
-          background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 12px;
+          background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 18px;
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
-          animation: mb-sh-in 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+          animation: mb-sh-in 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
           transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-mark { position: absolute; left: 6px; top: 26%; bottom: 26%; width: 3px; border-radius: 2px;
           opacity: ${isDark ? 0.55 : 0.45}; pointer-events: none; }
-        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #fff;
+        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: #fff;
           box-shadow: inset 0 0 0 1px ${t.border}; }
         .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
         .mb-sh-ambient { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;

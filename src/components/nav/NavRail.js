@@ -39,7 +39,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
     return () => { el.removeEventListener('scroll', check); ro?.disconnect(); };
   }, [compact, tiny, recent.length]);
   const railBtn = (active) => ({
-    width: compact ? 44 : 60, height: itemH, borderRadius: 12, border: 'none', cursor: 'pointer', flexShrink: 0,
+    width: compact ? 44 : 60, height: itemH, borderRadius: 18, border: 'none', cursor: 'pointer', flexShrink: 0,
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, position: 'relative',
     background: active ? t.navActiveBg : 'transparent', color: active ? t.navActiveText : t.text3,
     fontFamily: 'Inter,sans-serif', padding: 0,
@@ -84,7 +84,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
                 <Icon size={20} />
                 {due && (
                   <span aria-hidden style={{ position: 'absolute', top: -6, left: 13, minWidth: 16, height: 16, padding: '0 4px',
-                    boxSizing: 'border-box', borderRadius: 8, background: t.accent, color: '#fff', fontSize: 10, fontWeight: 600,
+                    boxSizing: 'border-box', borderRadius: 14, background: t.accent, color: '#fff', fontSize: 10, fontWeight: 600,
                     lineHeight: '16px', textAlign: 'center', boxShadow: `0 0 0 2px ${t.surface}`, fontVariantNumeric: 'tabular-nums' }}>
                     {compactCount(dueTotal)}
                   </span>
@@ -115,7 +115,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
                 <button key={s.name} type="button" className="mb-nav-btn mb-nav-btn--on" onClick={() => { hide(); onOpenSystem(s.name); }}
                   aria-label={`${s.name}${s.dueCount ? `, ${s.dueCount} due` : ''}`} aria-current={active ? 'page' : undefined}
                   {...bind(s.dueCount ? `${s.name} · ${s.dueCount} due` : s.name)}
-                  style={{ width: 36, height: 36, borderRadius: 10, cursor: 'pointer', flexShrink: 0, padding: 0, boxSizing: 'border-box',
+                  style={{ width: 36, height: 36, borderRadius: 16, cursor: 'pointer', flexShrink: 0, padding: 0, boxSizing: 'border-box',
                     border: `1px solid ${active ? s.color : t.border}`,
                     background: active ? s.color : t.surface2,
                     color: active ? '#fff' : ensureDarkContrastFloor(s.color, isDark), fontFamily: 'Inter,sans-serif', fontSize: 12, fontWeight: 600,
