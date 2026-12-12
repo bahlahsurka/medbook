@@ -403,18 +403,18 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
 
       {!bare && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: collapsed && canCollapse ? 0 : SPACE.lg }}>
-          <div style={{ fontSize: FONT.size.xs, color: t.text3, letterSpacing: .8, fontWeight: FONT.weight.bold,
-            textTransform: 'uppercase', flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconNetwork size={15} style={{ color: t.text3, flexShrink: 0 }} /> Visual Learning
+          <div style={{ fontSize: FONT.size.md, color: t.text2, fontWeight: FONT.weight.semibold,
+            flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconNetwork size={16} style={{ color: t.text3, flexShrink: 0 }} /> Visual learning
             {collapsed && canCollapse && loaded && (
-              <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.semibold, color: t.text2, fontSize: FONT.size.base }}>
+              <span style={{ fontWeight: FONT.weight.medium, color: t.text4 }}>
                 · {currentMeta.label}
               </span>
             )}
           </div>
           {canCollapse && (
             <button onClick={() => setCollapsed(c => !c)} aria-expanded={!collapsed} style={secondaryButtonStyle(t)}>
-              {collapsed ? '▾ Expand' : '▴ Collapse'}
+              {collapsed ? 'Expand' : 'Collapse'}
             </button>
           )}
         </div>

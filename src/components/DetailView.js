@@ -363,8 +363,7 @@ function HighlightToggle({ t, on, onClick }) {
 function F({label,children}) {
   const { t } = useTheme();
   return <div>
-    <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,
-      fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>{label}</div>
+    <div style={{fontSize:FONT.size.base,color:t.text2,fontWeight:FONT.weight.semibold}}>{label}</div>
     {children}
   </div>;
 }
@@ -1249,17 +1248,17 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           premium shell for the whole form, with inner fields staying
           simple (recessed surface2 fill, see .mb-dv-input) rather than
           every element piling on its own gradient. */}
-      <div style={{background:`linear-gradient(180deg, ${color}10 0%, ${t.surface} 240px)`,
+      <div style={{background:t.surface,
         border:`1px solid ${t.border}`,borderRadius:RADIUS.xl2,
-        boxShadow:`0 24px 56px -30px ${color}40, ${elevation(t,'sm')}`,padding:SPACE.xl2}}>
+        boxShadow:elevation(t,'sm'),padding:SPACE.xl2}}>
         <div style={{display:'flex',flexDirection:'column',gap:SPACE.xl}}>
-          <F label="TITLE *">
+          <F label="Title">
             <input value={editTitle} onChange={e=>setET(e.target.value)}
               onBlur={()=>setET(tt=>toTitleCase(tt))}
               onKeyDown={e=>{ if (e.key==='Enter') e.target.blur(); }}
               className="mb-dv-input" style={inp} autoFocus />
           </F>
-          <F label="DIFFICULTY">
+          <F label="Difficulty">
             <div style={{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}}>
               {DIFFICULTY.map(d=>(
                 <button key={d} className="mb-detailbtn" onClick={()=>setED(d)} style={{
@@ -1271,7 +1270,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               ))}
             </div>
           </F>
-          <F label="REVIEW NOTES">
+          <F label="Review notes">
             <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8,marginBottom:6,flexWrap:'wrap'}}>
               <button className="mb-detailbtn"
                 onMouseDown={e=>e.preventDefault()} onTouchStart={e=>e.preventDefault()}
@@ -1347,13 +1346,13 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             </div>
           </F>
           {editImgs.length>0 && (
-            <F label="EXISTING IMAGES">
+            <F label="Existing images">
               <div style={{display:'flex',flexWrap:'wrap',gap:10,marginTop:8}}>
                 {editImgs.map((url,i)=>(
                   <div key={i} style={{position:'relative'}}>
                     <img src={url} alt="" className="mb-detailimg" loading="lazy"
                       style={{width:100,height:76,objectFit:'cover',borderRadius:RADIUS.lg,boxShadow:elevation(t,'sm')}} />
-                    <button className="mb-detailbtn" onClick={()=>setEI(p=>p.filter((_,j)=>j!==i))} style={{
+                    <button className="mb-detailbtn mb-img-remove" onClick={()=>setEI(p=>p.filter((_,j)=>j!==i))} style={{
                       position:'absolute',top:-7,right:-7,background:t.danger,border:'none',
                       borderRadius:RADIUS.circle,width:20,height:20,fontSize:fs(10),color:'#fff',
                       cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
@@ -1364,7 +1363,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               </div>
             </F>
           )}
-          <F label="ADD MORE IMAGES">
+          <F label="Add more images">
             <label data-image-drop style={{display:'inline-block',marginTop:8,background:t.surface2,
               border:'none',borderRadius:RADIUS.pill,padding:'8px 16px',
               fontSize:FONT.size.base,cursor:'pointer',fontWeight:FONT.weight.medium,color:t.text2,fontFamily:'Inter,sans-serif',
@@ -1383,7 +1382,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                   <div key={i} style={{position:'relative'}}>
                     <img src={img.preview} alt="" className="mb-detailimg"
                       style={{width:100,height:76,objectFit:'cover',borderRadius:RADIUS.lg,boxShadow:elevation(t,'sm')}} />
-                    <button className="mb-detailbtn" onClick={()=>setNI(p=>p.filter((_,j)=>j!==i))} style={{
+                    <button className="mb-detailbtn mb-img-remove" onClick={()=>setNI(p=>p.filter((_,j)=>j!==i))} style={{
                       position:'absolute',top:-7,right:-7,background:t.danger,border:'none',
                       borderRadius:RADIUS.circle,width:20,height:20,fontSize:fs(10),color:'#fff',
                       cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
@@ -1426,9 +1425,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       <div className="mb-detail-card" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
         boxShadow:elevation(t,'sm')}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:SPACE.sm,marginBottom:SPACE.md}}>
-          <div style={{display:'flex',alignItems:'center',gap:6,fontSize:FONT.size.micro,color:t.text4,
-            letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>
-            <IconImages size={11} style={{flexShrink:0}} /> Images · {entry.images.length}
+          <div style={{display:'flex',alignItems:'center',gap:8,fontSize:FONT.size.md,color:t.text2,
+            fontWeight:FONT.weight.semibold}}>
+            <IconImages size={16} style={{flexShrink:0,color:t.text3}} /> Images
+            <span style={{color:t.text4,fontWeight:FONT.weight.medium,fontVariantNumeric:'tabular-nums'}}>{entry.images.length}</span>
           </div>
           <div style={{fontSize:FONT.size.xs,color:t.text4}}>Tap an image to expand</div>
         </div>
@@ -1574,8 +1574,8 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
 
             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',
               marginBottom:SPACE.md,flexWrap:'wrap',gap:8}}>
-              <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>
-                Review Notes
+              <div style={{fontSize:FONT.size.md,color:t.text2,fontWeight:FONT.weight.semibold}}>
+                Review notes
               </div>
               <HighlightToggle t={t} on={hlViewOn} onClick={()=>setHVOn(p=>!p)} />
             </div>
@@ -1685,13 +1685,13 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               onClick={() => hasFlashcards && setFcCollapsed(!fcCollapsed)}
               aria-expanded={hasFlashcards ? !fcIsCollapsed : undefined}
               disabled={!hasFlashcards}
-              style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,
-                textTransform:'uppercase',flex:1,display:'flex',alignItems:'center',gap:7,minHeight:32,
+              style={{fontSize:FONT.size.md,color:t.text2,fontWeight:FONT.weight.semibold,
+                flex:1,display:'flex',alignItems:'center',gap:8,minHeight:32,
                 background:'none',border:'none',padding:0,fontFamily:'Inter,sans-serif',textAlign:'left',
                 cursor:hasFlashcards?'pointer':'default',userSelect:'none'}}>
-              <IconCards size={13} style={{color:t.text4,flexShrink:0}} /> Flashcards
+              <IconCards size={16} style={{color:t.text3,flexShrink:0}} /> Flashcards
               {fcIsCollapsed && (
-                <span style={{textTransform:'none',letterSpacing:0,fontWeight:FONT.weight.medium}}>
+                <span style={{color:t.text4,fontWeight:FONT.weight.medium}}>
                   · {ai.flashcards.length}
                 </span>
               )}

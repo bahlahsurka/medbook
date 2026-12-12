@@ -149,6 +149,14 @@
          the same reason as .mb-entrycard/.mb-chip above: shared rules
          instead of per-instance <style> tags. */
       .mb-detailbtn { transition: filter 120ms ease, transform 120ms ease, opacity 120ms ease; }
+      /* Entry page (read + edit) on touch screens: every button is at least
+         a 44px target. */
+      @media (pointer: coarse) {
+        .mb-detail-shell button:not(.mb-img-remove), .mb-detail-shell-narrow button:not(.mb-img-remove) { min-height: 44px; }
+        .mb-detailbtn:not(.mb-img-remove) { min-width: 44px; }
+        /* the small remove badge on an image keeps its look; a wider hit area */
+        .mb-img-remove::after { content: ''; position: absolute; inset: -12px; }
+      }
       .mb-detailbtn:hover:not(:disabled) { filter: brightness(0.97); }
       body.medbook-dark .mb-detailbtn:hover:not(:disabled) { filter: brightness(1.18); }
       .mb-detailbtn:active:not(:disabled) { transform: scale(0.96); }
