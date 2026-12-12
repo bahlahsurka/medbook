@@ -5,8 +5,8 @@ import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
 import { useHighlight } from '../lib/useHighlight';
-import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
-import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconListBullet } from '../lib/icons';
+import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
+import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconListBullet, IconPlus } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
@@ -188,6 +188,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
     .mb-ae-drop { transition: border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}, box-shadow ${MOTION.fast} ${MOTION.ease}; }
     .mb-ae-drop:hover { border-color: ${color}; }
     @media (pointer: coarse) { .mb-ae-root button { min-height: 44px; } }
+    .mb-ae-props { display: flex; flex-direction: column; gap: ${SPACE.xl}px; }
+    @media (min-width: 768px) { .mb-ae-props { display: grid; grid-template-columns: 1fr auto; gap: ${SPACE.xl3}px; align-items: start; } }
     .mb-ae-chip { transition: filter ${MOTION.fast} ${MOTION.ease}; }
     .mb-ae-chip:hover { filter: brightness(0.96); }
     .mb-ae-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
@@ -218,11 +220,11 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
           Draft restored</span>}
       </div>
 
-      {/* One plain surface card for the whole form; inner fields use the
-          recessed surface2 fill (see .mb-ae-input). */}
-      <div style={{background:t.surface,
-        border:`1px solid ${t.border}`,borderRadius:RADIUS.xl2,
-        boxShadow:elevation(t,'sm'),padding:SPACE.xl2}}>
+      {/* No form card: a page you write on, like the entry page in edit
+          mode — the title as a heading field, systems and difficulty as one
+          compact properties row, the notes at reading size, and a Save bar
+          that stays at the bottom of the screen. */}
+      <div>
         <div style={{display:'flex',flexDirection:'column',gap:SPACE.xl}}>
 
           <F label="Title">
@@ -231,9 +233,11 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               onKeyDown={e=>{ if (e.key==='Enter') e.target.blur(); }}
               className="mb-ae-input"
               placeholder="e.g. Digoxin toxicity: ECG changes"
-              style={inp} autoFocus disabled={saving} />
+              style={{...inp, padding:'10px 18px', fontWeight:FONT.weight.semibold,
+                fontSize:'calc(clamp(22px, 2.6vw, 30px) * var(--mb-fs, 1))', letterSpacing:'-0.01em'}} autoFocus disabled={saving} />
           </F>
 
+          <div className="mb-ae-props">
           <F label="Systems">
             <div style={{marginTop:8}}>
               <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:8}}>
@@ -252,7 +256,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   fontSize:FONT.size.sm,background:t.surface3,border:`1px solid ${t.border}`,
                   borderRadius:RADIUS.sm-1,padding:'3px 12px',cursor:'pointer',
                   color:t.text2,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif'
-                }}>{sysOpen?'▲ Close':'+ Add System'}</button>}
+                  ,display:'inline-flex',alignItems:'center',gap:5
+                }}>{sysOpen?'Done':<><IconPlus size={13} /> Add system</>}</button>}
               </div>
               {sysOpen && !saving && (
                 <div style={{background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.md,
@@ -282,12 +287,12 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   border:'none',
                   cursor:saving?'default':'pointer',fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,
                   background:difficulty===d?`${DIFF_COLOR[d]}1f`:t.surface2,
-                  color:difficulty===d?DIFF_COLOR[d]:t.text3,fontFamily:'Inter,sans-serif',
-                  boxShadow:difficulty===d?`0 2px 10px -4px ${DIFF_COLOR[d]}60`:'none'
+                  color:difficulty===d?DIFF_COLOR[d]:t.text3,fontFamily:'Inter,sans-serif'
                 }}>{d}</button>
               ))}
             </div>
           </F>
+          </div>
 
           <F label="Review notes">
             <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8,marginBottom:6,flexWrap:'wrap'}}>
@@ -381,8 +386,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 }}
                 data-placeholder="Key concepts, mnemonics, clinical pearls…"
                 style={{
-                  ...inp, minHeight:200, lineHeight:'1.7', marginTop:0,
-                  fontSize:FONT.size.lg, whiteSpace:'pre-wrap', overflowWrap:'break-word',
+                  ...inp, minHeight:260, lineHeight:'1.85', marginTop:0, padding:'16px 18px', borderRadius:RADIUS.xl,
+                  fontSize:fs(18), whiteSpace:'pre-wrap', overflowWrap:'break-word',
                   fontWeight:400, letterSpacing:'normal',
                   WebkitTextSizeAdjust:'100%', textSizeAdjust:'100%',
                   borderRadius:RADIUS.xl,
@@ -446,13 +451,14 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           )}
 
-          <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
+          <div className="mb-ae-savebar" style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',
+            position:'sticky',bottom:0,zIndex:2,background:t.appBg,borderTop:`1px solid ${t.border}`,
+            margin:`0 -${SPACE.lg}px`,padding:`${SPACE.md}px ${SPACE.lg}px calc(${SPACE.md}px + env(safe-area-inset-bottom))`}}>
             <button className="mb-ae-btn" onClick={()=>save(false)} disabled={saving} style={{
               background:saving?'#93c5fd':color, color:'#fff', border:'none',
               borderRadius:RADIUS.md, padding:'12px 28px', fontSize:FONT.size.md, fontWeight:FONT.weight.semibold,
               cursor:saving?'not-allowed':'pointer', fontFamily:'Inter,sans-serif',
-              minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
-              boxShadow:saving?'none':`0 4px 14px -2px ${color}55`
+              minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8
             }}>
               {saving ? <>
                 <span style={{display:'inline-block',width:14,height:14,
