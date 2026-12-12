@@ -39,7 +39,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
     return () => { el.removeEventListener('scroll', check); ro?.disconnect(); };
   }, [compact, tiny, recent.length]);
   const railBtn = (active) => ({
-    width: compact ? 44 : 60, height: itemH, borderRadius: 18, border: 'none', cursor: 'pointer', flexShrink: 0,
+    width: compact ? 44 : 60, height: itemH, borderRadius: 14, border: 'none', cursor: 'pointer', flexShrink: 0,
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, position: 'relative',
     background: active ? t.navActiveBg : 'transparent', color: active ? t.navActiveText : t.text3,
     fontFamily: 'Inter,sans-serif', padding: 0,
@@ -75,7 +75,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
           const Icon = item.Icon;
           const due = item.id === 'review' && dueTotal > 0;
           return (
-            <button key={item.id} type="button" className="mb-nav-btn" onClick={() => { hide(); onNavigate(item.id); }}
+            <button key={item.id} type="button" className="mb-nav-btn mb-keep-shape" onClick={() => { hide(); onNavigate(item.id); }}
               aria-current={active ? 'page' : undefined}
               aria-label={due ? `${item.label}, ${dueTotal} due` : item.label}
               {...bind(due ? `${item.label} · ${dueTotal.toLocaleString()} due` : item.label)}
@@ -97,7 +97,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
 
         <div aria-hidden style={{ width: 28, height: 1, background: t.border, margin: compact ? '4px 0' : '8px 0', flexShrink: 0 }} />
 
-        <button type="button" className={`mb-nav-btn${explorerOpen ? ' mb-nav-btn--on' : ''}`} onClick={() => { hide(); onOpenExplorer(); }}
+        <button type="button" className={`mb-nav-btn mb-keep-shape${explorerOpen ? ' mb-nav-btn--on' : ''}`} onClick={() => { hide(); onOpenExplorer(); }}
           aria-label="Browse systems" aria-expanded={explorerOpen} {...bind('Browse systems')}
           style={railBtn(explorerOpen || (inSystem && !recent.some(r => r.name === activeSystem)))}>
           <IconLayers size={20} />
