@@ -16,6 +16,13 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
    - #142 3.6 Global search: done
    - #143 3.7 Insights: done
    - #144 3.8 Manage systems: done
+   - #145 3.9 Sign-in and onboarding: done
+
+**Merge notes:**
+- Each Phase 3 PR touches its own screen's files, except:
+  - #136 and #140, which both edit `VisualLearningPanel.js` (#140 is stacked on #136, so merge #136 first);
+  - #136, #137, #139 and #140, which each add rules to `public/index.html`. These are separate blocks, but expect trivial conflicts in that file if merged out of order. Resolve by keeping both sides.
+- Every PR was green on Vercel when opened.
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -113,7 +120,7 @@ First Contentful Paint went from 9.1 s to 2.0 s.
 - the content (notes, highlights, images) carries the richness;
 - 44px touch targets on touch screens, and reading text of 16px or more.
 
-These screens were already designed, not heavy slop, so each one gets a polish pass: fix what the audit found and keep the layout and behaviour. Shared tokens in `lib/theme.js` are not changed.
+These screens started as polish passes. After your feedback ("completely the same"), every screen was redesigned structurally instead: new layouts and hierarchy, with features and behaviour kept the same. Shared tokens in `lib/theme.js` are not changed.
 
 ### 3.1 Entry page (read + edit): done, redone after your feedback
 
@@ -260,3 +267,19 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 **Verified:** Jest 851/851, the build compiles, and there are no console errors.
 
 **Trade-off:** the Add row is no longer pinned. It sits at the end of the list.
+
+### 3.9 Sign-in and onboarding: done
+
+- **PR #145:** https://github.com/bahlahsurka/medbook/pull/145
+- **Preview:** https://medbook-rhjtka5h6-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/signin/`
+
+**Changed:**
+- **Sign-in:**
+  - Two panes on laptops: a rendered sample entry with a highlight and the rating strip, then the form. One column on phone.
+  - Sentence-case linked labels, 48px/16px inputs, and "Forgot password?" beside the label.
+  - An "or" divider before Google, and real buttons for the links.
+  - The pulse mark replaces the ⚕ emoji.
+- **Onboarding:** line icons, a segmented progress bar and "1 of 4", and a bottom sheet on phone.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors. Auth handlers are untouched; I could not run a live OAuth round trip in the sandbox.
