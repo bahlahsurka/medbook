@@ -264,7 +264,7 @@ These screens started as polish passes. After your feedback ("completely the sam
 
 **Verified:** Jest 851/851, the build compiles, and there are no console errors.
 
-**Trade-off:** the Add row is no longer pinned. It sits at the end of the list.
+**Follow-up:** you asked for the Add row to be pinned again, so it now sits between the list and Cancel/Save.
 
 ### 3.9 Sign-in and onboarding: done
 
