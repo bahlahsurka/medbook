@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchAllRows } from '../lib/fetchAllRows';
-import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
+import { useTheme, SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
+import { CountUp } from '../lib/motion';
 import { computeSystemStats } from '../lib/systemStats';
 import { timeAgo } from '../lib/timeAgo';
-import { IconRepeat } from '../lib/icons';
+import { IconChevronRight } from '../lib/icons';
 
 // ============================================================================
 // MOCK / PLACEHOLDER DATA — fallback only, used when the tables below don't
@@ -34,9 +35,8 @@ function mockSystemRetention(name) {
 
 function SampleTag({ t }) {
   return (
-    <span style={{ fontSize:FONT.size.micro, color:t.text4, fontStyle:'italic',
-      fontWeight:FONT.weight.regular }}>
-      sample data
+    <span style={{ fontSize:FONT.size.sm, color:t.text4, fontWeight:FONT.weight.regular }}>
+      Sample data
     </span>
   );
 }
@@ -199,21 +199,6 @@ function formatHourRange(hour) {
   return `${fmt(hour)}-${fmt((hour + 1) % 24)}`;
 }
 
-// ============================================================================
-// Small hand-rolled chart primitives — no charting library added, matching
-// the rest of the app's hand-rolled-icon convention.
-// ============================================================================
-function smoothPath(points) {
-  if (points.length < 2) return '';
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i], p1 = points[i + 1];
-    const midX = (p0.x + p1.x) / 2;
-    d += ` C ${midX} ${p0.y}, ${midX} ${p1.y}, ${p1.x} ${p1.y}`;
-  }
-  return d;
-}
-
 function formatMinutes(mins) {
   if (mins < 60) return `${mins}m`;
   const h = Math.floor(mins / 60), m = mins % 60;
@@ -228,98 +213,55 @@ function formatDuration(totalSeconds) {
   return formatMinutes(Math.round(totalSeconds / 60));
 }
 
-// Deliberately minimal: no axis lines, no gridlines, no permanent per-point
-// labels or dots — a trend, not a spreadsheet. Hovering (or touching, on
-// mobile) reveals the one point you're actually pointing at, nothing more.
-function TrendChart({ t, values, dayLabels, width = 100, height = 56 }) {
-  const [hoverIdx, setHoverIdx] = useState(null);
-  const svgRef = useRef(null);
+const TNUM = { fontVariantNumeric:'tabular-nums' };
 
+// Study time by day: seven columns, each a bar of that day's minutes with
+// its value on top, the weekday below and a dot when entries were reviewed
+// that day (the old Review consistency strip). Today is the only bar in
+// the accent; the rest sit in neutral steps.
+function StudyBars({ t, values, days, reviewedSet }) {
   const max = Math.max(...values, 1);
-  const min = Math.min(...values, 0);
-  const range = Math.max(max - min, 1);
-  const padY = 6;
-  const points = values.map((v, i) => ({
-    x: (i / (values.length - 1)) * width,
-    y: padY + (1 - (v - min) / range) * (height - padY * 2),
-  }));
-  const linePath = smoothPath(points);
-  const areaPath = `${linePath} L ${points[points.length - 1].x} ${height} L ${points[0].x} ${height} Z`;
-  const gradId = 'mb-insights-area-grad';
-
-  const nearestIdx = (clientX) => {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const rect = svg.getBoundingClientRect();
-    const relX = ((clientX - rect.left) / rect.width) * width;
-    let nearest = 0, nearestDist = Infinity;
-    points.forEach((p, i) => {
-      const d = Math.abs(p.x - relX);
-      if (d < nearestDist) { nearestDist = d; nearest = i; }
-    });
-    return nearest;
-  };
-
+  const last = values.length - 1;
   return (
-    <div style={{ position:'relative' }}>
-      <svg ref={svgRef} width="100%" height={height} viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none" style={{ display:'block', overflow:'visible', cursor:'crosshair' }}
-        onMouseMove={(e) => setHoverIdx(nearestIdx(e.clientX))}
-        onMouseLeave={() => setHoverIdx(null)}
-        onTouchMove={(e) => { if (e.touches[0]) setHoverIdx(nearestIdx(e.touches[0].clientX)); }}
-        onTouchEnd={() => setHoverIdx(null)}>
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={t.accent} stopOpacity="0.18" />
-            <stop offset="100%" stopColor={t.accent} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={areaPath} fill={`url(#${gradId})`} stroke="none" />
-        <path d={linePath} fill="none" stroke={t.accent} strokeWidth="1.75"
-          strokeLinecap="round" strokeLinejoin="round" />
-        {hoverIdx !== null && (
-          <>
-            <line x1={points[hoverIdx].x} y1={padY} x2={points[hoverIdx].x} y2={height}
-              stroke={t.border} strokeWidth="1" strokeDasharray="2,2" vectorEffect="non-scaling-stroke" />
-            <circle cx={points[hoverIdx].x} cy={points[hoverIdx].y} r="3"
-              fill={t.accent} stroke={t.surface} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-          </>
-        )}
-      </svg>
-      {hoverIdx !== null && (
-        <div style={{
-          position:'absolute', top:-4, pointerEvents:'none',
-          left:`clamp(4px, ${(points[hoverIdx].x / width) * 100}%, calc(100% - 4px))`,
-          transform: hoverIdx === 0 ? 'translate(0,-100%)'
-            : hoverIdx === values.length - 1 ? 'translate(-100%,-100%)' : 'translate(-50%,-100%)',
-          background:t.text, color:t.appBg, fontSize:FONT.size.micro, fontWeight:FONT.weight.semibold,
-          padding:'4px 8px', borderRadius:RADIUS.sm, whiteSpace:'nowrap', boxShadow:elevation(t,'md') }}>
-          {dayLabels[hoverIdx]} · {formatMinutes(values[hoverIdx])}
-        </div>
-      )}
+    <div role="img" aria-label={`Study time, last 7 days: ${values.map((v, i) =>
+      `${days[i].toLocaleDateString('en-GB', { weekday:'short' })} ${formatMinutes(v)}`).join(', ')}`}
+      className="mb-ins-bars">
+      {values.map((v, i) => {
+        const today = i === last;
+        const reviewed = reviewedSet.has(days[i].getTime());
+        return (
+          <div key={i} className="mb-ins-col">
+            <div className="mb-ins-val" style={{ ...TNUM, color: today ? t.text : t.text3,
+              fontWeight: today ? FONT.weight.semibold : FONT.weight.regular }}>
+              {v > 0 ? formatMinutes(v) : ''}
+            </div>
+            <div className="mb-ins-track">
+              <div className="mb-grow-y" style={{ '--d':`${160 + i * 60}ms`, height:`${Math.max(v > 0 ? 3 : 0, (v / max) * 100)}%`,
+                background: today ? t.accent : t.surface3, borderRadius:'6px 6px 2px 2px' }} />
+            </div>
+            <div style={{ fontSize:FONT.size.sm, color: today ? t.text : t.text3,
+              fontWeight: today ? FONT.weight.semibold : FONT.weight.regular, marginTop:8 }}>
+              {today ? 'Today' : days[i].toLocaleDateString('en-GB', { weekday:'short' })}
+            </div>
+            <span title={reviewed ? 'Reviewed' : 'Not reviewed'} aria-hidden="true" style={{ width:6, height:6, borderRadius:'50%', marginTop:6,
+              background: reviewed ? t.text2 : 'transparent', boxShadow: reviewed ? 'none' : `inset 0 0 0 1px ${t.borderStrong}` }} />
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-// Circular progress ring — deliberately the most polished element on the
-// page (per the brief) since it's the one directly tied to the SRS system.
-function RetentionRing({ t, pct, size = 84, stroke = 7 }) {
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference * (1 - Math.max(0, Math.min(100, pct)) / 100);
+function Stat({ t, label, value, sub, tag }) {
   return (
-    <div style={{ position:'relative', width:size, height:size, flexShrink:0 }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <circle cx={size/2} cy={size/2} r={radius} fill="none" stroke={t.surface3} strokeWidth={stroke} />
-        <circle cx={size/2} cy={size/2} r={radius} fill="none" stroke={t.accent} strokeWidth={stroke}
-          strokeDasharray={circumference} strokeDashoffset={offset} strokeLinecap="round"
-          transform={`rotate(-90 ${size/2} ${size/2})`}
-          style={{ transition:`stroke-dashoffset ${MOTION.slow} ${MOTION.ease}` }} />
-      </svg>
-      <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center',
-        fontSize:FONT.size.xl, fontWeight:FONT.weight.bold, color:t.text }}>
-        {pct}%
+    <div className="mb-ins-stat">
+      <div style={{ fontSize:FONT.size.md, color:t.text3, display:'flex', alignItems:'center', gap:8 }}>
+        {label}{tag}
       </div>
+      <div style={{ fontSize:fs(28), fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.15, marginTop:6, ...TNUM }}>
+        {value}
+      </div>
+      <div style={{ fontSize:FONT.size.base, color:t.text3, marginTop:4, minHeight:18, ...TNUM }}>{sub}</div>
     </div>
   );
 }
@@ -328,7 +270,7 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
   const { t } = useTheme();
   const { studySessions, reviewLogs, reviewSessions } = useInsightsData(userId);
 
-  // Shared by both the Study Time chart and Review Consistency's strip —
+  // Shared by both the Study Time chart and Review Consistency's dots —
   // one real definition of "the last 7 days", oldest to newest.
   const last7Days = useMemo(() => {
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -430,247 +372,185 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
     return scored.sort((a, b) => b.score - a.score).slice(0, 3);
   }, [entries, userSystems, t.accent]);
 
-  const card = { background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.lg,
-    padding:SPACE.lg, boxShadow:elevation(t, 'sm') };
-  const capLabel = { fontSize:FONT.size.xs, color:t.text4, letterSpacing:.8, fontWeight:FONT.weight.semibold,
-    textTransform:'uppercase', display:'flex', alignItems:'center', gap:8 };
-  const trendLabel = (pct, suffix) => pct == null ? null : (
-    <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color: pct >= 0 ? t.ok : t.danger }}>
-      {pct >= 0 ? '↑' : '↓'} {Math.abs(pct)}% {suffix}
-    </span>
+  const colorOf = useMemo(() => {
+    const m = {};
+    computeSystemStats(entries, userSystems, t.accent).forEach(s => { m[s.name] = s.color; });
+    return m;
+  }, [entries, userSystems, t.accent]);
+
+  const panel = { background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.lg };
+  const panelHead = { display:'flex', alignItems:'baseline', justifyContent:'space-between', gap:SPACE.md,
+    flexWrap:'wrap', padding:'18px 20px 0' };
+  const h2 = { fontSize:FONT.size.lg, fontWeight:FONT.weight.semibold, color:t.text, margin:0 };
+  const muted = { fontSize:FONT.size.base, color:t.text3 };
+  const change = (n, unit, vs) => n == null ? null : (
+    <span><span style={{ color: n >= 0 ? t.ok : t.danger, fontWeight:FONT.weight.medium }}>
+      {n >= 0 ? '+' : '−'}{Math.abs(n)}{unit}</span> {vs}</span>
   );
+  const noStudy = studyTime.real && !studyTime.hasAnyData;
+  const noRetention = retention.real && !retention.hasAnyData;
+  const sample = <SampleTag t={t} />;
+  const fmtDay = (d) => d.toLocaleDateString('en-GB', { day:'numeric', month:'short' });
 
   return (
-    <div className="mb-insights-shell mb-stagger">
+    <div className="mb-ins mb-stagger">
       <style>{`
-        @media (min-width:768px) { .mb-insights-shell { max-width:1160px; margin:0 auto; } }
-
-        .mb-insights-row { transition: background ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
-        .mb-insights-row:hover { background: ${t.surface2}; }
-        .mb-insights-row:active { transform: scale(0.99); }
-
-        .mb-insights-pair { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.lg}px; }
-        @media (min-width:640px) {
-          .mb-insights-pair { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
-        }
-
-        .mb-insights-week { display:flex; gap:6px; }
-        .mb-insights-day {
-          flex:1; height:26px; border-radius:${RADIUS.sm}px; display:flex; align-items:center;
-          justify-content:center; font-size:${FONT.size.micro}; font-weight:${FONT.weight.semibold};
-        }
+        @media (min-width:768px) { .mb-ins { max-width:1120px; margin:0 auto; } }
+        .mb-ins-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:${t.border};
+          border:1px solid ${t.border}; border-radius:${RADIUS.lg}px; overflow:hidden; margin-bottom:${SPACE.lg}px; }
+        .mb-ins-stat { background:${t.surface}; padding:16px 20px 18px; min-width:0; }
+        @media (min-width:768px) { .mb-ins-stats { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+        .mb-ins-main { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.lg}px; margin-bottom:${SPACE.lg}px; }
+        @media (min-width:1024px) { .mb-ins-main { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); align-items:start; } }
+        .mb-ins-bars { display:flex; gap:8px; align-items:stretch; padding:20px 20px 18px; }
+        .mb-ins-col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; }
+        .mb-ins-track { width:100%; max-width:56px; height:168px; display:flex; flex-direction:column; justify-content:flex-end;
+          margin-top:6px; border-bottom:1px solid ${t.border}; }
+        .mb-ins-val { font-size:${FONT.size.sm}; height:18px; white-space:nowrap; }
+        @media (max-width:480px) { .mb-ins-track { height:132px; } .mb-ins-bars { gap:4px; padding:16px 16px 14px; } .mb-ins-val { font-size:${fs(11)}; } }
+        .mb-ins-row { width:100%; display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 20px;
+          background:transparent; border:0; border-top:1px solid ${t.border}; color:inherit; text-align:left; cursor:pointer;
+          font:inherit; transition:background-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-ins-row:hover { background:${t.surface2}; }
+        .mb-ins-row:focus-visible { outline:2px solid ${t.accent}; outline-offset:-2px; }
+        .mb-ins-sess { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:16px; align-items:center;
+          padding:12px 20px; border-top:1px solid ${t.border}; }
+        @media (min-width:640px) { .mb-ins-sess { grid-template-columns:minmax(0,1fr) 120px 110px 70px; } }
+        .mb-ins-sess-when { grid-row:2; grid-column:1; }
+        .mb-ins-sess-cards { grid-row:1; grid-column:2; }
+        .mb-ins-sess-dur { grid-row:2; grid-column:2; }
+        @media (min-width:640px) { .mb-ins-sess-when, .mb-ins-sess-cards, .mb-ins-sess-dur { grid-row:auto; grid-column:auto; } }
       `}</style>
 
-      {/* Page header */}
-      <div style={{ marginBottom:SPACE.xl2 }}>
-        <div style={{ fontSize:FONT.size.xl3, fontWeight:FONT.weight.bold, color:t.text, lineHeight:FONT.leading.tight }}>
+      {/* Page header: the page name and the period it covers */}
+      <header style={{ marginBottom:SPACE.xl }}>
+        <h1 style={{ fontSize:fs(28), fontWeight:FONT.weight.semibold, color:t.text, lineHeight:FONT.leading.tight, margin:0 }}>
           Insights
+        </h1>
+        <div style={{ ...muted, fontSize:FONT.size.md, marginTop:4 }}>
+          Last 7 days · {fmtDay(last7Days[0])} – {fmtDay(last7Days[6])}
         </div>
-        <div style={{ fontSize:FONT.size.base, color:t.text3, marginTop:4 }}>
-          Understand your learning over time.
-        </div>
+      </header>
+
+      {/* The four numbers */}
+      <div className="mb-ins-stats">
+        <Stat t={t} label="Today" tag={!studyTime.real && sample}
+          value={noStudy ? '–' : formatMinutes(studyTime.todayMinutes)}
+          sub={noStudy ? 'Nothing logged yet' : change(studyTime.dowPct, '%', 'vs yesterday')} />
+        <Stat t={t} label="This week"
+          value={noStudy ? '–' : formatMinutes(totalMinutes)}
+          sub={noStudy ? null : change(studyTime.wowPct, '%', 'vs last week')} />
+        <Stat t={t} label="Retention" tag={!retention.real && sample}
+          value={noRetention ? '–' : <CountUp value={retention.pct} suffix="%" />}
+          sub={noRetention ? 'No ratings this week' : (change(retention.wowPct, ' pts', 'vs last week') || 'No trend yet')} />
+        <Stat t={t} label="Days reviewed"
+          value={<><CountUp value={consistency.activeDays} /><span style={{ color:t.text3, fontWeight:FONT.weight.regular }}> of 7</span></>}
+          sub={`${consistency.reviewedThisMonth} entries this month`} />
       </div>
 
-      {/* Study time — primary card, full width */}
-      <div style={{ ...card, marginBottom:SPACE.lg }}>
-        <div style={{ ...capLabel, marginBottom:SPACE.md, justifyContent:'space-between' }}>
-          <span>Study time</span>
-          {!studyTime.real && <SampleTag t={t} />}
-        </div>
-        <div style={{ display:'flex', flexWrap:'wrap', gap:SPACE.xl2, marginBottom:SPACE.lg }}>
-          <div>
-            <div style={{ fontSize:FONT.size.xl3, fontWeight:FONT.weight.bold, color:t.text, lineHeight:1.1 }}>
-              {studyTime.real && !studyTime.hasAnyData ? '-' : formatMinutes(studyTime.todayMinutes)}
-            </div>
-            <div style={{ display:'flex', alignItems:'center', gap:6, marginTop:4, flexWrap:'wrap' }}>
-              <span style={{ fontSize:FONT.size.xs, color:t.text4, fontWeight:FONT.weight.semibold,
-                textTransform:'uppercase', letterSpacing:.6 }}>Today</span>
-              {trendLabel(studyTime.dowPct, 'vs yesterday')}
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize:FONT.size.xl3, fontWeight:FONT.weight.bold, color:t.text, lineHeight:1.1 }}>
-              {studyTime.real && !studyTime.hasAnyData ? '-' : formatMinutes(totalMinutes)}
-            </div>
-            <div style={{ display:'flex', alignItems:'center', gap:6, marginTop:4, flexWrap:'wrap' }}>
-              <span style={{ fontSize:FONT.size.xs, color:t.text4, fontWeight:FONT.weight.semibold,
-                textTransform:'uppercase', letterSpacing:.6 }}>This week</span>
-              {trendLabel(studyTime.wowPct, 'vs last week')}
-            </div>
-          </div>
-        </div>
-
-        {studyTime.real && !studyTime.hasAnyData ? (
-          <div style={{ fontSize:FONT.size.sm, color:t.text4, padding:'20px 0' }}>
-            No study sessions logged yet. This fills in as you use Review Queue, Flashcards, and entries.
-          </div>
-        ) : (
-          <>
-            <TrendChart t={t} values={studyTime.minutesByDay} dayLabels={
-              last7Days.map(d => d.toLocaleDateString('en-GB', { weekday:'short' }))
-            } />
-            <div style={{ display:'flex', marginTop:SPACE.sm }}>
-              {last7Days.map((d, i) => (
-                <div key={i} style={{ flex:1, textAlign:'center', fontSize:FONT.size.micro, color:t.text4 }}>
-                  {d.toLocaleDateString('en-GB', { weekday:'short' })}
-                </div>
-              ))}
-            </div>
-            {studyTime.real && studyTime.studiousHour != null && (
-              <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:SPACE.md }}>
-                Most studious around {formatHourRange(studyTime.studiousHour)}
-              </div>
+      <div className="mb-ins-main">
+        {/* Study time: the one chart */}
+        <section style={panel} aria-label="Study time">
+          <div style={panelHead}>
+            <h2 style={h2}>Study time</h2>
+            {studyTime.real && studyTime.studiousHour != null && !noStudy && (
+              <span style={muted}>Most studious around {formatHourRange(studyTime.studiousHour)}</span>
             )}
-          </>
-        )}
-      </div>
-
-      {/* Retention + Review Consistency */}
-      <div className="mb-insights-pair" style={{ marginBottom:SPACE.xl2 }}>
-
-        <div style={card}>
-          <div style={{ ...capLabel, marginBottom:SPACE.md, justifyContent:'space-between' }}>
-            <span>Retention</span>
-            {!retention.real && <SampleTag t={t} />}
           </div>
-          {retention.real && !retention.hasAnyData ? (
-            <div style={{ fontSize:FONT.size.sm, color:t.text4, padding:'8px 0 20px' }}>
-              Not enough reviews yet this week. Rate a few cards in Review Queue to see this fill in.
+          {noStudy ? (
+            <div style={{ ...muted, padding:'16px 20px 24px', lineHeight:FONT.leading.relaxed }}>
+              No study sessions logged yet. This fills in as you use Review Queue, Flashcards and entries.
             </div>
           ) : (
-            <div style={{ display:'flex', alignItems:'center', gap:SPACE.lg }}>
-              <RetentionRing t={t} pct={retention.real ? retention.pct : MOCK_RETENTION_PCT} />
-              <div>
-                {trendLabel(retention.wowPct, 'this week') || (
-                  <span style={{ fontSize:FONT.size.xs, color:t.text4 }}>Not enough history for a trend yet</span>
-                )}
-                <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:4, maxWidth:150, lineHeight:FONT.leading.normal }}>
-                  How well you're recalling what you've reviewed: the share of ratings that were Good or Easy.
-                </div>
+            <StudyBars t={t} values={studyTime.minutesByDay} days={last7Days} reviewedSet={consistency.activeDaySet} />
+          )}
+          <div style={{ ...muted, fontSize:FONT.size.sm, padding:'0 20px 16px', display:'flex', alignItems:'center', gap:6 }}>
+            <span aria-hidden="true" style={{ width:6, height:6, borderRadius:'50%', background:t.text2 }} />
+            Entries reviewed that day
+          </div>
+        </section>
+
+        {/* Needs attention */}
+        <section style={{ ...panel, overflow:'hidden' }} aria-label="Needs attention">
+          <div style={{ ...panelHead, paddingBottom:12, flexDirection:'column', alignItems:'flex-start', gap:2 }}>
+            <h2 style={h2}>Needs attention</h2>
+            <span style={muted}>Most due, with this week's retention</span>
+          </div>
+          {attention.length === 0 ? (
+            <div style={{ ...muted, padding:'14px 20px 20px', borderTop:`1px solid ${t.border}` }}>
+              Nothing due right now. You're caught up.
+            </div>
+          ) : attention.map((s) => {
+            // Real per-system retention where the migration has run AND
+            // this system has logged ratings this week; otherwise the
+            // same clearly-tagged estimate the global figure uses — never a
+            // silent blend of the two within one row.
+            const realPct = retention.real ? retention.bySystem?.[s.name] : undefined;
+            const showPct = realPct != null ? realPct : (retention.real ? null : mockSystemRetention(s.name));
+            return (
+              <button type="button" key={s.name} className="mb-ins-row mb-keep-shape"
+                onClick={() => (onReviewSystem ? onReviewSystem(s.name) : onNavigateSystem?.(s.name))}>
+                <span aria-hidden="true" style={{ width:8, height:8, borderRadius:'50%', background:s.color, flexShrink:0 }} />
+                <span style={{ flex:1, minWidth:0 }}>
+                  <span style={{ display:'block', fontSize:FONT.size.md, fontWeight:FONT.weight.medium, color:t.text,
+                    overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{s.name}</span>
+                  <span style={{ display:'block', fontSize:FONT.size.base, color:t.text3, marginTop:2, ...TNUM }}>{s.dueCount} due</span>
+                </span>
+                <span style={{ display:'flex', alignItems:'center', gap:8, flexShrink:0 }}>
+                  {showPct != null && (
+                    <span aria-hidden="true" style={{ width:56, height:4, borderRadius:2, background:t.surface3, overflow:'hidden' }}>
+                      <span className="mb-grow-x" style={{ display:'block', height:'100%', width:`${showPct}%`, background:t.text3, '--d':'300ms' }} />
+                    </span>
+                  )}
+                  <span style={{ width:36, textAlign:'right', fontSize:FONT.size.md, color: showPct != null ? t.text2 : t.text4, ...TNUM }}>
+                    {showPct != null ? `${showPct}%` : '–'}
+                  </span>
+                  <IconChevronRight size={16} style={{ color:t.text4 }} />
+                </span>
+              </button>
+            );
+          })}
+          <div style={{ ...muted, fontSize:FONT.size.sm, padding:'12px 20px 16px', borderTop:`1px solid ${t.border}`, lineHeight:FONT.leading.normal }}>
+            {retentionSpread && (
+              <div style={{ marginBottom:4 }}>
+                Best: <span style={{ color:t.text2 }}>{retentionSpread.best[0]}</span> {retentionSpread.best[1]}%
+                {' · '}
+                Worst: <span style={{ color:t.text2 }}>{retentionSpread.worst[0]}</span> {retentionSpread.worst[1]}%
               </div>
-            </div>
-          )}
-          {retentionSpread && (
-            <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:SPACE.md, paddingTop:SPACE.md,
-              borderTop:`1px solid ${t.border}` }}>
-              Best: <strong style={{ color:t.text3 }}>{retentionSpread.best[0]}</strong> ({retentionSpread.best[1]}%)
-              {' · '}
-              Worst: <strong style={{ color:t.text3 }}>{retentionSpread.worst[0]}</strong> ({retentionSpread.worst[1]}%)
-            </div>
-          )}
-        </div>
-
-        <div style={card}>
-          <div style={{ ...capLabel, marginBottom:SPACE.md }}>Review consistency</div>
-          <div style={{ fontSize:FONT.size.xl2, fontWeight:FONT.weight.bold, color:t.text, marginBottom:SPACE.md }}>
-            {consistency.activeDays} / 7 days
+            )}
+            Retention is the share of ratings that were Good or Easy
+            {!retention.real && <> · {sample}</>}
           </div>
-          <div className="mb-insights-week mb-stagger-sm" style={{ '--d':'260ms' }}>
-            {last7Days.map((d, i) => {
-              const active = consistency.activeDaySet.has(d.getTime());
-              return (
-                <div key={i} className="mb-insights-day" style={{
-                  background: active ? t.navActiveBg : t.surface2,
-                  color: active ? t.accent : t.text4,
-                  border: `1px solid ${active ? t.navActiveBorder : t.border}`,
-                }}>
-                  {d.toLocaleDateString('en-GB', { weekday:'narrow' })}
-                </div>
-              );
-            })}
-          </div>
-          <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:SPACE.md }}>
-            {consistency.reviewedThisMonth} entries reviewed this month
-          </div>
-        </div>
-
+        </section>
       </div>
 
-      {/* Recent Study Sessions — one row per Review Queue session (see
+      {/* Recent study sessions — one row per Review Queue session (see
           ReviewQueue.js's Card Count selector + session timer, and
           SUPABASE_MIGRATION_REVIEW_SESSIONS.sql). Omitted entirely rather
-          than shown empty when there's nothing real to show yet — no mock/
-          sample variant exists for this card (unlike Study time/Retention
-          above), since it's a brand-new feature with no "what it'll look
-          like" placeholder worth fabricating. */}
+          than shown empty when there's nothing real to show yet. */}
       {Array.isArray(reviewSessions) && reviewSessions.length > 0 && (
-        <div style={{ ...card, marginBottom:SPACE.xl2 }}>
-          <div style={{ ...capLabel, marginBottom:SPACE.md }}>Recent study sessions</div>
-          <div>
-            {reviewSessions.map((s, i) => (
-              <div key={i} style={{ display:'flex', alignItems:'center', gap:SPACE.md, padding:'10px 2px',
-                borderBottom: i < reviewSessions.length - 1 ? `1px solid ${t.border}` : 'none' }}>
-                <div style={{ flex:1, minWidth:0 }}>
-                  <div style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color:t.text,
-                    overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                    {s.system || 'All systems'}
-                  </div>
-                  <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:2 }}>
-                    {timeAgo(new Date(s.started_at))}
-                  </div>
-                </div>
-                <div style={{ textAlign:'right', flexShrink:0 }}>
-                  <div style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color:t.text2 }}>
-                    {s.card_count}{s.target_count ? ` / ${s.target_count}` : ''} cards
-                  </div>
-                  <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:2 }}>
-                    {formatDuration(s.duration_seconds)}
-                  </div>
-                </div>
+        <section style={{ ...panel, overflow:'hidden' }} aria-label="Recent study sessions">
+          <div style={{ ...panelHead, paddingBottom:12 }}>
+            <h2 style={h2}>Recent study sessions</h2>
+          </div>
+          {reviewSessions.map((s, i) => (
+            <div key={i} className="mb-ins-sess">
+              <div style={{ display:'flex', alignItems:'center', gap:10, minWidth:0 }}>
+                <span aria-hidden="true" style={{ width:8, height:8, borderRadius:'50%', flexShrink:0,
+                  background: s.system ? (colorOf[s.system] || t.text4) : 'transparent',
+                  boxShadow: s.system ? 'none' : `inset 0 0 0 1px ${t.text4}` }} />
+                <span style={{ fontSize:FONT.size.md, fontWeight:FONT.weight.medium, color:t.text,
+                  overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{s.system || 'All systems'}</span>
               </div>
-            ))}
-          </div>
-        </div>
+              <div className="mb-ins-sess-when" style={muted}>{timeAgo(new Date(s.started_at))}</div>
+              <div className="mb-ins-sess-cards" style={{ fontSize:FONT.size.md, color:t.text2, textAlign:'right', ...TNUM }}>
+                {s.card_count}{s.target_count ? ` / ${s.target_count}` : ''} cards
+              </div>
+              <div className="mb-ins-sess-dur" style={{ ...muted, textAlign:'right', ...TNUM }}>{formatDuration(s.duration_seconds)}</div>
+            </div>
+          ))}
+        </section>
       )}
-
-      {/* Needs attention */}
-      <div>
-        <div style={{ fontSize:FONT.size.lg, fontWeight:FONT.weight.bold, color:t.text }}>
-          Needs attention
-        </div>
-        <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:2, marginBottom:SPACE.md }}>
-          Areas that may benefit from review.
-        </div>
-
-        {attention.length === 0 ? (
-          <div style={{ ...card, color:t.text4, fontSize:FONT.size.sm }}>
-            Nothing due right now. You're caught up.
-          </div>
-        ) : (
-          <div className="mb-stagger-sm" style={{ ...card, padding:SPACE.sm, '--d':'320ms' }}>
-            {attention.map((s, i) => {
-              // Real per-system retention where the migration has run AND
-              // this system has logged ratings this week; otherwise the
-              // same clearly-tagged estimate the global card uses — never a
-              // silent blend of the two within one row.
-              const realPct = retention.real ? retention.bySystem?.[s.name] : undefined;
-              const showPct = realPct != null ? realPct : (retention.real ? null : mockSystemRetention(s.name));
-              return (
-                <div key={s.name} className="mb-insights-row"
-                  onClick={() => (onReviewSystem ? onReviewSystem(s.name) : onNavigateSystem?.(s.name))}
-                  style={{
-                    display:'flex', alignItems:'center', gap:SPACE.md, padding:'12px 10px', cursor:'pointer',
-                    borderRadius:RADIUS.sm, borderBottom: i < attention.length - 1 ? `1px solid ${t.border}` : 'none',
-                  }}>
-                  <div style={{ width:8, height:8, borderRadius:RADIUS.circle, background:s.color, flexShrink:0 }} />
-                  <div style={{ flex:1, minWidth:0 }}>
-                    <div style={{ fontSize:FONT.size.base, fontWeight:FONT.weight.semibold, color:t.text,
-                      overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                      {s.name}
-                    </div>
-                    <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:2, display:'flex', alignItems:'center', gap:5 }}>
-                      <IconRepeat size={10} /> {s.dueCount} due
-                    </div>
-                  </div>
-                  <div style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.semibold, color:t.text3, flexShrink:0 }}>
-                    {showPct != null ? `${showPct}%` : '-'}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
     </div>
   );
 }
