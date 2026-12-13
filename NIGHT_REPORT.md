@@ -17,6 +17,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
    - #143 3.7 Insights: done
    - #144 3.8 Manage systems: done
    - #145 3.9 Sign-in and onboarding: done
+   - #146 Google sign-in shows MedBook's site instead of the Supabase domain (follow-up; stacked on #145, needs a Vercel env var and a Google Cloud origin, see the PR)
 
 **Merge notes:**
 - Every PR touches a separate set of files, so they can merge in any order without conflicts. The one exception is #140, which is stacked on #136 (it contains #136's commits): merge #136 first, or merge #140 alone to get both.
