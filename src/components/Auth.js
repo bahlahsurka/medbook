@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useTheme, RADIUS, FONT, MOTION, fs, elevation } from '../lib/theme';
 import { IconPulse, IconChevronLeft } from '../lib/icons';
+import { gisAvailable, renderGoogleButton } from '../lib/googleSignIn';
 
 // Google's standard multi-colour "G" mark, permitted for use on
 // "Sign in with Google" buttons.
@@ -17,7 +18,7 @@ function GoogleIcon() {
 }
 
 export default function Auth() {
-  const { t } = useTheme();
+  const { t, isDark } = useTheme();
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,6 +93,32 @@ export default function Auth() {
     // failure (e.g. provider not enabled) returns here.
     if (error) { setMsg({ ok:false, text:error.message }); setGoogleLoading(false); }
   };
+
+  // Google's own button (see lib/googleSignIn.js) where it's configured, so
+  // Google's popup names this site rather than the Supabase project domain.
+  // Until it has rendered — or if it can't — the button below keeps the
+  // redirect flow above.
+  const useGis = gisAvailable() && mode !== 'reset';
+  const gisWrapRef = useRef(null);
+  const gisRef = useRef(null);
+  const [gisReady, setGisReady] = useState(false);
+  useEffect(() => {
+    if (!useGis || !gisRef.current) return undefined;
+    let cancelled = false;
+    renderGoogleButton(gisRef.current, {
+      theme: isDark ? 'filled_black' : 'outline',
+      text: mode === 'signup' ? 'signup_with' : 'continue_with',
+      width: gisWrapRef.current?.offsetWidth || 380,
+      onToken: async (token, nonce) => {
+        setMsg(null); setGoogleLoading(true);
+        const { error } = await supabase.auth.signInWithIdToken({ provider:'google', token, nonce });
+        // On success App.js's onAuthStateChange swaps this screen for the app.
+        if (error) { setMsg({ ok:false, text:error.message }); setGoogleLoading(false); }
+      },
+    }).then(() => { if (!cancelled) setGisReady(true); })
+      .catch(() => { if (!cancelled) setGisReady(false); });
+    return () => { cancelled = true; };
+  }, [useGis, mode, isDark]);
 
   const lbl = { fontSize:fs(14), color:t.text2, fontWeight:FONT.weight.medium, display:'block', marginBottom:6 };
   const inp = { width:'100%', minHeight:48, background:t.surface, border:`1px solid ${t.borderStrong}`, color:t.text,
@@ -249,13 +276,19 @@ export default function Auth() {
           <div aria-hidden="true" style={{ display:'flex', alignItems:'center', gap:12, margin:'20px 0', color:t.text4, fontSize:fs(13) }}>
             <span style={{ flex:1, height:1, background:t.border }} /> or <span style={{ flex:1, height:1, background:t.border }} />
           </div>
-          <button type="button" onClick={handleGoogle} disabled={googleLoading} style={{
-            width:'100%', minHeight:48, display:'flex', alignItems:'center', justifyContent:'center', gap:10,
-            background:t.surface, color:t.text, border:`1px solid ${t.borderStrong}`, fontSize:fs(16), fontWeight:FONT.weight.medium,
-            cursor:googleLoading?'not-allowed':'pointer', opacity:googleLoading?.7:1, fontFamily:'inherit' }}>
-            <GoogleIcon />
-            {googleLoading ? 'Redirecting…' : (mode==='login' ? 'Continue with Google' : 'Sign up with Google')}
-          </button>
+          <div ref={gisWrapRef}>
+            {useGis && <div ref={gisRef} aria-busy={googleLoading} style={{ display: gisReady ? 'flex' : 'none', justifyContent:'center', minHeight:44,
+              opacity: googleLoading ? .6 : 1, pointerEvents: googleLoading ? 'none' : 'auto' }} />}
+            {!gisReady && (
+            <button type="button" onClick={handleGoogle} disabled={googleLoading} style={{
+              width:'100%', minHeight:48, display:'flex', alignItems:'center', justifyContent:'center', gap:10,
+              background:t.surface, color:t.text, border:`1px solid ${t.borderStrong}`, fontSize:fs(16), fontWeight:FONT.weight.medium,
+              cursor:googleLoading?'not-allowed':'pointer', opacity:googleLoading?.7:1, fontFamily:'inherit' }}>
+              <GoogleIcon />
+              {googleLoading ? 'Redirecting…' : (mode==='login' ? 'Continue with Google' : 'Sign up with Google')}
+            </button>
+            )}
+          </div>
         </>
       )}
 
