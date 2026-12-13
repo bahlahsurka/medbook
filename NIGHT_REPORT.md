@@ -19,9 +19,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
    - #145 3.9 Sign-in and onboarding: done
 
 **Merge notes:**
-- Each Phase 3 PR touches its own screen's files, except:
-  - #136 and #140, which both edit `VisualLearningPanel.js` (#140 is stacked on #136, so merge #136 first);
-  - #136, #137, #139 and #140, which each add rules to `public/index.html`. These are separate blocks, but expect trivial conflicts in that file if merged out of order. Resolve by keeping both sides.
+- Every PR touches a separate set of files, so they can merge in any order without conflicts. The one exception is #140, which is stacked on #136 (it contains #136's commits): merge #136 first, or merge #140 alone to get both.
 - Every PR was green on Vercel when opened.
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
