@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useTheme, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { IconX, IconChevronDown, IconEdit, IconTrash, IconCheck, IconPlus } from '../lib/icons';
@@ -18,6 +18,7 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
   const [editName, setEditName] = useState('');
   const [err, setErr]           = useState('');
   const [saving, setSaving]     = useState(false);
+  const bodyRef = useRef(null);
 
   const addSystem = () => {
     const name = newName.trim();
@@ -27,6 +28,8 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
     }
     setList(p => [...p, { name, color: newColor, custom: true }]);
     setNewName(''); setNewColor('#2563eb'); setErr('');
+    // The new system lands at the end of the list; bring it into view.
+    requestAnimationFrame(() => { const el = bodyRef.current; if (el) el.scrollTop = el.scrollHeight; });
   };
 
   const removeSystem = (idx) => {
@@ -96,7 +99,6 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
           .mb-ms-body { padding:0 0 16px !important; }
           .mb-ms-list { border-left:0 !important; border-right:0 !important; border-radius:0 !important; }
           .mb-ms-row { padding-left:16px; padding-right:4px; }
-          .mb-ms-add { padding:0 16px; }
         }
         .mb-ms-row { display:flex; align-items:center; gap:4px; min-height:56px; padding:6px 8px 6px 12px;
           border-top:1px solid ${t.border}; }
@@ -130,7 +132,7 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
           </button>
         </div>
 
-        <div className="mb-ms-body" style={{ flex:1, overflowY:'auto', padding:'0 16px 16px' }}>
+        <div ref={bodyRef} className="mb-ms-body" style={{ flex:1, overflowY:'auto', padding:'0 16px 16px' }}>
           <div className="mb-ms-list" style={{ border:`1px solid ${t.border}`, borderRadius:RADIUS.lg, background:t.surface }}>
             {list.map((sys, idx) => {
               const renamed = sys._oldName && sys._oldName !== sys.name;
@@ -188,33 +190,32 @@ export default function ManageSystems({ systems, onSave, onClose, userId }) {
               );
             })}
           </div>
+        </div>
 
-          <div className="mb-ms-add" style={{ marginTop:24 }}>
-            <div style={{ fontSize:fs(15), fontWeight:FONT.weight.semibold, color:t.text, marginBottom:10 }}>Add a system</div>
-            <div style={{ display:'flex', gap:8, alignItems:'center' }}>
-              <label className="mb-ms-sw" title="Pick any colour" style={{ background:newColor, width:44, height:44, boxShadow:`inset 0 0 0 1px ${t.border}` }}>
-                <input type="color" value={newColor} onChange={e=>setNewColor(e.target.value)} aria-label="Colour for the new system"
-                  style={{ position:'absolute', opacity:0, inset:0, width:'100%', height:'100%', cursor:'pointer', border:0, padding:0 }} />
-              </label>
-              <input value={newName} onChange={e=>{ setNewName(e.target.value); setErr(''); }}
-                onKeyDown={e=>e.key==='Enter'&&addSystem()} aria-label="New system name"
-                placeholder="System name" style={{ ...field, minHeight:44, boxSizing:'border-box' }} />
-              <button type="button" onClick={addSystem} style={{ display:'inline-flex', alignItems:'center', gap:6, minHeight:44,
-                padding:'0 16px', background:t.surface2, color:t.text, border:`1px solid ${t.borderStrong}`, fontSize:fs(15),
-                fontWeight:FONT.weight.medium, cursor:'pointer', flexShrink:0, fontFamily:'inherit' }}>
-                <IconPlus size={16} /> Add
-              </button>
-            </div>
-            <div role="group" aria-label="Preset colours" style={{ display:'flex', gap:10, marginTop:14, flexWrap:'wrap' }}>
-              {PRESET_COLORS.map(c => (
-                <button type="button" key={c} className="mb-ms-sw" onClick={()=>setNewColor(c)} aria-label={`Colour ${c}`} aria-pressed={newColor===c}
-                  style={{ background:c, boxShadow: newColor===c ? `0 0 0 2px ${t.surface}, 0 0 0 4px ${t.text}` : `inset 0 0 0 1px ${t.border}` }} />
-              ))}
-            </div>
+        <div className="mb-ms-add" style={{ padding:'12px 16px 4px', borderTop:`1px solid ${t.border}`, flexShrink:0 }}>
+          <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+            <label className="mb-ms-sw" title="Pick any colour" style={{ background:newColor, width:44, height:44, boxShadow:`inset 0 0 0 1px ${t.border}` }}>
+              <input type="color" value={newColor} onChange={e=>setNewColor(e.target.value)} aria-label="Colour for the new system"
+                style={{ position:'absolute', opacity:0, inset:0, width:'100%', height:'100%', cursor:'pointer', border:0, padding:0 }} />
+            </label>
+            <input value={newName} onChange={e=>{ setNewName(e.target.value); setErr(''); }}
+              onKeyDown={e=>e.key==='Enter'&&addSystem()} aria-label="New system name"
+              placeholder="Add a system" style={{ ...field, minHeight:44, boxSizing:'border-box' }} />
+            <button type="button" onClick={addSystem} style={{ display:'inline-flex', alignItems:'center', gap:6, minHeight:44,
+              padding:'0 16px', background:t.surface2, color:t.text, border:`1px solid ${t.borderStrong}`, fontSize:fs(15),
+              fontWeight:FONT.weight.medium, cursor:'pointer', flexShrink:0, fontFamily:'inherit' }}>
+              <IconPlus size={16} /> Add
+            </button>
+          </div>
+          <div role="group" aria-label="Preset colours" style={{ display:'flex', gap:10, marginTop:12, flexWrap:'wrap' }}>
+            {PRESET_COLORS.map(c => (
+              <button type="button" key={c} className="mb-ms-sw" onClick={()=>setNewColor(c)} aria-label={`Colour ${c}`} aria-pressed={newColor===c}
+                style={{ background:c, boxShadow: newColor===c ? `0 0 0 2px ${t.surface}, 0 0 0 4px ${t.text}` : `inset 0 0 0 1px ${t.border}` }} />
+            ))}
           </div>
         </div>
 
-        <div style={{ padding:'12px 16px', paddingBottom:'max(16px, env(safe-area-inset-bottom))', borderTop:`1px solid ${t.border}`, flexShrink:0 }}>
+        <div style={{ padding:'12px 16px', paddingBottom:'max(16px, env(safe-area-inset-bottom))', flexShrink:0 }}>
           {err && <div role="alert" style={{ fontSize:fs(14), color:t.danger, marginBottom:10 }}>{err}</div>}
           <div style={{ display:'flex', gap:10, justifyContent:'flex-end' }}>
             <button type="button" onClick={onClose} style={{ minHeight:44, padding:'0 20px', background:'transparent', color:t.text2,
