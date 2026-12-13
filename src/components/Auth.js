@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { useTheme, RADIUS, fs } from '../lib/theme';
+import { useTheme, RADIUS, FONT, MOTION, fs, elevation } from '../lib/theme';
+import { IconPulse, IconChevronLeft } from '../lib/icons';
 
 // Google's standard multi-colour "G" mark, permitted for use on
 // "Sign in with Google" buttons.
@@ -61,7 +62,7 @@ export default function Auth() {
       } else if (mode === 'signup') {
         const { error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
-        setMsg({ ok: true, text: 'Account created! Check your email to confirm, then sign in.' });
+        setMsg({ ok: true, text: 'Account created. Check your email to confirm, then sign in.' });
         setMode('login');
       } else {
         // redirectTo was missing before, so reset links landed on Supabase's
@@ -92,13 +93,61 @@ export default function Auth() {
     if (error) { setMsg({ ok:false, text:error.message }); setGoogleLoading(false); }
   };
 
-  const lbl = { fontSize:fs(11), color:t.text3, letterSpacing:.5, fontWeight:600, display:'block', marginBottom:6, textTransform:'uppercase' };
-  const inp = { width:'100%', background:t.surface2, border:`1px solid ${t.borderStrong}`, borderRadius:14, color:t.text, padding:'10px 12px', fontSize:fs(14), outline:'none', boxSizing:'border-box' };
-  const link = { fontSize:fs(13), color:t.accent, cursor:'pointer', textDecoration:'underline', textUnderlineOffset:3 };
+  const lbl = { fontSize:fs(14), color:t.text2, fontWeight:FONT.weight.medium, display:'block', marginBottom:6 };
+  const inp = { width:'100%', minHeight:48, background:t.surface, border:`1px solid ${t.borderStrong}`, color:t.text,
+    padding:'0 16px', fontSize:fs(16), outline:'none', boxSizing:'border-box', fontFamily:'inherit' };
+  const linkBtn = { background:'none', border:0, padding:'6px 0', minHeight:32, fontSize:fs(14), color:t.accent, cursor:'pointer',
+    fontFamily:'inherit', fontWeight:FONT.weight.medium };
+  const primary = (busy) => ({ width:'100%', minHeight:48, background:t.accent, color:'#fff', border:'none', fontSize:fs(16),
+    fontWeight:FONT.weight.semibold, cursor:busy?'not-allowed':'pointer', opacity:busy?.7:1, fontFamily:'inherit' });
+  const notice = msg && (
+    <div role={msg.ok ? 'status' : 'alert'} style={{ padding:'12px 14px', borderRadius:RADIUS.sm, fontSize:fs(14), lineHeight:1.45,
+      background:msg.ok?t.okBg:t.dangerBg, color:msg.ok?t.ok:t.danger,
+      border:`1px solid ${msg.ok?t.okBorder:t.dangerBorder}` }}>{msg.text}</div>
+  );
 
-  const shell = (children) => (
-    <div style={{ minHeight:'100vh', background:t.appBg, display:'flex',
-      alignItems:'center', justifyContent:'center', padding:20, fontFamily:'Inter,sans-serif' }}>
+  const brand = (
+    <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+      <span aria-hidden="true" style={{ width:32, height:32, borderRadius:RADIUS.md, background:t.accent, color:'#fff',
+        display:'inline-flex', alignItems:'center', justifyContent:'center' }}>
+        <IconPulse size={17} />
+      </span>
+      <span style={{ fontSize:fs(18), fontWeight:FONT.weight.semibold, color:t.text }}>MedBook</span>
+    </div>
+  );
+
+  // The one bright element: a real-looking entry as it appears in review,
+  // with a highlight and the rating strip. Purely illustrative (aria-hidden).
+  const RATE = [['Again', t.danger], ['Hard', t.warn], ['Good', t.accent], ['Easy', t.ok]];
+  const preview = (
+    <div aria-hidden="true" className="mb-auth-preview" style={{ position:'relative', width:'100%', maxWidth:400 }}>
+      <div style={{ position:'absolute', inset:'14px -14px -14px 14px', background:t.surface2, border:`1px solid ${t.border}`,
+        borderRadius:RADIUS.xl, transform:'rotate(2.5deg)' }} />
+      <div style={{ position:'relative', background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.xl,
+        padding:'24px 24px 20px', boxShadow:elevation(t, 'xl') }}>
+        <div style={{ display:'flex', alignItems:'center', gap:8, fontSize:fs(13), color:t.text3 }}>
+          <span style={{ width:8, height:8, borderRadius:'50%', background:'#7c3aed' }} />
+          Psychiatry <span style={{ color:t.text4 }}>·</span> Due today
+        </div>
+        <div style={{ fontSize:fs(24), fontWeight:FONT.weight.semibold, color:t.text, marginTop:10, lineHeight:1.2 }}>
+          Lithium toxicity
+        </div>
+        <div style={{ fontSize:fs(16), color:t.text2, lineHeight:1.7, marginTop:12 }}>
+          <mark style={{ background:'rgba(250,204,21,.38)', color:'inherit', borderRadius:3, padding:'0 2px' }}>Narrow therapeutic index</mark>;
+          {' '}coarse tremor, ataxia and confusion. Thiazides and NSAIDs raise levels.
+        </div>
+        <div style={{ display:'flex', gap:6, marginTop:20 }}>
+          {RATE.map(([label, c]) => (
+            <span key={label} style={{ flex:1, textAlign:'center', padding:'9px 0', borderRadius:RADIUS.sm, background:c,
+              color:'#fff', fontSize:fs(13), fontWeight:FONT.weight.semibold }}>{label}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  const shell = (title, sub, children) => (
+    <div className="mb-auth" style={{ minHeight:'100vh', background:t.appBg, display:'grid', fontFamily:'Inter,sans-serif' }}>
       {/* Fades/lifts in on mount — arriving here from a landing-page Get
           Started/Log in click (see App.js's own matching fade-out) reads as
           one continuous motion instead of the page just snapping in.
@@ -106,107 +155,121 @@ export default function Auth() {
       <style>{`
         @keyframes mb-auth-fade-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
         .mb-auth-card { animation: mb-auth-fade-in 260ms cubic-bezier(0.4,0,0.2,1) both; }
-        @media (prefers-reduced-motion: reduce) { .mb-auth-card { animation: none; } }
+        .mb-auth-preview { animation: mb-auth-fade-in 520ms ${MOTION.ease} 120ms both; }
+        @media (prefers-reduced-motion: reduce) { .mb-auth-card, .mb-auth-preview { animation: none; } }
+        .mb-auth { grid-template-columns:minmax(0,1fr); }
+        .mb-auth-side { display:none; }
+        @media (min-width:1024px) {
+          .mb-auth { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); }
+          .mb-auth-side { display:flex; }
+          .mb-auth-brand-top { display:none; }
+        }
+        .mb-auth input:focus-visible { border-color:${t.accent} !important; box-shadow:0 0 0 3px ${t.accent}33; }
+        .mb-auth-link:hover { text-decoration:underline; text-underline-offset:3px; }
       `}</style>
-      <div className="mb-auth-card" style={{ width:'100%', maxWidth:400 }}>
-        <div style={{ textAlign:'center', marginBottom:32 }}>
-          <div style={{ display:'inline-flex', alignItems:'center', justifyContent:'center',
-            width:48, height:48, borderRadius:RADIUS.lg, background:t.accent,
-            marginBottom:14, fontSize:fs(22), color:'#fff' }}>⚕</div>
-          <div style={{ fontSize:fs(22), fontWeight:700, color:t.text }}>MedBook</div>
-          <div style={{ fontSize:fs(13), color:t.text3, marginTop:4 }}>Your personal USMLE notebook</div>
+
+      <aside className="mb-auth-side" style={{ flexDirection:'column', padding:'32px 48px', background:t.surface,
+        borderRight:`1px solid ${t.border}` }}>
+        {brand}
+        <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:40 }}>
+          {preview}
+          <div style={{ maxWidth:400, width:'100%' }}>
+            <div style={{ fontSize:fs(22), fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.3 }}>
+              Your personal USMLE notebook
+            </div>
+            <div style={{ fontSize:fs(16), color:t.text3, lineHeight:1.6, marginTop:8 }}>
+              Notes organised by organ system, with spaced review and highlights, on all your devices
+            </div>
+          </div>
         </div>
-        <div style={{ background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.lg,
-          padding:'28px 24px', boxShadow:`0 1px 3px ${t.shadow}` }}>
-          {children}
+      </aside>
+
+      <main style={{ display:'flex', alignItems:'center', justifyContent:'center', padding:'32px 20px',
+        paddingBottom:'max(32px, env(safe-area-inset-bottom))' }}>
+        <div className="mb-auth-card" style={{ width:'100%', maxWidth:380 }}>
+          <div className="mb-auth-brand-top" style={{ marginBottom:40 }}>{brand}</div>
+          <h1 style={{ margin:0, fontSize:fs(28), fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.2 }}>{title}</h1>
+          {sub && <div style={{ fontSize:fs(16), color:t.text3, marginTop:8, lineHeight:1.5 }}>{sub}</div>}
+          <div style={{ marginTop:28 }}>{children}</div>
         </div>
-      </div>
+      </main>
     </div>
   );
 
-  if (isRecovery) return shell(
-    <>
-      <div style={{ fontSize:fs(15), fontWeight:600, color:t.text, marginBottom:20 }}>Set a new password</div>
-      <form onSubmit={handleSetNewPassword} style={{ display:'flex', flexDirection:'column', gap:14 }}>
-        <div>
-          <label style={lbl}>NEW PASSWORD</label>
-          <input type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)}
-            required placeholder="••••••••" style={inp} minLength={6} autoFocus disabled={msg?.ok} />
-        </div>
-        {msg && <div style={{ padding:'10px 14px', borderRadius:14, fontSize:fs(13),
-          background:msg.ok?t.okBg:t.dangerBg, color:msg.ok?t.ok:t.danger,
-          border:`1px solid ${msg.ok?t.okBorder:t.dangerBorder}` }}>{msg.text}</div>}
-        {msg?.ok ? (
-          <button type="button" onClick={continueToApp} style={{ background:t.accent, color:'#fff',
-            border:'none', borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
-            cursor:'pointer', marginTop:4 }}>Continue to MedBook</button>
-        ) : (
-          <button type="submit" disabled={pwSaving} style={{ background:t.accent, color:'#fff',
-            border:'none', borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
-            cursor:pwSaving?'not-allowed':'pointer', opacity:pwSaving?.7:1, marginTop:4 }}>
-            {pwSaving ? 'Saving…' : 'Set New Password'}
-          </button>
-        )}
-      </form>
-    </>
+  if (isRecovery) return shell('Set a new password', 'Choose a password with at least 6 characters',
+    <form onSubmit={handleSetNewPassword} style={{ display:'flex', flexDirection:'column', gap:16 }}>
+      <div>
+        <label htmlFor="mb-auth-newpw" style={lbl}>New password</label>
+        <input id="mb-auth-newpw" type="password" value={newPassword} onChange={e=>setNewPassword(e.target.value)}
+          required placeholder="••••••••" style={inp} minLength={6} autoFocus disabled={msg?.ok} autoComplete="new-password" />
+      </div>
+      {notice}
+      {msg?.ok ? (
+        <button type="button" onClick={continueToApp} style={primary(false)}>Continue to MedBook</button>
+      ) : (
+        <button type="submit" disabled={pwSaving} style={primary(pwSaving)}>
+          {pwSaving ? 'Saving…' : 'Set new password'}
+        </button>
+      )}
+    </form>
   );
 
-  return shell(
+  const title = mode==='login' ? 'Sign in' : mode==='signup' ? 'Create account' : 'Reset password';
+  const sub = mode==='reset' ? 'We will email you a link to set a new password' : 'Use your email or your Google account';
+  return shell(title, sub,
     <>
-      <div style={{ fontSize:fs(15), fontWeight:600, color:t.text, marginBottom:20 }}>
-        {mode==='login'?'Sign in':mode==='signup'?'Create account':'Reset password'}
-      </div>
-      <form onSubmit={handle} style={{ display:'flex', flexDirection:'column', gap:14 }}>
+      <form onSubmit={handle} style={{ display:'flex', flexDirection:'column', gap:16 }}>
         <div>
-          <label style={lbl}>EMAIL</label>
-          <input type="email" value={email} onChange={e=>setEmail(e.target.value)}
-            required placeholder="your@email.com" style={inp} />
+          <label htmlFor="mb-auth-email" style={lbl}>Email</label>
+          <input id="mb-auth-email" type="email" value={email} onChange={e=>setEmail(e.target.value)}
+            required placeholder="you@example.com" style={inp} autoComplete="email" />
         </div>
         {mode!=='reset' && (
           <div>
-            <label style={lbl}>PASSWORD</label>
-            <input type="password" value={password} onChange={e=>setPassword(e.target.value)}
-              required placeholder="••••••••" style={inp} minLength={6} />
+            <div style={{ display:'flex', alignItems:'baseline', justifyContent:'space-between' }}>
+              <label htmlFor="mb-auth-pw" style={lbl}>Password</label>
+              {mode==='login' && (
+                <button type="button" className="mb-auth-link mb-keep-shape" style={{ ...linkBtn, color:t.text3, fontWeight:FONT.weight.regular }}
+                  onClick={()=>{setMode('reset');setMsg(null);}}>Forgot password?</button>
+              )}
+            </div>
+            <input id="mb-auth-pw" type="password" value={password} onChange={e=>setPassword(e.target.value)}
+              required placeholder="••••••••" style={inp} minLength={6}
+              autoComplete={mode==='signup' ? 'new-password' : 'current-password'} />
           </div>
         )}
-        {msg && <div style={{ padding:'10px 14px', borderRadius:14, fontSize:fs(13),
-          background:msg.ok?t.okBg:t.dangerBg, color:msg.ok?t.ok:t.danger,
-          border:`1px solid ${msg.ok?t.okBorder:t.dangerBorder}` }}>{msg.text}</div>}
-
-        {/* Stacked on mobile, side-by-side on desktop. */}
-        <style>{`
-          .medbook-auth-actions { display:flex; flex-direction:column; gap:10px; margin-top:4px; }
-          @media (min-width:640px) {
-            .medbook-auth-actions { flex-direction:row; }
-            .medbook-auth-actions > button { flex:1; }
-          }
-        `}</style>
-        <div className="medbook-auth-actions">
-          <button type="submit" disabled={loading} style={{ background:t.accent, color:'#fff',
-            border:'none', borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
-            cursor:loading?'not-allowed':'pointer', opacity:loading?.7:1 }}>
-            {loading?'Please wait…':mode==='login'?'Sign In':mode==='signup'?'Create Account':'Send Reset Email'}
-          </button>
-
-          {mode!=='reset' && (
-            <button type="button" onClick={handleGoogle} disabled={googleLoading} style={{
-              display:'flex', alignItems:'center', justifyContent:'center', gap:10,
-              background:t.surface2, color:t.text, border:`1px solid ${t.borderStrong}`,
-              borderRadius:14, padding:11, fontSize:fs(14), fontWeight:600,
-              cursor:googleLoading?'not-allowed':'pointer', opacity:googleLoading?.7:1,
-              fontFamily:'Inter,sans-serif' }}>
-              <GoogleIcon />
-              {googleLoading ? 'Redirecting…' : (mode==='login' ? 'Continue with Google' : 'Sign up with Google')}
-            </button>
-          )}
-        </div>
+        {notice}
+        <button type="submit" disabled={loading} style={{ ...primary(loading), marginTop:4 }}>
+          {loading?'Please wait…':mode==='login'?'Sign in':mode==='signup'?'Create account':'Send reset email'}
+        </button>
       </form>
-      <div style={{ marginTop:18, display:'flex', flexDirection:'column', gap:8, alignItems:'center' }}>
-        {mode==='login' && <>
-          <span style={link} onClick={()=>{setMode('signup');setMsg(null);}}>Don't have an account? Sign up</span>
-          <span style={{...link,color:t.text4}} onClick={()=>{setMode('reset');setMsg(null);}}>Forgot password?</span>
-        </>}
-        {mode!=='login' && <span style={link} onClick={()=>{setMode('login');setMsg(null);}}>← Back to sign in</span>}
+
+      {mode!=='reset' && (
+        <>
+          <div aria-hidden="true" style={{ display:'flex', alignItems:'center', gap:12, margin:'20px 0', color:t.text4, fontSize:fs(13) }}>
+            <span style={{ flex:1, height:1, background:t.border }} /> or <span style={{ flex:1, height:1, background:t.border }} />
+          </div>
+          <button type="button" onClick={handleGoogle} disabled={googleLoading} style={{
+            width:'100%', minHeight:48, display:'flex', alignItems:'center', justifyContent:'center', gap:10,
+            background:t.surface, color:t.text, border:`1px solid ${t.borderStrong}`, fontSize:fs(16), fontWeight:FONT.weight.medium,
+            cursor:googleLoading?'not-allowed':'pointer', opacity:googleLoading?.7:1, fontFamily:'inherit' }}>
+            <GoogleIcon />
+            {googleLoading ? 'Redirecting…' : (mode==='login' ? 'Continue with Google' : 'Sign up with Google')}
+          </button>
+        </>
+      )}
+
+      <div style={{ marginTop:28, fontSize:fs(14), color:t.text3, display:'flex', alignItems:'center', gap:6, flexWrap:'wrap' }}>
+        {mode==='login' ? (
+          <>No account yet?
+            <button type="button" className="mb-auth-link mb-keep-shape" style={linkBtn} onClick={()=>{setMode('signup');setMsg(null);}}>Create one</button>
+          </>
+        ) : (
+          <button type="button" className="mb-auth-link mb-keep-shape" style={{ ...linkBtn, display:'inline-flex', alignItems:'center', gap:4 }}
+            onClick={()=>{setMode('login');setMsg(null);}}>
+            <IconChevronLeft size={16} /> Back to sign in
+          </button>
+        )}
       </div>
     </>
   );
