@@ -1068,9 +1068,9 @@ export default function App() {
             // output; nothing inside any of them changes.
             <div key={view} className="mb-view">
               {view==='search' && (
-                <div style={{maxWidth:680,margin:'0 auto'}}>
+                <div style={{maxWidth:760,margin:'0 auto'}}>
                   {!globalSearch && (
-                    <EmptyHint t={t} Icon={IconSearch} text="Type to search all systems" />
+                    <EmptyHint t={t} Icon={IconSearch} text="Search every entry's title and notes, across all your systems" />
                   )}
                   {globalSearch && (
                     <div style={{marginBottom:10}}>
@@ -1081,11 +1081,20 @@ export default function App() {
                   {globalSearch && globalResults.length===0 && (
                     <EmptyHint t={t} Icon={IconInbox} text="No results match your search and filters" />
                   )}
-                  <div key={`${debGlobal}-${difficultyFilter}-${pinnedOnly}`}
-                    style={{display:'flex',flexDirection:'column',gap:8,
+                  {globalResults.length>0 && (
+                    <div style={{fontSize:FONT.size.sm,color:t.text3,margin:'4px 2px 10px',fontVariantNumeric:'tabular-nums'}}>
+                      {globalResults.length===50 ? 'First 50' : globalResults.length} {globalResults.length===1?'result':'results'} for <strong style={{color:t.text,fontWeight:FONT.weight.semibold}}>“{debGlobal.trim()}”</strong>
+                    </div>
+                  )}
+                  {/* One list panel; rows split by hairlines (.mb-gs-list). */}
+                  <div key={`${debGlobal}-${difficultyFilter}-${pinnedOnly}`} className="mb-gs-list"
+                    style={{display:'flex',flexDirection:'column',
+                      ...(globalResults.length>0 ? {background:t.surface,border:`1px solid ${t.border}`,borderRadius:20,overflow:'hidden'} : {}),
                       animation:globalResults.length>0?`medbook-fade-in ${MOTION.fast} ${MOTION.ease}`:'none'}}>
+                    <style>{`.mb-gs-list > .mb-gs-row + .mb-gs-row { border-top: 1px solid ${t.border}; }
+                      .mb-gs-list > .mb-gs-row:hover { transform: none !important; box-shadow: none !important; filter: none !important; background: ${t.surface2}; }`}</style>
                     {globalResults.map(e=>(
-                      <EntryCard key={e.id} entry={e}
+                      <EntryCard key={e.id} entry={e} query={debGlobal}
                         color={systemColorMap[e.system]||SYS_COLOR[e.system]||'#2563eb'}
                         showSystem onClick={onGlobalEntryClick} />
                     ))}
