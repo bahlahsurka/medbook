@@ -14,6 +14,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
    - #139 3.4 Add Entry + Quick Add: done
    - #141 3.5 Imported Decks + Favorites: done
    - #142 3.6 Global search: done
+   - #143 3.7 Insights: done
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -223,3 +224,20 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 - 📌 and 📷 become icons, and the list is capped at 760px.
 
 **Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+### 3.7 Insights: done
+
+- **PR #143:** https://github.com/bahlahsurka/medbook/pull/143
+- **Preview:** https://medbook-kwlzjcjcb-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/insights/`
+
+**Changed:**
+- A stat strip with four figures, each with a comparison.
+- Study time is a bar chart, with today in the accent and a "reviewed" dot per day. This replaces the separate consistency strip.
+- Needs attention sits beside the chart, with a thin retention bar per system.
+- Recent sessions are column-aligned.
+- No uppercase labels.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+**Decision:** the retention change is now labelled "pts", because it is a point difference, not a percentage.
