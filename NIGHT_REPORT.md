@@ -15,6 +15,7 @@ Overnight run: bug sweep, landing SEO, and screen redesigns. Every PR is based o
    - #141 3.5 Imported Decks + Favorites: done
    - #142 3.6 Global search: done
    - #143 3.7 Insights: done
+   - #144 3.8 Manage systems: done
 
 **You must do:** run `SUPABASE_MIGRATION_ADVISOR_FIXES.sql` (from #133) in the Supabase SQL editor whenever convenient. It is optional and idempotent.
 
@@ -241,3 +242,21 @@ These screens were already designed, not heavy slop, so each one gets a polish p
 **Verified:** Jest 851/851, the build compiles, and there are no console errors.
 
 **Decision:** the retention change is now labelled "pts", because it is a point difference, not a percentage.
+
+### 3.8 Manage systems: done
+
+- **PR #144:** https://github.com/bahlahsurka/medbook/pull/144
+- **Preview:** https://medbook-8vjzrz2od-bahlah-s-projects.vercel.app
+- **Screenshots:** `docs/night-run/manage/`
+
+**Changed:**
+- A full-screen sheet on phone.
+- One hairline list.
+- Line-icon actions replace the tinted glyph buttons.
+- Quiet sub-lines replace the pills.
+- A labelled "Add a system" section with real swatch buttons.
+- A right-aligned Cancel / Save changes footer.
+
+**Verified:** Jest 851/851, the build compiles, and there are no console errors.
+
+**Trade-off:** the Add row is no longer pinned. It sits at the end of the list.
