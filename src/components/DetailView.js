@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { compressImage } from '../lib/imageCompress';
 import { SYS_COLOR, DIFF_COLOR, DIFFICULTY } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, matchHighlightShortcutView, matchRichShortcut, toggleRichMarker,
@@ -28,6 +27,7 @@ import { limitsFor } from '../services/ai/PromptBuilder';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
+import { snapshotImage, uploadEntryImage } from '../lib/imageUpload';
 import ImageDropOverlay from './ImageDropOverlay';
 import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
@@ -1047,28 +1047,18 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setTimeout(()=>{ win.print(); win.onafterprint=()=>win.close(); },600);
   };
 
+  // Each image is copied into memory as it's added (see lib/imageUpload.js).
   const loadNewImgs = files => {
     Array.from(files || []).map(asImageFile).filter(Boolean).forEach(f => {
-      const r = new FileReader();
-      r.onload = e => setNI(p=>[...p,{preview:e.target.result,file:f}]);
-      r.readAsDataURL(f);
+      snapshotImage(f).then(img => setNI(p=>[...p,img]))
+        .catch(() => setErr('Could not read that image. Try adding it again'));
     });
   };
   // While editing, image files dropped anywhere on the screen are added
   // (see lib/imageInput.js).
   const editDrop = useImageDrop(loadNewImgs, { enabled: editing && !saving });
 
-  const uploadImg = async img => {
-    // Downscale/compress BEFORE upload — see imageCompress.js's own header
-    // comment for why (this same file gets reused everywhere the entry's
-    // images are displayed, including small list/edit-mode thumbnails).
-    const uploadFile = await compressImage(img.file);
-    const ext = uploadFile.name.split('.').pop()||'jpg';
-    const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-    const {error} = await supabase.storage.from('entry-images').upload(path,uploadFile,{contentType:uploadFile.type});
-    if (error) throw error;
-    return supabase.storage.from('entry-images').getPublicUrl(path).data.publicUrl;
-  };
+  const uploadImg = img => uploadEntryImage(userId, img.file);
 
   // View-mode DOM-based highlight. useCallback (not a plain function like
   // the rest of this file's handlers) so the keyboard-shortcut effect below

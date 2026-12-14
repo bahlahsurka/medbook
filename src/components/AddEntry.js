@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { compressImage } from '../lib/imageCompress';
 import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
@@ -14,6 +13,7 @@ import { keyPointsRecord } from '../lib/keyPoints';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
+import { snapshotImage, uploadEntryImage } from '../lib/imageUpload';
 
 const DRAFT_KEY = 'medbook_draft_v2';
 const loadDraft = sys => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)||'{}')[sys]||null; } catch { return null; } };
@@ -82,11 +82,11 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
   const toggleSys = n => setSystems(p => p.includes(n) ? p.filter(s=>s!==n) : [...p,n]);
 
+  // Each image is copied into memory as it's added (see lib/imageUpload.js).
   const loadFiles = useCallback(files => {
     Array.from(files || []).map(asImageFile).filter(Boolean).forEach(f => {
-      const r = new FileReader();
-      r.onload = e => setImages(p=>[...p,{preview:e.target.result,file:f}]);
-      r.readAsDataURL(f);
+      snapshotImage(f).then(img => setImages(p=>[...p,img]))
+        .catch(() => setErr('Could not read that image. Try adding it again'));
     });
   }, []);
 
@@ -94,19 +94,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   // lib/imageInput.js for why the old drop box alone didn't work).
   const drop = useImageDrop(loadFiles, { enabled: !saving });
 
-  const uploadImg = async img => {
-    // Downscale/compress BEFORE upload — see imageCompress.js's own header
-    // comment for why (this same file gets reused everywhere the entry's
-    // images are displayed, including small list thumbnails). The local
-    // preview (img.preview, already shown while composing) is untouched;
-    // only what actually gets uploaded and persisted changes.
-    const uploadFile = await compressImage(img.file);
-    const ext = uploadFile.name.split('.').pop()||'jpg';
-    const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-    const {error} = await supabase.storage.from('entry-images').upload(path,uploadFile,{contentType:uploadFile.type});
-    if (error) throw new Error(`Upload failed: ${error.message}`);
-    return supabase.storage.from('entry-images').getPublicUrl(path).data.publicUrl;
-  };
+  const uploadImg = img => uploadEntryImage(userId, img.file);
 
   const save = async (alsoKeyPoints = false) => {
     if (saveInFlight.current) return;   // ignore repeat clicks while saving
