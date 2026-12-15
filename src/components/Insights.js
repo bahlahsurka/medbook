@@ -219,11 +219,10 @@ const TNUM = { fontVariantNumeric:'tabular-nums' };
 // its value on top, the weekday below and a dot when entries were reviewed
 // that day. Like Screen Time, every bar is a button: the selected day is the
 // one bar in the accent (today by default) and the panel below shows that
-// day. Arrow keys move the selection. A dashed line marks the daily average.
+// day. Arrow keys move the selection.
 function StudyBars({ t, values, days, reviewedSet, selected, onSelect }) {
   const max = Math.max(...values, 1);
   const last = values.length - 1;
-  const avg = values.reduce((a, b) => a + b, 0) / values.length;
   const onKey = (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
@@ -248,9 +247,6 @@ function StudyBars({ t, values, days, reviewedSet, selected, onSelect }) {
               {v > 0 ? formatMinutes(v) : ''}
             </div>
             <div className="mb-ins-track">
-              {avg > 0 && i === 0 && (
-                <span aria-hidden className="mb-ins-avg" style={{ bottom:`${(avg / max) * 100}%` }} />
-              )}
               <div className="mb-grow-y mb-ins-bar" style={{ '--d':`${160 + i * 60}ms`, height:`${Math.max(v > 0 ? 3 : 0, (v / max) * 100)}%`,
                 background: on ? t.accent : t.surface3, borderRadius:'6px 6px 2px 2px' }} />
             </div>
@@ -514,8 +510,6 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
         .mb-ins-track { position:relative; width:100%; height:168px; display:flex; flex-direction:column; justify-content:flex-end;
           align-items:center; margin-top:6px; border-bottom:1px solid ${t.border}; }
         .mb-ins-bar { width:100%; max-width:56px; transition:background-color ${MOTION.normal} ${MOTION.ease}, filter ${MOTION.fast} ${MOTION.ease}; }
-        .mb-ins-avg { position:absolute; left:0; width:calc(700% + 48px); border-top:1.5px dashed ${t.text4}; opacity:.7;
-          pointer-events:none; z-index:1; }
         .mb-ins-day { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; padding:16px 20px 20px;
           border-top:1px solid ${t.border}; animation:medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
         @media (min-width:640px) { .mb-ins-day { grid-template-columns:minmax(130px,auto) minmax(0,1fr) minmax(210px,1fr); align-items:start; gap:24px; } }
@@ -524,7 +518,7 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
         .mb-ins-hours-axis { display:flex; justify-content:space-between; font-size:${fs(11)}; margin-top:4px; }
         .mb-ins-hours-axis span { width:25%; }
         .mb-ins-val { font-size:${FONT.size.sm}; height:18px; white-space:nowrap; }
-        @media (max-width:480px) { .mb-ins-track { height:132px; } .mb-ins-bars { gap:4px; padding:16px 16px 14px; } .mb-ins-avg { width:calc(700% + 24px); } .mb-ins-val { font-size:${fs(11)}; } }
+        @media (max-width:480px) { .mb-ins-track { height:132px; } .mb-ins-bars { gap:4px; padding:16px 16px 14px; } .mb-ins-val { font-size:${fs(11)}; } }
         .mb-ins-row { width:100%; display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 20px;
           background:transparent; border:0; border-top:1px solid ${t.border}; color:inherit; text-align:left; cursor:pointer;
           font:inherit; transition:background-color ${MOTION.fast} ${MOTION.ease}; }
@@ -586,10 +580,6 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
                 <span style={{ display:'inline-flex', alignItems:'center', gap:6 }}>
                   <span aria-hidden="true" style={{ width:6, height:6, borderRadius:'50%', background:t.text2 }} />
                   Entries reviewed that day
-                </span>
-                <span style={{ display:'inline-flex', alignItems:'center', gap:6 }}>
-                  <span aria-hidden="true" style={{ width:14, borderTop:`1.5px dashed ${t.text4}` }} />
-                  Daily average {formatMinutes(Math.round(totalMinutes / 7))}
                 </span>
                 <span style={{ marginLeft:'auto', color:t.text4 }}>Tap a day</span>
               </div>

@@ -1495,6 +1495,34 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         />
       )}
 
+      {/* Prev/Next — walks the same ordered list you'd see on the system
+          page, so this is a shortcut for "go back and open the next one",
+          not a separate ordering. Hidden entirely when there's nowhere to
+          go (e.g. only one entry, or search was narrowing the list). */}
+      {(hasPrev || hasNext) && (
+        <div style={{display:'flex',alignItems:'center',justifyContent:'flex-end',
+          marginBottom:SPACE.lg,gap:SPACE.sm,flexWrap:'wrap'}}>
+          <div style={{display:'flex',gap:6}}>
+            <button className="mb-detailbtn" onClick={onPrev} disabled={!hasPrev} title="Previous entry (←)"
+              style={{background:t.surface2,border:`1px solid ${t.border}`,
+                color:hasPrev?t.text2:t.text4,borderRadius:RADIUS.sm+1,
+                width:34,height:34,fontFamily:'Inter,sans-serif',
+                cursor:hasPrev?'pointer':'default',opacity:hasPrev?1:.4,
+                display:'flex',alignItems:'center',justifyContent:'center'}}>
+              <IconChevronLeft size={16} />
+            </button>
+            <button className="mb-detailbtn" onClick={onNext} disabled={!hasNext} title="Next entry (→)"
+              style={{background:t.surface2,border:`1px solid ${t.border}`,
+                color:hasNext?t.text2:t.text4,borderRadius:RADIUS.sm+1,
+                width:34,height:34,fontFamily:'Inter,sans-serif',
+                cursor:hasNext?'pointer':'default',opacity:hasNext?1:.4,
+                display:'flex',alignItems:'center',justifyContent:'center'}}>
+              <IconChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div ref={entryLayoutRef} className={`mb-entry${hasImages ? ' mb-entry--img' : ''}${vizTop ? ' mb-entry--viztop' : ''}${imagesLeft ? ' mb-entry--img-left' : ''}`}>
 
       {/* Left stack: the Review, plus the image gallery when it fits better
@@ -1512,42 +1540,20 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       <div className="mb-detail-card mb-e-notes" style={{background:t.surface,
         border:`1px solid ${t.border}`,borderRadius:RADIUS.md}}>
 
-        {/* Title row: the title, its date beside it, and Prev/Next at the
-            end (the system name and Back already sit in the top bar). The
-            date + arrows wrap under the title on a narrow phone. */}
+        {/* Title row: the title with its date beside it (the system name
+            and Back already sit in the top bar). The date wraps under the
+            title on a narrow phone. */}
         <div style={{display:'flex',alignItems:'flex-start',gap:SPACE.md,flexWrap:'wrap',marginBottom:SPACE.md}}>
           <div style={{flex:'1 1 240px',minWidth:0,fontSize:FONT.size.xl3,fontWeight:FONT.weight.bold,color:t.text,
             lineHeight:FONT.leading.tight,overflowWrap:'anywhere'}}>
             {entry.title}
             {entry.pinned && <IconPin size={16} style={{marginLeft:8,color:t.warn,verticalAlign:-2}} />}
           </div>
-          <div style={{display:'flex',alignItems:'center',gap:10,flexShrink:0,marginLeft:'auto',minHeight:34}}>
+          <div style={{display:'flex',alignItems:'center',gap:10,flexShrink:0,marginLeft:'auto',minHeight:34,paddingTop:4}}>
             {savedFlash && <SavedChip t={t} />}
             <span style={{fontSize:FONT.size.sm,color:t.text4,whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}}>
               {fmt(entry.created_at)}
             </span>
-            {/* Prev/Next — walks the same ordered list you'd see on the system
-                page. Hidden when there's nowhere to go. */}
-            {(hasPrev || hasNext) && (
-              <div style={{display:'flex',gap:6}}>
-                <button className="mb-detailbtn" onClick={onPrev} disabled={!hasPrev} title="Previous entry (←)"
-                  style={{background:t.surface2,border:`1px solid ${t.border}`,
-                    color:hasPrev?t.text2:t.text4,borderRadius:RADIUS.sm+1,
-                    width:34,height:34,fontFamily:'Inter,sans-serif',
-                    cursor:hasPrev?'pointer':'default',opacity:hasPrev?1:.4,
-                    display:'flex',alignItems:'center',justifyContent:'center'}}>
-                  <IconChevronLeft size={16} />
-                </button>
-                <button className="mb-detailbtn" onClick={onNext} disabled={!hasNext} title="Next entry (→)"
-                  style={{background:t.surface2,border:`1px solid ${t.border}`,
-                    color:hasNext?t.text2:t.text4,borderRadius:RADIUS.sm+1,
-                    width:34,height:34,fontFamily:'Inter,sans-serif',
-                    cursor:hasNext?'pointer':'default',opacity:hasNext?1:.4,
-                    display:'flex',alignItems:'center',justifyContent:'center'}}>
-                  <IconChevronRight size={16} />
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
@@ -1672,7 +1678,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               className={`${STUDY_SCOPE_CLASS} mb-notes-measure`}
               data-selectable="true"
               onContextMenu={suppressContextMenu}
-              style={{lineHeight:1.9,fontSize:FONT.size.lg,color:t.text2}}>
+              style={{lineHeight:1.9,fontSize:FONT.size.lg,color:t.text}}>
               <RenderedNotes text={entry.notes} highlights={viewHL} />
             </div>
           </>

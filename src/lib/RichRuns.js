@@ -81,7 +81,10 @@ export default function RichRuns({ text, rawStart = 0, highlights, isDark }) {
     if (!g.hl) return <Fragment key={gi}>{children}</Fragment>;
     const c = resolveHL(g.hl, isDark);
     return (
-      <mark key={gi} style={{ background: c.bg, color: c.text, borderRadius: 2, padding: '0 2px' }}>
+      // The highlight is the background only: the words keep the normal
+      // full-contrast text colour (the per-colour tinted text read as
+      // faded/grey next to the plain text, in both themes).
+      <mark key={gi} style={{ background: c.bg, color: t.text, borderRadius: 2, padding: '0 2px' }}>
         {children}
       </mark>
     );
