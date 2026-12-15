@@ -37,6 +37,8 @@ self.addEventListener('fetch', e => {
   // Don't intercept Supabase API calls
   if (url.hostname.includes('supabase.co')) return;
   if (url.origin === self.location.origin && isAppIdentityAsset(url.pathname)) return;
+  // The deployed build's manifest is how the app notices an update (lib/appVersion.js): never from cache.
+  if (url.origin === self.location.origin && url.pathname === '/asset-manifest.json') return;
 
   // For navigation requests (HTML pages) — network first, cache fallback
   if (e.request.mode === 'navigate') {

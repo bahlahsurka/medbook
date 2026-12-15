@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { compressImage } from '../lib/imageCompress';
 import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
@@ -14,6 +13,8 @@ import { keyPointsRecord } from '../lib/keyPoints';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
+import { snapshotImage, uploadEntryImage } from '../lib/imageUpload';
+import { loadDraftImages, saveDraftImages, clearDraftImages } from '../lib/draftImages';
 
 const DRAFT_KEY = 'medbook_draft_v2';
 const loadDraft = sys => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)||'{}')[sys]||null; } catch { return null; } };
@@ -80,13 +81,30 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
     saveDraft(activeSystem, { title, notes, difficulty, systems, highlights: hl.highlights });
   }, [title, notes, difficulty, systems, hl.highlights, activeSystem]);
 
+  // The draft's images (lib/draftImages.js): restored once on open, then kept
+  // in step with the attachments. Nothing is written until the restore has
+  // finished, so an empty list can't overwrite the saved images first.
+  const [imagesRestored, setImagesRestored] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadDraftImages(activeSystem).then(saved => {
+      if (!live) return;
+      if (saved.length) setImages(p => [...saved, ...p]);
+      setImagesRestored(true);
+    });
+    return () => { live = false; };
+  }, [activeSystem]);
+  useEffect(() => {
+    if (imagesRestored) saveDraftImages(activeSystem, images);
+  }, [images, imagesRestored, activeSystem]);
+
   const toggleSys = n => setSystems(p => p.includes(n) ? p.filter(s=>s!==n) : [...p,n]);
 
+  // Each image is copied into memory as it's added (see lib/imageUpload.js).
   const loadFiles = useCallback(files => {
     Array.from(files || []).map(asImageFile).filter(Boolean).forEach(f => {
-      const r = new FileReader();
-      r.onload = e => setImages(p=>[...p,{preview:e.target.result,file:f}]);
-      r.readAsDataURL(f);
+      snapshotImage(f).then(img => setImages(p=>[...p,img]))
+        .catch(() => setErr('Could not read that image. Try adding it again'));
     });
   }, []);
 
@@ -94,19 +112,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   // lib/imageInput.js for why the old drop box alone didn't work).
   const drop = useImageDrop(loadFiles, { enabled: !saving });
 
-  const uploadImg = async img => {
-    // Downscale/compress BEFORE upload — see imageCompress.js's own header
-    // comment for why (this same file gets reused everywhere the entry's
-    // images are displayed, including small list thumbnails). The local
-    // preview (img.preview, already shown while composing) is untouched;
-    // only what actually gets uploaded and persisted changes.
-    const uploadFile = await compressImage(img.file);
-    const ext = uploadFile.name.split('.').pop()||'jpg';
-    const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-    const {error} = await supabase.storage.from('entry-images').upload(path,uploadFile,{contentType:uploadFile.type});
-    if (error) throw new Error(`Upload failed: ${error.message}`);
-    return supabase.storage.from('entry-images').getPublicUrl(path).data.publicUrl;
-  };
+  const uploadImg = img => uploadEntryImage(userId, img);
 
   const save = async (alsoKeyPoints = false) => {
     if (saveInFlight.current) return;   // ignore repeat clicks while saving
@@ -173,6 +179,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
       setSS('Saved ✓');
       clearDraft(activeSystem);
+      clearDraftImages(activeSystem);
       onSaved(saved);
     } catch(e) { setErr(e.message); setSaving(false); setSS(''); }
     finally { saveInFlight.current = false; }
@@ -439,7 +446,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               </div>
             )}
             <div style={{fontSize:FONT.size.xs,color:t.text4,marginTop:8}}>
-              Text & highlights auto-saved as draft. Re-add images if you switch apps.
+              Text, highlights and images are kept as a draft until you save.
             </div>
           </F>
 
@@ -447,7 +454,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             <div style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,
               borderRadius:RADIUS.md,padding:'12px 16px',fontSize:FONT.size.base,color:t.danger}}>
               <strong>Error:</strong> {err}
-              <div style={{marginTop:6,fontSize:FONT.size.sm,color:t.danger}}>Your text is saved as a draft.</div>
+              <div style={{marginTop:6,fontSize:FONT.size.sm,color:t.danger}}>Your draft, including images, is kept. Tap Save to try again.</div>
             </div>
           )}
 
@@ -484,7 +491,12 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             )}
 
             {!saving && (
-              <button className="mb-ae-btn" onClick={()=>{clearDraft(activeSystem);onCancel();}} style={{
+              <button className="mb-ae-btn" onClick={()=>{
+                // Cancel discards the draft, so ask first when there's anything to lose.
+                if ((title.trim() || notes.trim() || images.length)
+                  && !window.confirm('Discard this draft? Its text and images will be deleted.')) return;
+                clearDraft(activeSystem); clearDraftImages(activeSystem); onCancel();
+              }} style={{
                 background:t.surface3,color:t.text3,border:`1px solid ${t.border}`,
                 borderRadius:RADIUS.md,padding:'12px 20px',fontSize:FONT.size.md,
                 cursor:'pointer',fontFamily:'Inter,sans-serif'}}>Cancel</button>

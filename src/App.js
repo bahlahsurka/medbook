@@ -39,6 +39,7 @@ import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
 import ClearInputButton from './components/ClearInputButton';
+import { useNewVersionAvailable } from './lib/appVersion';
 
 const ONBOARD_KEY = 'medbook_onboarded';
 const NAV_PINNED_KEY = 'mb.nav.pinned';
@@ -55,6 +56,7 @@ function storagePathFromUrl(url) {
 
 export default function App() {
   const { t, isDark } = useTheme();
+  const newVersion = useNewVersionAvailable();
   const [session, setSession]         = useState(null);
   // Detect Supabase's password-recovery redirect (#...&type=recovery in the
   // URL). getSession()/onAuthStateChange below will make `session` truthy
@@ -488,6 +490,17 @@ export default function App() {
     // moved on can't pull them back to it.
   }, []);
 
+  // One entry moved to another system from its own page: out of the old
+  // system's list, onto the top of the new one's.
+  const onMoved = useCallback((updated, fromSystem) => {
+    setEntries(prev => ({
+      ...prev,
+      [fromSystem]: (prev[fromSystem]||[]).filter(e=>e.id!==updated.id),
+      [updated.system]: [updated, ...(prev[updated.system]||[]).filter(e=>e.id!==updated.id)],
+    }));
+    showToast(`Moved to ${updated.system} ✓`);
+  }, [showToast]);
+
   // Field patches for an entry's copies in other systems (DetailView shares
   // AI results across copies); never changes which entry is open.
   const onCopiesUpdated = useCallback((patches) => {
@@ -875,6 +888,19 @@ export default function App() {
         </div>
       )}
 
+      {newVersion && (
+        <div role="status" style={{position:'fixed',left:'50%',transform:'translateX(-50%)',
+          bottom:'max(20px, env(safe-area-inset-bottom))',zIndex:400,display:'flex',alignItems:'center',gap:12,
+          background:t.surface,color:t.text,border:`1px solid ${t.borderStrong}`,borderRadius:RADIUS.lg,
+          padding:'10px 10px 10px 16px',boxShadow:elevation(t,'lg'),fontSize:FONT.size.md,maxWidth:'calc(100vw - 32px)'}}>
+          <span>A new version of MedBook is ready</span>
+          <button type="button" onClick={()=>window.location.reload()} style={{minHeight:40,padding:'0 16px',
+            background:t.accent,color:'#fff',border:'none',fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,cursor:'pointer',flexShrink:0}}>
+            Reload
+          </button>
+        </div>
+      )}
+
       {showOnboard && <Onboarding onDone={()=>{localStorage.setItem(ONBOARD_KEY,'1');setOnboard(false);}} />}
       {showManage  && <ManageSystems systems={userSystems} onSave={handleSaveSystems} onClose={()=>setManage(false)} userId={session.user.id} />}
       {showQuickAdd && <QuickAdd userId={session.user.id} activeSystem={activeSystem} userSystems={userSystems} color={color} onSaved={onSaved} onClose={()=>setQuickAdd(false)} />}
@@ -1113,7 +1139,7 @@ export default function App() {
               )}
 
               {view==='add' && (
-                <AddEntry activeSystem={activeSystem} color={color}
+                <AddEntry key={activeSystem} activeSystem={activeSystem} color={color}
                   userId={session.user.id} onSaved={onSaved}
                   onCancel={()=>returnTo(paths.system(activeSystem))} userSystems={userSystems} />
               )}
@@ -1121,6 +1147,7 @@ export default function App() {
               {view==='detail' && selected && (
                 <DetailView key={selected.id} entry={selected} onBack={backToList}
                   onDeleted={onDeleted} onUpdated={onUpdated} onCopiesUpdated={onCopiesUpdated} userId={session.user.id}
+                  onMoved={onMoved} systemNames={userSystems.map(s=>s.name)}
                   color={userSystems.find(s=>s.name===selected.system)?.color
                     || SYS_COLOR[selected.system] || '#2563eb'}
                   onPrev={()=>navigateEntry(-1)} onNext={()=>navigateEntry(1)}

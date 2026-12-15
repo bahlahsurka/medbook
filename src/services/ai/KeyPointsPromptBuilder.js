@@ -140,6 +140,18 @@ Notice the exact ">41.1C" threshold survives unrounded, "proposed"/"not fully se
 
 Return ONLY the structured JSON the response schema requires — no extra commentary, no markdown fences, nothing outside the schema.`;
 
+// Gemini only gets the Key Points task when Groq (and Mistral) couldn't
+// answer. Left to the shared instructions it wrote bullets that copied
+// whole sentences of the notes (the sourceRef pasted into "text") and drifted
+// back toward the old Key Learning Points / High Yield / Pearls / Red Flags
+// layout. This tightens it to match what Groq produces.
+export const GEMINI_KEY_POINTS_ADDENDUM = `
+
+GEMINI — FOLLOW THESE TOO:
+- Each bullet "text" is a condensed rewrite of at most 20 words. Never copy a sentence from the notes into "text"; the near-verbatim wording belongs only in "sourceRef" (at most 15 words).
+- Aim for 5 to 10 bullets in total, across 2 to 4 sections. Merge related details; drop restatements.
+- Headings name the content (e.g. "Diagnosis", "Management", "Key numbers"). Never use the headings "Key Points", "Key Learning Points", "High Yield", "Clinical Pearls", "Pearls" or "Red Flags" — mark urgency and testability with "emphasis" instead.`;
+
 export function buildKeyPointsPrompt(reviewText) {
   return `Here are the student's review notes. Write the Key Points summary per your instructions.
 

@@ -200,6 +200,7 @@ export default function AppNavigation({ layout, viewportHeight, navOpen, setNavO
             <SystemsExplorer t={t} isDark={isDark} full={layout.explorerFull} width={layout.explorerWidth}
               initialQuery={explorer?.query || ''} stats={stats} activeSystem={activeSystem} inSystem={inSystem}
               onOpenSystem={openSystem} onClose={() => setExplorer(null)} autoFocusSearch={!layout.explorerFull}
+              onManage={onManageSystems ? () => { setExplorer(null); onManageSystems(); } : undefined}
               sheetRef={explorerRef} />
           </div>
         </>
