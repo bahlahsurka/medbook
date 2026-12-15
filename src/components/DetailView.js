@@ -1694,7 +1694,13 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           from the Flashcards card further below — see the Key Points state
           block's own comment on why entries.ai_sections.keyPoints and the
           old six-section fields must each preserve the other on write. */}
+      {/* Key Points and Flashcards share ONE side panel (.mb-e-rail),
+          split by a hairline; Visual Learning follows as its own card.
+          lib/entryLayout.js measures the rail as one block when it decides
+          where the images go. */}
       {entry.notes && AIService.isConfigured() && (
+        <aside className="mb-e-rail" aria-label="Study tools" style={{background:t.surface,border:`1px solid ${t.border}`,
+          borderRadius:RADIUS.lg,padding:`0 ${SPACE.xl}px`,boxShadow:elevation(t,'sm')}}>
         <div className="mb-e-kp"><KeyPointsPanel
           keyPoints={kp?.content || null}
           isStale={kpIsStale}
@@ -1702,23 +1708,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           error={kpErr}
           onGenerate={runKeyPoints}
         /></div>
-      )}
-
-      {/* ---- Visual Learning --------------------------------------------------
-          Prioritized second, right after Key Points, per the Phase 5
-          brief ("prioritize Key Points first, followed by Visual
-          Learning"). Deliberately its OWN card — this never reads or
-          writes entry.ai_sections at all. Gated on entry.notes existing
-          but NOT on AIService.isConfigured() — Visual Learning has its
-          own provider check (VisualizationService.isConfigured(), via the
-          same REACT_APP_AI_ENABLED signal) rather than depending on the
-          AI Analysis service module at all. */}
-      {entry.notes && VisualizationService.isConfigured() && (
-        <div className="mb-e-vl">
-          <VisualLearningPanel entryId={entry.id} notes={entry.notes || ''}
-            collapsible={vizTop} onHasDiagramChange={setVizHasDiagram} />
-        </div>
-      )}
 
       {/* ---- Flashcards (suggestions) ------------------------------------------
           The one piece of the OLD "AI Analysis" card deliberately KEPT, not
@@ -1731,7 +1720,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           writes for "Add to my deck" — only the surrounding presentation
           (this card's own header/labels, and no longer showing the other
           five now-removed sections) changed. */}
-      {entry.notes && AIService.isConfigured() && (
         <div className="mb-detail-card mb-e-fc" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
           boxShadow:elevation(t,'sm')}}>
 
@@ -1848,6 +1836,23 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             )}
           </div>
           </Collapse>
+        </div>
+        </aside>
+      )}
+
+      {/* ---- Visual Learning --------------------------------------------------
+          Prioritized second, right after Key Points, per the Phase 5
+          brief ("prioritize Key Points first, followed by Visual
+          Learning"). Deliberately its OWN card — this never reads or
+          writes entry.ai_sections at all. Gated on entry.notes existing
+          but NOT on AIService.isConfigured() — Visual Learning has its
+          own provider check (VisualizationService.isConfigured(), via the
+          same REACT_APP_AI_ENABLED signal) rather than depending on the
+          AI Analysis service module at all. */}
+      {entry.notes && VisualizationService.isConfigured() && (
+        <div className="mb-e-vl">
+          <VisualLearningPanel entryId={entry.id} notes={entry.notes || ''}
+            collapsible={vizTop} onHasDiagramChange={setVizHasDiagram} />
         </div>
       )}
 

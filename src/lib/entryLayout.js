@@ -165,7 +165,9 @@ function measure(root, count, current, dims) {
   const heightAt = (w) => planEntryGallery(dims, w, maxH, gap).height;
   const viztop = root.classList.contains('mb-entry--viztop');
   const rightH = Array.from(root.children)
-    .filter(el => el.matches('.mb-e-kp, .mb-e-fc') || (!viztop && el.matches('.mb-e-vl')))
+    // Key Points + Flashcards sit together in .mb-e-rail (the separate
+    // .mb-e-kp/.mb-e-fc selectors cover the older two-card layout).
+    .filter(el => el.matches('.mb-e-rail, .mb-e-kp, .mb-e-fc') || (!viztop && el.matches('.mb-e-vl')))
     .reduce((sum, el) => sum + el.offsetHeight + CARD_GAP, 0);
 
   return chooseImageSide({
