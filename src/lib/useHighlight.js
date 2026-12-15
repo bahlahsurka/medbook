@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { adjustHighlights, matchHighlightShortcutEditing, markedTextToHtml } from './highlights';
+import { adjustHighlights, matchHighlightShortcutEditing, markedTextToHtml, toggleRichMarker, isRangeFullyMarked } from './highlights';
 import { inlineTextWithMarks, locateInMarkedText, domPositionAt, planBulletToggleAtSelection } from './bulletList';
 
 /**
@@ -98,9 +98,20 @@ function rebuild(root, notes, highlights, theme, caretAt) {
 export function useHighlight(rootRef, initialHighlights = [], theme) {
   const [highlights, setHighlights] = useState(initialHighlights);
   const [hasSel, setHasSel]         = useState(false);
+  // Whether the selection is already all bold / all underlined (drives the
+  // B and U buttons' pressed state).
+  const [selFmt, setSelFmt]         = useState({ bold: false, underline: false });
 
   const onSelChange = useCallback(() => {
-    setHasSel(!!getEditableSelection(rootRef.current));
+    const root = rootRef.current;
+    const sel = getEditableSelection(root);
+    setHasSel(!!sel);
+    if (!sel) { setSelFmt({ bold: false, underline: false }); return; }
+    const text = inlineTextWithMarks(root);
+    setSelFmt({
+      bold: isRangeFullyMarked(text, sel.start, sel.end, 'bold'),
+      underline: isRangeFullyMarked(text, sel.start, sel.end, 'underline'),
+    });
   }, [rootRef]);
 
   const applyHL = useCallback((color) => {
@@ -155,6 +166,27 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
     return plan.text;
   }, [rootRef, theme, highlights]);
 
+  /**
+   * The B / U buttons: toggles bold or underline on the selected words (the
+   * same toggleRichMarker the view page uses), keeps every highlight on its
+   * words, and re-renders the editor. Returns the new notes text for the
+   * caller to store (null when nothing changed), like toggleBullets.
+   */
+  const toggleRich = useCallback((kind) => {
+    const root = rootRef.current;
+    const sel = getEditableSelection(root);
+    if (!sel) return null;
+    const oldText = inlineTextWithMarks(root);
+    const newText = toggleRichMarker(oldText, sel.start, sel.end, kind);
+    if (newText === oldText) return null;
+    const next = adjustHighlights(oldText, newText, highlights);
+    rebuild(root, newText, next, theme, Math.max(0, sel.end + (newText.length - oldText.length)));
+    setHighlights(next);
+    setHasSel(false);
+    setSelFmt({ bold: false, underline: false });
+    return newText;
+  }, [rootRef, theme, highlights]);
+
   const handleTextChange = useCallback((oldText, newText) => {
     setHighlights(prev => adjustHighlights(oldText, newText, prev));
   }, []);
@@ -171,5 +203,5 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
     if (m.remove) removeHL(); else applyHL(m.color);
   }, [applyHL, removeHL]);
 
-  return { highlights, setHighlights, hasSel, onSelChange, applyHL, removeHL, clearAllHL, toggleBullets, handleTextChange, handleShortcut };
+  return { highlights, setHighlights, hasSel, selFmt, onSelChange, applyHL, removeHL, clearAllHL, toggleBullets, toggleRich, handleTextChange, handleShortcut };
 }

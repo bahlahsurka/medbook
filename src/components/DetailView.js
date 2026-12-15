@@ -1330,7 +1330,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               </button>
               {editHl.highlights.length>0 && <span style={{fontSize:FONT.size.xs,color:t.text4}}>{editHl.highlights.length} highlights</span>}
             </div>
-            {hlEditOn && <HLToolbar onApply={editHl.applyHL} onRemove={editHl.removeHL} onClearAll={editHl.clearAllHL} hasSelection={editHl.hasSel} />}
+            {hlEditOn && <HLToolbar onApply={editHl.applyHL} onRemove={editHl.removeHL} onClearAll={editHl.clearAllHL} hasSelection={editHl.hasSel}
+              onToggleBold={()=>{ const next = editHl.toggleRich('bold'); if (next != null) setEN(next); }}
+              onToggleUnderline={()=>{ const next = editHl.toggleRich('underline'); if (next != null) setEN(next); }}
+              isBold={editHl.selFmt.bold} isUnderline={editHl.selFmt.underline} />}
             <div style={{position:'relative', marginTop:8}}>
               {/* A real contentEditable, not a <textarea> — bold/italic/size
                   show formatted here, live, the moment you paste or type
