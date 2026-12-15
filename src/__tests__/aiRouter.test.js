@@ -79,7 +79,7 @@ describe('Groq answers first, for every feature and every note length', () => {
     expect(seen).toEqual({
       'diagram/100': 'low:8192', 'diagram/800': 'low:16384', 'diagram/3700': 'low:24576',
       'keyPoints/100': 'medium:4096', 'keyPoints/800': 'medium:8192', 'keyPoints/3700': 'medium:12288',
-      'flashcards/3700': 'high:32768', 'recommend/3700': 'low:2048',
+      'flashcards/3700': 'low:4096', 'recommend/3700': 'low:2048',
     });
     expect(Object.keys(GROQ_SETTINGS).sort()).toEqual(Object.keys(FEATURE_LIMITS).sort());
   });
@@ -238,7 +238,7 @@ describe('no raw provider errors for users', () => {
 });
 
 describe('api/analyze.mjs (flashcards) uses the same chain', () => {
-  const SECTIONS = JSON.stringify({ keyLearningPoints: ['a'], highYield: ['b'], clinicalPearls: [], redFlags: [], relatedTopics: [], flashcards: [{ front: 'Q', back: 'A' }] });
+  const SECTIONS = JSON.stringify({ flashcards: [{ front: 'Q', back: 'A' }] });
   const call = async (body) => {
     createClient.mockReturnValue({
       auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
@@ -251,20 +251,22 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
   };
   const notes = '{{lg}}Hyperkalemia{{/lg}}\n• Give calcium gluconate first to stabilize the myocardium.';
 
-  test('Groq answers with its own analysis settings (high reasoning) and the compressed notes', async () => {
+  test('Groq answers with the light flashcards settings and the compressed notes; only flashcards come back', async () => {
     queue.groq.push(() => R.groqOk(SECTIONS));
     const s = notes.indexOf('calcium');
     const { status, body } = await call({ reviewText: notes, highlights: [{ start: s, end: s + 17, color: {} }] });
     expect(status).toBe(200);
-    expect(body).toMatchObject({ provider: 'groq', fallback: false, requestCountToday: 3 });
-    expect(calls[0].body).toMatchObject({ reasoning_effort: 'high', max_completion_tokens: 32768 });
+    expect(body).toMatchObject({ provider: 'groq', fallback: false, requestCountToday: 3, sections: { flashcards: [{ front: 'Q', back: 'A' }] } });
+    expect(Object.keys(body.sections)).toEqual(['flashcards']);
+    expect(calls[0].body).toMatchObject({ reasoning_effort: 'low', max_completion_tokens: 2048 });
+    expect(calls[0].body.messages[0].content).toMatch(/^You write Anki-style flashcards/);
     const groqUser = calls[0].body.messages[1].content;
     expect(groqUser).toContain('## Hyperkalemia\n- Give ==calcium gluconate== first');
     expect(groqUser).toMatch(/^Text wrapped in ==…== is what the student highlighted/);
     expect(groqUser).not.toMatch(/\{\{|•/);
   });
 
-  test('Groq 413 → Mistral (Groq\'s prompt); Mistral busy too → Gemini with its own prompt and schema', async () => {
+  test('Groq 413 → Mistral; Mistral busy too → Gemini, all with the same flashcards prompt', async () => {
     queue.groq.push(R.groq413); queue.mistral.push(() => R.mistralOk(SECTIONS));
     let r = await call({ reviewText: notes });
     expect(r.body).toMatchObject({ provider: 'mistral', fallback: true, fallbackReason: 'groq_too_large' });
@@ -276,7 +278,8 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
     expect(r.body).toMatchObject({ provider: 'gemini', fallback: true, fallbackReason: 'groq_too_large' });
     const gem = calls[2].body;
     expect(gem.generationConfig.responseSchema.type).toBe('OBJECT');
-    expect(gem.systemInstruction.parts[0].text).toMatch(/^You are a senior internal medicine attending/);
+    expect(gem.systemInstruction.parts[0].text).toBe(calls[0].body.messages[0].content);
+    expect(Object.keys(gem.generationConfig.responseSchema.properties)).toEqual(['flashcards']);
   });
 
   test('every provider busy → plain message only', async () => {

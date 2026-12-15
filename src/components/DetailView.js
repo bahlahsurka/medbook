@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { compressImage } from '../lib/imageCompress';
 import { SYS_COLOR, DIFF_COLOR, DIFFICULTY } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, matchHighlightShortcutView, matchRichShortcut, toggleRichMarker,
@@ -9,7 +8,7 @@ import RichRuns from '../lib/RichRuns';
 import { useHighlight, clearRange } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, Z, MOTION, elevation, fs } from '../lib/theme';
 import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, IconPin,
-  IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare, IconCards } from '../lib/icons';
+  IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare, IconCards, IconLayers } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
@@ -23,11 +22,12 @@ import VisualizationService from '../services/visualization';
 import useMediaQuery from '../lib/useMediaQuery';
 import { useAdaptiveImagePlacement, planEntryGallery, entryImageMaxH, GALLERY_GAP } from '../lib/entryLayout';
 import useImageDims from '../lib/useImageDims';
-import AIService, { normalizeSections, isAllEmpty } from '../services/ai';
+import AIService, { normalizeSections } from '../services/ai';
 import { limitsFor } from '../services/ai/PromptBuilder';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
+import { snapshotImage, uploadEntryImage } from '../lib/imageUpload';
 import ImageDropOverlay from './ImageDropOverlay';
 import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
@@ -379,7 +379,7 @@ const ANALYSIS_KEYS = ['keyLearningPoints', 'highYield', 'clinicalPearls', 'redF
 const asAiObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId, color: colorProp,
-  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated }) {
+  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated, onMoved, systemNames = [] }) {
   const { t, isDark } = useTheme();
 
   const inp={display:'block',width:'100%',marginTop:8,background:t.surface2,
@@ -742,7 +742,8 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         ai_provider: AIService.activeProvider(),
       }, ANALYSIS_KEYS);
 
-      setAi(sections);
+      // Only flashcards come back now; the old analysis lists stay as saved.
+      setAi(prev => ({ ...prev, ...sections }));
       setAiDirty(false);
       syncDeckAddedFromDB(sections.flashcards); // a freshly-generated card may already be in the deck
 
@@ -758,8 +759,8 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         count: AIService.getRequestCount(), limits: limitsFor(usedModel),
       });
 
-      if (isAllEmpty(sections)) {
-        setAiNote('The AI found nothing it could support from this Review. Try adding more detail, then Re-analyze.');
+      if (!(sections.flashcards || []).length) {
+        setAiNote('The AI found nothing it could turn into flashcards. Try adding more detail, then generate again.');
       }
     } catch (e) {
       // Entry is untouched on any failure.
@@ -1019,6 +1020,39 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     if (e) showViewErr(`Couldn't update pin: ${e}`);
   };
 
+  // Add images straight to the saved entry, without opening edit mode.
+  const addImgRef = useRef(null);
+  const [addingImgs, setAddingImgs] = useState(0);
+  const addImagesDirect = async (files) => {
+    const list = Array.from(files || []).map(asImageFile).filter(Boolean);
+    if (addImgRef.current) addImgRef.current.value = '';
+    if (!list.length || addingImgs) return;
+    setAddingImgs(list.length);
+    try {
+      const snaps = await Promise.all(list.map(snapshotImage));
+      const urls = await Promise.all(snaps.map(s => uploadEntryImage(userId, s)));
+      const e = await updateDB({ images: [...(entry.images || []), ...urls] });
+      if (e) showViewErr(`Couldn't add the images: ${e}`);
+    } catch (err) { showViewErr(err.message || 'Couldn\'t add the images.'); }
+    finally { setAddingImgs(0); }
+  };
+
+  // Move this one entry to another system (the list's bulk move does many).
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveTarget, setMoveTarget] = useState('');
+  const [movingEntry, setMovingEntry] = useState(false);
+  const moveTargets = systemNames.filter(n => n !== entry.system);
+  const moveEntry = async () => {
+    if (!moveTarget || moveTarget === entry.system || movingEntry) return;
+    const from = entry.system;
+    setMovingEntry(true);
+    const { data, error } = await supabase.from('entries').update({ system: moveTarget }).eq('id', entry.id).select().single();
+    setMovingEntry(false);
+    if (error) { showViewErr(`Couldn't move the entry: ${error.message}`); return; }
+    setMoveOpen(false); setMoveTarget('');
+    onMoved?.(userId ? mergeOutboxIntoRows(userId, 'entry', [data], 'id')[0] : data, from);
+  };
+
   const deleteEntry = async () => {
     if (!window.confirm('Delete this entry?')) return;
     setDel(true);
@@ -1050,28 +1084,18 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setTimeout(()=>{ win.print(); win.onafterprint=()=>win.close(); },600);
   };
 
+  // Each image is copied into memory as it's added (see lib/imageUpload.js).
   const loadNewImgs = files => {
     Array.from(files || []).map(asImageFile).filter(Boolean).forEach(f => {
-      const r = new FileReader();
-      r.onload = e => setNI(p=>[...p,{preview:e.target.result,file:f}]);
-      r.readAsDataURL(f);
+      snapshotImage(f).then(img => setNI(p=>[...p,img]))
+        .catch(() => setErr('Could not read that image. Try adding it again'));
     });
   };
   // While editing, image files dropped anywhere on the screen are added
   // (see lib/imageInput.js).
   const editDrop = useImageDrop(loadNewImgs, { enabled: editing && !saving });
 
-  const uploadImg = async img => {
-    // Downscale/compress BEFORE upload — see imageCompress.js's own header
-    // comment for why (this same file gets reused everywhere the entry's
-    // images are displayed, including small list/edit-mode thumbnails).
-    const uploadFile = await compressImage(img.file);
-    const ext = uploadFile.name.split('.').pop()||'jpg';
-    const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-    const {error} = await supabase.storage.from('entry-images').upload(path,uploadFile,{contentType:uploadFile.type});
-    if (error) throw error;
-    return supabase.storage.from('entry-images').getPublicUrl(path).data.publicUrl;
-  };
+  const uploadImg = img => uploadEntryImage(userId, img);
 
   // View-mode DOM-based highlight. useCallback (not a plain function like
   // the rest of this file's handlers) so the keyboard-shortcut effect below
@@ -1553,6 +1577,16 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             onClick={openEdit} />
           {entry.notes && <HighlightToggle t={t} on={hlViewOn} onClick={()=>setHVOn(p=>!p)} />}
           <span style={{flex:1}} />
+          <ActionButton t={t} tone="neutral" label={addingImgs ? `Adding ${addingImgs} image${addingImgs > 1 ? 's' : ''}…` : 'Add images'}
+            onClick={() => addImgRef.current?.click()} disabled={!!addingImgs}
+            icon={addingImgs
+              ? <span style={{display:'inline-block',width:14,height:14,border:`2px solid ${t.border}`,
+                  borderTop:`2px solid ${t.accent}`,borderRadius:RADIUS.circle,animation:'medbook-spin .7s linear infinite'}} />
+              : <IconImages size={17} />} />
+          {onMoved && moveTargets.length > 0 && (
+            <ActionButton t={t} tone={moveOpen ? 'accent' : 'neutral'} icon={<IconLayers size={17} />}
+              label="Move to another system" onClick={() => setMoveOpen(o => !o)} />
+          )}
           <ActionButton t={t} tone={entry.pinned?'warn':'neutral'} icon={<IconPin size={17} />}
             label={entry.pinned?'Unpin entry':'Pin entry'} onClick={togglePin} />
           <ActionButton t={t} tone="neutral" icon={<IconShare size={17} />} label="Share entry"
@@ -1567,6 +1601,30 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                   animation:'medbook-spin .7s linear infinite'}} />
               : <IconTrash size={17} />} />
         </div>
+        <input ref={addImgRef} type="file" accept="image/*" multiple style={{display:'none'}}
+          onChange={e => addImagesDirect(e.target.files)} />
+
+        {moveOpen && (
+          <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:SPACE.md,
+            padding:'10px 12px',background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.md}}>
+            <span style={{fontSize:FONT.size.md,color:t.text2}}>Move to</span>
+            <select value={moveTarget} onChange={e => setMoveTarget(e.target.value)} aria-label="System to move this entry to"
+              style={{flex:'1 1 180px',minWidth:0,minHeight:40,padding:'0 12px',fontSize:fs(16),color:t.text,
+                background:t.surface,border:`1px solid ${t.borderStrong}`,borderRadius:RADIUS.sm,fontFamily:'inherit'}}>
+              <option value="" disabled>Choose a system…</option>
+              {moveTargets.map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <button type="button" onClick={moveEntry} disabled={!moveTarget || movingEntry} style={{minHeight:40,padding:'0 16px',
+              background:t.accent,color:'#fff',border:'none',fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,
+              cursor:(!moveTarget||movingEntry)?'not-allowed':'pointer',opacity:(!moveTarget||movingEntry)?.6:1}}>
+              {movingEntry ? 'Moving…' : 'Move'}
+            </button>
+            <button type="button" onClick={() => { setMoveOpen(false); setMoveTarget(''); }} style={{minHeight:40,padding:'0 14px',
+              background:'transparent',color:t.text3,border:`1px solid ${t.border}`,fontSize:FONT.size.md,cursor:'pointer'}}>
+              Cancel
+            </button>
+          </div>
+        )}
 
         {entry.notes && (
           <>

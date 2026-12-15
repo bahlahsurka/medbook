@@ -22,20 +22,17 @@
 // provider errors and which provider served each request go to the logs.
 
 import { createClient } from '@supabase/supabase-js';
+import { limitsFor } from '../src/services/ai/PromptBuilder.js';
 import {
-  buildAnalysisPrompt, buildSectionPrompt,
-  buildGroqAnalysisPrompt, buildGroqSectionPrompt,
-  GROQ_SYSTEM_INSTRUCTION, GROQ_RESPONSE_SCHEMA, SYSTEM_INSTRUCTION, RESPONSE_SCHEMA,
-  limitsFor,
-} from '../src/services/ai/PromptBuilder.js';
-import { parseAnalysis } from '../src/services/ai/ResponseParser.js';
+  FLASHCARDS_SYSTEM_INSTRUCTION, FLASHCARDS_SCHEMA, buildFlashcardsPrompt, flashcardTarget, parseFlashcards,
+} from '../src/services/ai/FlashcardsPromptBuilder.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 
 const USER_MESSAGE_FOR_KIND = {
   // Never a provider's own error text — aiRouter.js logs that server-side.
-  invalid_output: 'The AI had trouble structuring this analysis. Please try again.',
-  api: 'Something went wrong analysing this Review. Please try again.',
+  invalid_output: 'The AI had trouble writing flashcards for this one. Please try again.',
+  api: 'Something went wrong generating flashcards. Please try again.',
   config: 'AI analysis isn’t set up yet.',
 };
 
@@ -53,47 +50,38 @@ export default async function handler(req, res) {
   const { data: { user }, error: authErr } = await anonClient.auth.getUser(accessToken);
   if (authErr || !user) return res.status(401).json({ error: 'Invalid or expired session' });
 
-  const { reviewText, sectionKey, highlights } = req.body || {};
+  const { reviewText, highlights } = req.body || {};
   const text = String(reviewText || '').trim();
-  if (!text) return res.status(400).json({ error: 'There is nothing in the Review to analyse yet.' });
-  // Same 40-char floor services/ai/index.js enforced client-side before this
-  // moved server-side — kept here too (never trust the network), and only
-  // for a full analysis; a single-section re-roll re-sends the same review
-  // text, which has already cleared this bar once.
-  if (!sectionKey && text.length < 40) {
-    return res.status(400).json({ error: 'The Review is too short to analyse meaningfully. Write a bit more first.' });
+  if (!text) return res.status(400).json({ error: 'There is nothing in the Review to make flashcards from yet.' });
+  if (text.length < 40) {
+    return res.status(400).json({ error: 'The Review is too short to make flashcards from. Write a bit more first.' });
   }
 
-  // The AI gets the compressed Review (headings/bullets/bold kept, the
-  // student's highlights as ==…==). `highlights` are offsets into the exact
-  // reviewText sent, as stored with the entry.
+  // Flashcards only (FlashcardsPromptBuilder.js): one short prompt for every
+  // provider, a card count scaled to the note, near-duplicates removed. The
+  // AI gets the compressed Review (headings/bullets/bold kept, highlights as
+  // ==…==); `highlights` are offsets into the exact reviewText sent.
   const aiText = compressNotesForAI(String(reviewText || ''), Array.isArray(highlights) ? highlights : []);
-  // Groq and Mistral get the richer, more explicit prompt; Gemini
-  // keeps its original prompt and its own schema dialect — see
-  // PromptBuilder.js.
-  const groqPrompt = sectionKey ? buildGroqSectionPrompt(aiText, sectionKey) : buildGroqAnalysisPrompt(aiText);
-  const geminiPrompt = sectionKey ? buildSectionPrompt(aiText, sectionKey) : buildAnalysisPrompt(aiText);
+  const target = flashcardTarget(text.length);
 
-  let sections, provider, model, fallback, fallbackReason;
+  let flashcards, provider, model, fallback, fallbackReason;
   try {
-    ({ value: sections, provider, model, fallback, fallbackReason } = await runAI({
+    ({ value: flashcards, provider, model, fallback, fallbackReason } = await runAI({
       feature: 'flashcards',
-      label: sectionKey ? `flashcards/${sectionKey}` : 'flashcards',
+      label: 'flashcards',
       longNote: text.length > LONG_NOTE_CHARS,
+      noteChars: text.length,
       task: {
-        systemInstruction: GROQ_SYSTEM_INSTRUCTION,
-        prompt: withHighlightInstruction(groqPrompt, aiText),
-        responseSchema: GROQ_RESPONSE_SCHEMA,
-        schemaName: 'medbook_review_analysis',
+        systemInstruction: FLASHCARDS_SYSTEM_INSTRUCTION,
+        prompt: withHighlightInstruction(buildFlashcardsPrompt(aiText, target), aiText),
+        responseSchema: FLASHCARDS_SCHEMA,
+        schemaName: 'medbook_flashcards',
       },
-      tasks: {
-        gemini: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          prompt: withHighlightInstruction(geminiPrompt, aiText),
-          geminiSchema: RESPONSE_SCHEMA,
-        },
+      parse: (raw) => {
+        const cards = parseFlashcards(raw, target + 2);
+        if (!cards.length) { const e = new Error('No usable flashcards'); e.kind = 'invalid_output'; throw e; }
+        return cards;
       },
-      parse: (raw) => parseAnalysis(raw),
     }));
   } catch (e) {
     if (e instanceof AIRouteError) {
@@ -101,10 +89,8 @@ export default async function handler(req, res) {
     }
     throw e;
   }
+  const sections = { flashcards };
 
-  // ---- 4. Durable, cross-user daily usage count for the provider that
-  //         actually answered — the client's own session count can't mean
-  //         anything for a quota shared across every MedBook user. ----
   let requestCountToday = null;
   try {
     const db = createClient(

@@ -25,7 +25,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
-import { buildKeyPointsPrompt, KEY_POINTS_SYSTEM_INSTRUCTION, GROQ_KEY_POINTS_SCHEMA } from '../src/services/ai/KeyPointsPromptBuilder.js';
+import { buildKeyPointsPrompt, KEY_POINTS_SYSTEM_INSTRUCTION, GROQ_KEY_POINTS_SCHEMA, GEMINI_KEY_POINTS_ADDENDUM } from '../src/services/ai/KeyPointsPromptBuilder.js';
 import { validateKeyPoints } from '../src/services/ai/KeyPointsValidator.js';
 import { checkKeyPointsFidelity } from '../src/services/ai/keyPointsFidelity.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
@@ -100,6 +100,8 @@ export default async function handler(req, res) {
         responseSchema: GROQ_KEY_POINTS_SCHEMA,
         schemaName: 'medbook_key_points',
       },
+      // Same task for Gemini, plus its brevity/heading rules (see the addendum's comment).
+      tasks: { gemini: { systemInstruction: KEY_POINTS_SYSTEM_INSTRUCTION + GEMINI_KEY_POINTS_ADDENDUM } },
       parse: (raw) => validateKeyPoints(raw),
     });
     ({ value: keyPoints, provider, model } = result);
