@@ -488,6 +488,17 @@ export default function App() {
     // moved on can't pull them back to it.
   }, []);
 
+  // One entry moved to another system from its own page: out of the old
+  // system's list, onto the top of the new one's.
+  const onMoved = useCallback((updated, fromSystem) => {
+    setEntries(prev => ({
+      ...prev,
+      [fromSystem]: (prev[fromSystem]||[]).filter(e=>e.id!==updated.id),
+      [updated.system]: [updated, ...(prev[updated.system]||[]).filter(e=>e.id!==updated.id)],
+    }));
+    showToast(`Moved to ${updated.system} ✓`);
+  }, [showToast]);
+
   // Field patches for an entry's copies in other systems (DetailView shares
   // AI results across copies); never changes which entry is open.
   const onCopiesUpdated = useCallback((patches) => {
@@ -1121,6 +1132,7 @@ export default function App() {
               {view==='detail' && selected && (
                 <DetailView key={selected.id} entry={selected} onBack={backToList}
                   onDeleted={onDeleted} onUpdated={onUpdated} onCopiesUpdated={onCopiesUpdated} userId={session.user.id}
+                  onMoved={onMoved} systemNames={userSystems.map(s=>s.name)}
                   color={userSystems.find(s=>s.name===selected.system)?.color
                     || SYS_COLOR[selected.system] || '#2563eb'}
                   onPrev={()=>navigateEntry(-1)} onNext={()=>navigateEntry(1)}
