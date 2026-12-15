@@ -39,6 +39,7 @@ import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
 import ClearInputButton from './components/ClearInputButton';
+import { useNewVersionAvailable } from './lib/appVersion';
 
 const ONBOARD_KEY = 'medbook_onboarded';
 const NAV_PINNED_KEY = 'mb.nav.pinned';
@@ -55,6 +56,7 @@ function storagePathFromUrl(url) {
 
 export default function App() {
   const { t, isDark } = useTheme();
+  const newVersion = useNewVersionAvailable();
   const [session, setSession]         = useState(null);
   // Detect Supabase's password-recovery redirect (#...&type=recovery in the
   // URL). getSession()/onAuthStateChange below will make `session` truthy
@@ -872,6 +874,19 @@ export default function App() {
           animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}`,
           maxWidth:'calc(100vw - 40px)'}}>
           {toast.msg}
+        </div>
+      )}
+
+      {newVersion && (
+        <div role="status" style={{position:'fixed',left:'50%',transform:'translateX(-50%)',
+          bottom:'max(20px, env(safe-area-inset-bottom))',zIndex:400,display:'flex',alignItems:'center',gap:12,
+          background:t.surface,color:t.text,border:`1px solid ${t.borderStrong}`,borderRadius:RADIUS.lg,
+          padding:'10px 10px 10px 16px',boxShadow:elevation(t,'lg'),fontSize:FONT.size.md,maxWidth:'calc(100vw - 32px)'}}>
+          <span>A new version of MedBook is ready</span>
+          <button type="button" onClick={()=>window.location.reload()} style={{minHeight:40,padding:'0 16px',
+            background:t.accent,color:'#fff',border:'none',fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,cursor:'pointer',flexShrink:0}}>
+            Reload
+          </button>
         </div>
       )}
 

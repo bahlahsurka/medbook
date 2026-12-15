@@ -2,7 +2,7 @@
 // retry on dropped connections (lib/imageUpload.js).
 const mockUpload = jest.fn();
 jest.mock('../lib/supabase', () => ({
-  supabase: { storage: { from: () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'tok' } } }) }, storage: { from: () => ({
     upload: (...a) => mockUpload(...a),
     getPublicUrl: (path) => ({ data: { publicUrl: `https://cdn.example/${path}` } }),
   }) } },
@@ -11,12 +11,12 @@ jest.mock('../lib/imageCompress', () => ({ compressImage: async (f) => f }));
 
 const { snapshotImage, uploadEntryImage, dataUrlToFile } = require('../lib/imageUpload');
 const { loadDraftImages, saveDraftImages } = require('../lib/draftImages');
-const NO_WAIT = { retryDelays: [0, 0] };
+const NO_WAIT = { retryDelays: [0, 0], serverDelays: [0, 0] };
 // An attachment as the screens hold it: the image as a data: URL ("abc").
 const img = () => ({ preview: 'data:image/png;base64,YWJj', name: 'shot.png', type: 'image/png' });
 const readText = (blob) => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsText(blob); });
 
-beforeEach(() => mockUpload.mockReset());
+beforeEach(() => { mockUpload.mockReset(); global.fetch = jest.fn(); });
 
 test('snapshotImage reads the picked file once into a data: URL attachment', async () => {
   const a = await snapshotImage(new File(['abc'], 'shot.png', { type: 'image/png' }));
@@ -70,8 +70,22 @@ test('a server error is not retried', async () => {
   expect(mockUpload).toHaveBeenCalledTimes(1);
 });
 
-test('three dropped connections end with a clear message', async () => {
+test('when the direct upload keeps failing, the image goes through the server as base64 JSON', async () => {
   mockUpload.mockResolvedValue({ error: { message: 'Failed to fetch' } });
-  await expect(uploadEntryImage('u1', img(), NO_WAIT)).rejects.toThrow(/no connection to the server/);
+  global.fetch.mockResolvedValue({ ok: true, json: async () => ({ publicUrl: 'https://cdn.example/via-server.png' }) });
+  await expect(uploadEntryImage('u1', img(), NO_WAIT)).resolves.toBe('https://cdn.example/via-server.png');
   expect(mockUpload).toHaveBeenCalledTimes(3);
+  const [url, init] = global.fetch.mock.calls[0];
+  expect(url).toBe('/api/entry-image-upload');
+  expect(init.headers.Authorization).toBe('Bearer tok');
+  const body = JSON.parse(init.body);
+  expect(body).toMatchObject({ contentType: 'image/png', data: 'YWJj', directError: 'Failed to fetch' });
+  expect(body.path).toBe(mockUpload.mock.calls[0][0]);   // same path as the direct attempts
+});
+
+test('if the server route fails too, the message is clear', async () => {
+  mockUpload.mockResolvedValue({ error: { message: 'Failed to fetch' } });
+  global.fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+  await expect(uploadEntryImage('u1', img(), NO_WAIT)).rejects.toThrow(/no connection to the server/);
+  expect(global.fetch).toHaveBeenCalledTimes(2);
 });
