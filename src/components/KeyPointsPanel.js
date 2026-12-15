@@ -49,16 +49,16 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
           onClick={() => hasContent && setCollapsed(c => !c)}
           aria-expanded={hasContent ? !collapsed : undefined}
           disabled={!hasContent}
-          style={{ fontSize: FONT.size.micro, color: t.text4, letterSpacing: .8, fontWeight: FONT.weight.semibold,
-            textTransform: 'uppercase', flex: 1, display: 'flex', alignItems: 'center', gap: 7, minHeight: 32,
+          style={{ fontSize: FONT.size.md, color: t.text2, fontWeight: FONT.weight.semibold,
+            flex: 1, display: 'flex', alignItems: 'center', gap: 8, minHeight: 32,
             background: 'none', border: 'none', padding: 0, fontFamily: 'Inter,sans-serif', textAlign: 'left',
             cursor: hasContent ? 'pointer' : 'default', userSelect: 'none' }}>
-          <IconBrainSpark size={13} style={{ color: t.text4, flexShrink: 0 }} /> Key Points
+          <IconBrainSpark size={16} style={{ color: t.text3, flexShrink: 0 }} /> Key points
           {hasContent && collapsed && (
-            <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.medium }}>· {bullets.length}</span>
+            <span style={{ color: t.text4, fontWeight: FONT.weight.medium }}>· {bullets.length}</span>
           )}
           {hasContent && collapsed && redFlags > 0 && (
-            <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.semibold, color: t.danger,
+            <span style={{ fontWeight: FONT.weight.semibold, color: t.danger,
               display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: t.danger }} />
               {redFlags} red flag{redFlags !== 1 ? 's' : ''}
