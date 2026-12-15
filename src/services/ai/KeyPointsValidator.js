@@ -65,9 +65,14 @@ export function validateKeyPoints(rawText) {
   if (!Array.isArray(obj.sections)) throw new KeyPointsValidationError('Key Points is missing its sections.');
   if (obj.sections.length === 0) throw new KeyPointsValidationError('Key Points has no sections — nothing usable was generated.');
 
+  // A stray null/string in the sections array (seen in production from a
+  // truncated Groq answer) carries no content, so it is dropped rather than
+  // failing every good section with it. Real sections stay fully checked.
+  const realSections = obj.sections.filter(s => s && typeof s === 'object' && !Array.isArray(s));
+  if (realSections.length === 0) throw new KeyPointsValidationError('Key Points has no sections — nothing usable was generated.');
+
   let totalBullets = 0;
-  const sections = obj.sections.map((s, i) => {
-    if (!s || typeof s !== 'object') throw new KeyPointsValidationError(`Section at index ${i} is malformed.`);
+  const sections = realSections.map((s, i) => {
     if (!nonEmptyString(s.heading)) throw new KeyPointsValidationError(`Section at index ${i} is missing a heading.`);
     if (!Array.isArray(s.bullets) || s.bullets.length === 0) {
       throw new KeyPointsValidationError(`Section "${s.heading}" has no bullets.`);

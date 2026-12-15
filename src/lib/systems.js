@@ -37,7 +37,7 @@ export async function loadSystems(userId) {
       .from('user_systems')
       .select('systems')
       .eq('user_id', userId)
-      .single();
+      .maybeSingle(); // a new user has no row yet: no 406, same fallback
     if (error || !data || !data.systems?.length) return DEFAULT_SYSTEMS;
     return data.systems;
   } catch { return DEFAULT_SYSTEMS; }

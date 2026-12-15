@@ -73,6 +73,16 @@ describe('validateKeyPoints — structural rejections', () => {
     expect(() => validateKeyPoints(raw(validKeyPoints({ sections: [] })))).toThrow(/no sections/i);
   });
 
+  test('drops a null or string entry in sections and keeps the real ones', () => {
+    const kp = validKeyPoints(); kp.sections = [kp.sections[0], null, 'Management', kp.sections[1]];
+    const out = validateKeyPoints(raw(kp));
+    expect(out.sections.map(s => s.heading)).toEqual(['Clinical triad & timing', 'Management']);
+  });
+
+  test('rejects sections that are all non-objects', () => {
+    expect(() => validateKeyPoints(raw(validKeyPoints({ sections: [null, 'x'] })))).toThrow(KeyPointsValidationError);
+  });
+
   test('rejects a section missing its heading', () => {
     const kp = validKeyPoints();
     delete kp.sections[0].heading;
