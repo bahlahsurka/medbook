@@ -116,7 +116,7 @@ scenario('System-wise Review',
     root.render(<ThemeProvider><SystemReview system="Cardiology" entries={[A, B]} color="#2563eb"
       onReviewed={onReviewed} onClose={() => {}} userId="u1" /></ThemeProvider>);
   }),
-  () => (container.textContent.match(/(\d+) \/ (\d+)/) || [])[0]);
+  () => { const m = container.textContent.match(/(\d+) of (\d+)/); return m ? `${m[1]} / ${m[2]}` : undefined; }); // shown as "N of M"
 
 scenario('Review Queue',
   (onReviewed) => act(() => {

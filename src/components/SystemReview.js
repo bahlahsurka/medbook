@@ -482,7 +482,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
 
   // No entries at all in this system
   if (entries.length === 0) return (
-    <div className="mb-scrim" style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
+    <div className="mb-scrim mb-sr-overlay" style={{position:'fixed',inset:0,background:t.overlay,zIndex:300,
       display:'flex',alignItems:'center',justifyContent:'center',padding:16,fontFamily:'Inter,sans-serif'}}>
       <div className="mb-dialog" style={{background:t.surface,borderRadius:20,padding:32,maxWidth:440,width:'100%',textAlign:'center',boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
         <div style={{fontSize:fs(40),marginBottom:12}}>📋</div>
@@ -587,6 +587,13 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     .mb-sr-btn:hover:not(:disabled) { filter: brightness(0.97); }
     body.medbook-dark .mb-sr-btn:hover:not(:disabled) { filter: brightness(1.15); }
     .mb-sr-btn:active:not(:disabled) { transform: scale(0.96); }
+    @media (pointer: coarse) { .mb-sr-btn { min-height: 44px; min-width: 44px; } }
+    /* Phones: a full-screen study sheet instead of a floating modal. */
+    @media (max-width: 767px) {
+      .mb-sr-overlay { padding: 0 !important; }
+      .mb-sr-sheet { max-width: none !important; max-height: none !important; height: 100dvh; border-radius: 0 !important;
+        padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+    }
     .mb-sr-content { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.xl}px; align-items:start; }
     @media (min-width:${BREAKPOINT.tablet}px) {
       .mb-sr-content.has-side { grid-template-columns:minmax(0,1fr) 280px; gap:${SPACE.xl2}px; }
@@ -642,7 +649,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
       {/* Wider than before (900 vs the old 580) — room for the card +
           supporting column, same two-column study surface ReviewQueue.js
           uses, just presented as a focused modal instead of a full page. */}
-      <div className={showSide && cardHasImages ? 'mb-sr-wide' : undefined} style={{background:t.surface,borderRadius:RADIUS.xl2,width:'100%',maxWidth:900,
+      <div className={`mb-sr-sheet${showSide && cardHasImages ? ' mb-sr-wide' : ''}`} style={{background:t.surface,borderRadius:RADIUS.xl2,width:'100%',maxWidth:900,
         maxHeight:'92vh',display:'flex',flexDirection:'column',
         boxShadow:`0 8px 32px ${t.shadowStrong}`}}>
 
@@ -650,31 +657,30 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
             bar below for "how far am I" rather than restating it in text. */}
         <div style={{padding:`${SPACE.lg}px ${SPACE.xl}px ${SPACE.md}px`,
           display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
-          <div>
-            <div style={{fontSize:FONT.size.md,fontWeight:FONT.weight.bold,color:t.text}}>
-              Reviewing: <span style={{color}}>{system}</span>
-            </div>
-            <div style={{fontSize:FONT.size.xs,color:t.text4,marginTop:2}}>
-              {idx+1} / {total}
-            </div>
+          <div style={{display:'flex',alignItems:'center',gap:8,minWidth:0}}>
+            <span aria-hidden style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
+            <span style={{fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,color:t.text,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{system}</span>
           </div>
           <div style={{display:'flex',alignItems:'center',gap:6}}>
+          <span style={{fontSize:FONT.size.sm,color:t.text3,fontVariantNumeric:'tabular-nums',marginRight:6}}>
+            <strong style={{color:t.text,fontWeight:FONT.weight.semibold}}>{idx+1}</strong> of {total}
+          </span>
           <button className="mb-sr-btn" onClick={goPrev} disabled={idx===0} title="Previous card" aria-label="Previous card"
-            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.sm,opacity:idx===0?.4:1,
-            width:30,height:30,cursor:idx===0?'default':'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
+            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.circle,opacity:idx===0?.4:1,
+            width:36,height:36,cursor:idx===0?'default':'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
             <IconChevronLeft size={14} />
           </button>
           <button className="mb-sr-btn" onClick={()=>setEnded(true)} title="End session" aria-label="End session"
-            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.sm,
-            width:30,height:30,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
+            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.circle,
+            width:36,height:36,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
             <IconX size={14} />
           </button>
           </div>
         </div>
 
         {/* Progress bar */}
-        <div style={{height:4,background:t.surface3,flexShrink:0,margin:`0 ${SPACE.xl}px`,
-          borderRadius:RADIUS.sm,overflow:'hidden',width:`calc(100% - ${SPACE.xl*2}px)`}}>
+        <div style={{height:6,background:t.surface3,flexShrink:0,margin:`0 ${SPACE.xl}px`,
+          borderRadius:3,overflow:'hidden',width:`calc(100% - ${SPACE.xl*2}px)`}}>
           <div style={{height:'100%',background:color,width:`${progress}%`,
             transition:`width ${MOTION.slow} ${MOTION.ease}`}} />
         </div>
@@ -687,18 +693,13 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
           <div className={`mb-sr-content${showSide?' has-side':''}${showSide && cardHasImages?' has-images':''}`}>
             <div className="mb-sr-card-col" style={showSide?undefined:{maxWidth:620,margin:'0 auto',width:'100%'}}>
 
-              {/* Card — the same colour-tinted wash + colour-matched glow
-                  shadow treatment as ReviewQueue.js's card, instead of a
-                  flat bordered rectangle. */}
-              <div key={idx} style={{
-                background:`linear-gradient(180deg, ${color}12 0%, ${t.surface} 180px)`,
-                border:`1px solid ${t.border}`, borderRadius:RADIUS.xl2, padding:SPACE.xl,
-                boxShadow:`0 20px 40px -18px ${color}45, ${elevation(t,'sm')}`, marginBottom:SPACE.md }}>
+              {/* The question sits straight on the study sheet — no card
+                  inside the card. It fades in per card. */}
+              <div key={idx} className="mb-reveal" style={{ padding:`${SPACE.sm}px 0`, marginBottom:SPACE.md }}>
 
                 <div style={{display:'flex',gap:8,marginBottom:SPACE.lg,flexWrap:'wrap',alignItems:'center'}}>
                   <span style={{width:7,height:7,borderRadius:RADIUS.circle,background:dc,flexShrink:0}} />
-                  <span style={{fontSize:FONT.size.xs,fontWeight:FONT.weight.bold,letterSpacing:.6,
-                    textTransform:'uppercase',color:dc}}>{card.difficulty}</span>
+                  <span style={{fontSize:FONT.size.sm,fontWeight:FONT.weight.semibold,color:dc}}>{card.difficulty}</span>
                   {card.review_count>0 && (
                     <span style={{fontSize:FONT.size.xs,color:t.text4}}>· Reviewed {card.review_count}×</span>
                   )}
@@ -710,14 +711,15 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
                   )}
                 </div>
 
-                <div style={{fontSize:FONT.size.xl,fontWeight:FONT.weight.bold,color:t.text,lineHeight:1.4,marginBottom:SPACE.xl}}>
+                <div style={{fontSize:'calc(clamp(22px, 2.6vw, 30px) * var(--mb-fs, 1))',fontWeight:FONT.weight.semibold,color:t.text,
+                  lineHeight:1.25,letterSpacing:'-0.01em',marginBottom:SPACE.xl}}>
                   {card.title}
                 </div>
 
                 {!flipped ? (
                   <button className="mb-sr-btn" onClick={()=>setFlipped(true)} style={{width:'100%',
-                    background:t.surface2,border:`2px solid ${t.borderStrong}`,borderRadius:RADIUS.pill,
-                    padding:16,fontSize:FONT.size.md,color:t.text3,cursor:'pointer',
+                    background:t.surface2,border:`1px solid ${t.borderStrong}`,borderRadius:RADIUS.pill,
+                    padding:16,minHeight:56,fontSize:FONT.size.md,color:t.text2,cursor:'pointer',
                     fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif'}}>
                     Tap to reveal <span style={{opacity:.7,fontWeight:FONT.weight.regular}}>· Space</span>
                   </button>
@@ -748,8 +750,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
               <div className="mb-sr-side-col">
                 {cardHasImages && (
                   <div style={{marginBottom: cardHasKeyPoints ? SPACE.xl : 0}}>
-                    <div style={{fontSize:FONT.size.xs,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.bold,
-                      textTransform:'uppercase',marginBottom:10}}>
+                    <div style={{fontSize:FONT.size.md,color:t.text2,fontWeight:FONT.weight.semibold,marginBottom:SPACE.md}}>
                       Images
                     </div>
                     <div style={{display:'flex',flexDirection:'column',gap:12}}>
@@ -771,8 +772,8 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
               and a long one keeps the buttons reachable without hunting. */}
           {flipped ? (
             <div className="mb-sr-ratingbar" style={{position:'sticky',bottom:0,background:t.surface,marginTop:SPACE.lg}}>
-              <div style={{fontSize:FONT.size.xs,color:t.text4,fontWeight:FONT.weight.semibold,
-                textAlign:'center',marginBottom:SPACE.sm+2,letterSpacing:.4}}>
+              <div style={{fontSize:FONT.size.sm,color:t.text3,fontWeight:FONT.weight.medium,
+                textAlign:'center',marginBottom:SPACE.md}}>
                 How well did you know this?
               </div>
               <RatingStrip onRate={rate} intervals={previews} showHints />
