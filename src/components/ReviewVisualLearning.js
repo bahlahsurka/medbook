@@ -114,7 +114,7 @@ export function ReviewVisualLearningDrawer({ entryId, entryTitle, entryNotes, on
           borderBottom: `1px solid ${t.border}`, flexShrink: 0 }}>
           <IconNetwork size={15} style={{ color: t.text3, flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: FONT.size.micro, color: t.text4, letterSpacing: .8, fontWeight: FONT.weight.semibold, textTransform: 'uppercase' }}>
+            <div style={{ fontSize: FONT.size.sm, color: t.text3, fontWeight: FONT.weight.medium }}>
               Visual Learning
             </div>
             {entryTitle && (

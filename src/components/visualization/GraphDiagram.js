@@ -220,9 +220,11 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
         proOptions={{ hideAttribution: true }}
         forceColorMode={isDark ? 'dark' : 'light'}
       >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color={t.border} />
+        {/* Graph paper: a fine grid with a stronger line every fifth square. */}
+        <Background id="mb-grid-minor" variant={BackgroundVariant.Lines} gap={20} lineWidth={0.5} color={isDark ? 'rgba(255,255,255,.045)' : 'rgba(17,24,39,.05)'} />
+        <Background id="mb-grid-major" variant={BackgroundVariant.Lines} gap={100} lineWidth={0.75} color={isDark ? 'rgba(255,255,255,.07)' : 'rgba(17,24,39,.08)'} />
         {partial && roomForMiniMap && (
-          <MiniMap pannable zoomable position="bottom-right" style={{ width: 132, height: 88, background: t.surface }}
+          <MiniMap pannable zoomable position="top-right" style={{ width: 132, height: 88, background: t.surface }}
             nodeColor={n => n.data?.style?.rule || n.data?.style?.border || t.borderStrong}
             nodeStrokeWidth={0} maskColor={isDark ? 'rgba(0,0,0,.55)' : 'rgba(238,240,243,.72)'} />
         )}
@@ -232,7 +234,7 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
       {partial && !explored && shown && (
         <div className="mb-viz-fade" style={{
           position: 'absolute', zIndex: 4, pointerEvents: 'none',
-          ...((size?.width || 0) < 560 ? { top: 56, left: SPACE.md } : { top: SPACE.md + 8, right: SPACE.md }),
+          top: SPACE.md, left: '50%', transform: 'translateX(-50%)',
           fontSize: FONT.size.micro, color: t.text3, background: t.surface, border: `1px solid ${t.border}`,
           borderRadius: RADIUS.pill, padding: '3px 10px', whiteSpace: 'nowrap', fontFamily: 'Inter,sans-serif',
         }}>

@@ -25,14 +25,12 @@ function Marker({ category, color, size = 7, lineHeight }) {
 
 function treatment(t, category) {
   switch (category) {
-    case 'red_flag': return { accent: t.danger, tint: t.dangerBg, border: t.dangerBorder, headline: t.text };
-    case 'number': return { accent: t.warn, tint: t.warnBg, border: t.warnBorder, headline: t.text };
-    case 'pearl': return { accent: t.ok, tint: t.okBg, border: t.okBorder, headline: t.text };
-    default: return { accent: t.accent, tint: t.navActiveBg, border: t.navActiveBorder, headline: t.text };
+    case 'red_flag': return { accent: t.danger, tint: t.dangerBg, border: t.dangerBorder, headline: t.text, tag: 'Red flag' };
+    case 'number': return { accent: t.warn, tint: t.warnBg, border: t.warnBorder, headline: t.text, tag: 'Number' };
+    case 'pearl': return { accent: t.ok, tint: t.okBg, border: t.okBorder, headline: t.text, tag: 'Pearl' };
+    default: return { accent: t.accent, tint: t.navActiveBg, border: t.navActiveBorder, headline: t.text, tag: 'Key point' };
   }
 }
-
-const over = (tint, base) => `linear-gradient(${tint}, ${tint}), ${base}`;
 
 const GRID_CSS = `
   .mb-vs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
@@ -42,8 +40,8 @@ const GRID_CSS = `
 
 function SectionLabel({ t, children }) {
   return (
-    <div style={{ fontSize: FONT.size.micro, fontWeight: FONT.weight.semibold, color: t.text4, textTransform: 'uppercase',
-      letterSpacing: .7, margin: `${SPACE.md}px 0 ${SPACE.sm}px` }}>{children}</div>
+    <div style={{ fontSize: FONT.size.base, fontWeight: FONT.weight.semibold, color: t.text2,
+      margin: `${SPACE.lg}px 0 ${SPACE.sm}px` }}>{children}</div>
   );
 }
 
@@ -55,20 +53,27 @@ function Card({ h, t, critical, selected, onSelect }) {
       className="mb-vs-item"
       style={{
         boxSizing: 'border-box', borderRadius: RADIUS.lg, cursor: 'pointer', fontFamily: 'Inter,sans-serif',
-        padding: critical ? '14px 16px' : '11px 13px',
-        background: critical ? over(tr.tint, t.surface) : t.surface,
-        border: `1px solid ${critical ? tr.border : t.border}`, borderLeft: `3px solid ${tr.accent}`,
+        padding: critical ? '14px 16px 16px' : '12px 14px',
+        background: t.surface,
+        border: `1px solid ${critical ? tr.border : t.border}`,
         boxShadow: selected ? `0 0 0 3px ${tr.accent}44` : 'var(--mb-viz-node-shadow)',
-        display: 'flex', flexDirection: 'column', gap: 5,
+        display: 'flex', flexDirection: 'column', gap: 6,
       }}>
+      {/* A small tinted tag carries the category colour; the card stays quiet. */}
+      {critical && (
+        <span style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, height: 22, padding: '0 9px',
+          borderRadius: RADIUS.pill, background: tr.tint, color: tr.accent, fontSize: FONT.size.xs, fontWeight: FONT.weight.semibold }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: tr.accent }} />{tr.tag}
+        </span>
+      )}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-        <Marker category={h.category} color={tr.accent} lineHeight={`calc(${critical ? FONT.size.md : FONT.size.base} * 1.35)`} />
-        <span style={{ fontSize: critical ? FONT.size.md : FONT.size.base, fontWeight: FONT.weight.bold, lineHeight: 1.35,
+        {!critical && <Marker category={h.category} color={tr.accent} lineHeight={`calc(${FONT.size.md} * 1.35)`} />}
+        <span style={{ fontSize: critical ? FONT.size.lg : FONT.size.md, fontWeight: FONT.weight.semibold, lineHeight: 1.35,
           color: tr.headline, fontVariantNumeric: h.category === 'number' ? 'tabular-nums' : undefined }}>
           {h.headline}
         </span>
       </div>
-      <div style={{ fontSize: FONT.size.xs, color: t.text2, lineHeight: 1.55,
+      <div style={{ fontSize: FONT.size.base, color: t.text2, lineHeight: 1.55,
         display: '-webkit-box', WebkitLineClamp: selected ? 'unset' : 3, WebkitBoxOrient: 'vertical', overflow: selected ? 'visible' : 'hidden' }}>
         {h.detail}
       </div>

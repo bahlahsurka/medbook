@@ -48,7 +48,7 @@ export default function ComparisonMapRenderer({ diagram }) {
         <thead>
           <tr>
             <th style={{ ...featureCol, top: 0, zIndex: 3, position: 'sticky', textAlign: 'left', padding: '10px 12px',
-              fontSize: FONT.size.micro, fontWeight: FONT.weight.semibold, color: t.text4, textTransform: 'uppercase', letterSpacing: .6,
+              fontSize: FONT.size.sm, fontWeight: FONT.weight.semibold, color: t.text3,
               borderBottom: `1px solid ${t.borderStrong}` }}>
               Feature
             </th>

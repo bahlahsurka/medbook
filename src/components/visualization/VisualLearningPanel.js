@@ -18,7 +18,7 @@
 // entry's already-saved rows on mount, so saved diagrams show straight away.
 import { useState, useRef, useEffect, lazy, Suspense, useCallback, useMemo } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, elevation } from '../../lib/theme';
-import { IconSparkle, IconNetwork, IconEdit, IconRepeat, IconCheck, IconChevronDown, IconMoreVertical } from '../../lib/icons';
+import { IconSparkle, IconNetwork, IconEdit, IconRepeat, IconCheck, IconMoreVertical } from '../../lib/icons';
 import { VISUALIZATION_TYPES, TYPE_BY_KEY, RENDERER_BY_TYPE } from './rendererRegistry';
 import VisualizationService, { VisualizationServiceError } from '../../services/visualization';
 import { cloneDiagram } from './graphDiagramEdits';
@@ -99,7 +99,7 @@ function RendererFallback({ t }) {
  *   AISections.js making it.
  */
 function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible = false, onHasDiagramChange, onGenerated }) {
-  const { t, isDark } = useTheme();
+  const { t } = useTheme();
   // mode="saved": read-only view of already-saved diagrams.
   // Loads them once via VisualizationService.listSaved (a plain RLS-scoped
   // table read, never /api/visualize, so never Groq) and hides every
@@ -384,7 +384,7 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
   const loaded = current.status === 'loaded' && current.result;
   const savedAt = fmtSavedDate(current.result?.visualization?.updatedAt);
   const typeSelect = (
-    <TypeSelect t={t} isDark={isDark} value={selectedType} onChange={setSelectedType}
+    <TypeSelect t={t} value={selectedType} onChange={setSelectedType}
       options={visibleTypes} isSaved={savedOnly ? null : isSavedType} />
   );
 
@@ -397,9 +397,23 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
   }
 
   return (
-    <div className={bare ? undefined : 'mb-detail-card'} data-testid={bare ? undefined : 'visual-learning-panel'}
+    <div className={bare ? 'mb-vl' : 'mb-detail-card mb-vl'} data-testid={bare ? undefined : 'visual-learning-panel'}
       style={bare ? undefined : { background: t.surface, border: `1px solid ${t.border}`,
         borderRadius: RADIUS.lg, boxShadow: elevation(t, 'sm') }}>
+      <style>{`
+        .mb-vl-tabs::-webkit-scrollbar { display: none; }
+        .mb-vl-tab, .mb-vl-ghost { transition: background ${'160ms'} ease, color 160ms ease, border-color 160ms ease; }
+        .mb-vl-tab[aria-pressed="false"]:hover { border-color: ${t.borderStrong}; color: ${t.text}; }
+        .mb-vl-ghost:hover:not(:disabled) { background: ${t.surface2} !important; color: ${t.text} !important; }
+        @media (pointer: coarse) { .mb-vl-tab, .mb-vl-ghost { min-height: 44px; min-width: 44px; } }
+        /* Narrow phones: status and actions stay on one line, actions as icons. */
+        @media (max-width: 430px) { .mb-vl-lbl { display: none; } }
+        /* Phones: the diagram runs edge to edge of the card, like a page you can pan. */
+        @media (max-width: 559px) {
+          .mb-detail-card.mb-vl .mb-vl-stage { margin: 0 -20px -18px; }
+          .mb-detail-card.mb-vl .mb-vl-stage .mb-viz:not([data-mb-viz-fullscreen]) { border-radius: 0 0 ${RADIUS.lg}px ${RADIUS.lg}px !important; border-left: 0 !important; border-right: 0 !important; border-bottom: 0 !important; }
+        }
+      `}</style>
 
       {!bare && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: collapsed && canCollapse ? 0 : SPACE.lg }}>
@@ -422,14 +436,15 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
 
       {!(collapsed && canCollapse) && (loaded ? (
         <>
-          {/* One header bar: format · saved date · actions. */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: SPACE.md, flexWrap: 'wrap' }}>
-            {typeSelect}
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: FONT.size.sm, color: t.text3, flexWrap: 'wrap' }}>
+          {/* Format tabs, then one quiet line: status · actions. */}
+          {typeSelect}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: `${SPACE.md}px 0`, flexWrap: 'wrap', minHeight: 36 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: FONT.size.sm, color: t.text3 }}>
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: t.ok }} />
               <span>{current.result.cached || savedOnly ? `Saved${savedAt ? ` · ${savedAt}` : ''}` : 'Generated and saved'}</span>
             </span>
             {!savedOnly && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 2, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
                 {current.editMode ? (
                   <>
                     {current.isDirty && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: FONT.size.sm, color: t.warn, fontWeight: FONT.weight.semibold }}><span aria-hidden style={{ width: 7, height: 7, borderRadius: 4, background: t.warn }} />Unsaved changes</span>}
@@ -440,8 +455,8 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
                   </>
                 ) : (
                   <>
-                    {canManage && <button onClick={() => startEdit(selectedType)} style={secondaryButtonStyle(t)}><IconEdit size={14} /> Edit</button>}
-                    <button onClick={() => requestRegenerate(selectedType)} disabled={current.status === 'loading'} style={secondaryButtonStyle(t)}><IconRepeat size={14} /> Regenerate</button>
+                    {canManage && <button className="mb-vl-ghost" aria-label="Edit diagram" title="Edit" onClick={() => startEdit(selectedType)} style={ghostButtonStyle(t)}><IconEdit size={15} /><span className="mb-vl-lbl">Edit</span></button>}
+                    <button className="mb-vl-ghost" onClick={() => requestRegenerate(selectedType)} disabled={current.status === 'loading'} style={ghostButtonStyle(t)} aria-label="Regenerate" title="Regenerate"><IconRepeat size={15} /><span className="mb-vl-lbl">Regenerate</span></button>
                     {moreItems.length > 0 && <MoreMenu t={t} items={moreItems} />}
                   </>
                 )}
@@ -500,9 +515,11 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
               </div>
             )
           ) : (
-            <Suspense fallback={<RendererFallback t={t} />}>
-              <Renderer diagram={current.result.visualization.graphData} />
-            </Suspense>
+            <div className="mb-vl-stage">
+              <Suspense fallback={<RendererFallback t={t} />}>
+                <Renderer diagram={current.result.visualization.graphData} />
+              </Suspense>
+            </div>
           )}
 
         </>
@@ -514,8 +531,8 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
             </div>
           )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {typeSelect}
+          {typeSelect}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: SPACE.md }}>
             <button onClick={() => run(selectedType, false)} disabled={current.status === 'loading'} style={primaryButtonStyle(t, current.status === 'loading')}>
               {current.status === 'loading' ? (
                 <>
@@ -566,24 +583,56 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
   );
 }
 
-// Native <select> (keyboard/screen-reader friendly), styled to match the app.
-function TypeSelect({ t, isDark, value, onChange, options, isSaved }) {
+// Small line pictograms, one per diagram format (16px, 1.5 stroke).
+const GLYPHS = {
+  mind_map: <><circle cx="8" cy="8" r="2.2" /><path d="M8 5.8V2.5M10 9.2l3 1.8M6 9.2l-3 1.8" /><circle cx="8" cy="2" r=".9" /><circle cx="13.5" cy="11.3" r=".9" /><circle cx="2.5" cy="11.3" r=".9" /></>,
+  knowledge_network: <><circle cx="3" cy="4" r="1.6" /><circle cx="13" cy="3.5" r="1.6" /><circle cx="8" cy="9" r="1.6" /><circle cx="4" cy="13" r="1.6" /><circle cx="13" cy="12.5" r="1.6" /><path d="M4.3 5l2.6 2.8M11.8 4.6L9.1 7.9M6.9 10.1l-1.8 1.8M9.3 9.8l2.4 1.8" /></>,
+  clinical_flowchart: <><rect x="5" y="1.5" width="6" height="3.5" rx="1" /><path d="M8 5v2.2M8 7.2L4 9.8M8 7.2l4 2.6" /><rect x="1.5" y="10.5" width="5" height="3.5" rx="1" /><rect x="9.5" y="10.5" width="5" height="3.5" rx="1" /></>,
+  mechanism_diagram: <><circle cx="3" cy="8" r="1.8" /><circle cx="13" cy="8" r="1.8" /><path d="M4.8 8h1.6M9.6 8h1.6" /><circle cx="8" cy="8" r="1.8" /><path d="M10.4 6.6l.8 1.4-.8 1.4" /></>,
+  comparison_map: <><rect x="1.5" y="2" width="13" height="12" rx="2" /><path d="M8 2v12M1.5 6h13" /></>,
+  visual_summary: <><rect x="1.5" y="2" width="13" height="3.5" rx="1.2" /><path d="M2.5 9h11M2.5 12.5h7" /></>,
+};
+function FormatGlyph({ type }) {
   return (
-    <span style={{ position: 'relative', display: 'inline-flex', minWidth: 0 }}>
-      <select aria-label="Diagram format" value={value} onChange={e => onChange(e.target.value)}
-        style={{
-          appearance: 'none', WebkitAppearance: 'none', MozAppearance: 'none', colorScheme: isDark ? 'dark' : 'light',
-          background: t.surface2, border: `1px solid ${t.borderStrong}`, borderRadius: RADIUS.md, color: t.text,
-          fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, fontFamily: 'Inter,sans-serif',
-          padding: '0 38px 0 14px', height: 40, cursor: 'pointer', maxWidth: '100%',
-        }}>
-        {options.map(({ key, label }) => (
-          <option key={key} value={key}>{label}{isSaved && isSaved(key) ? '  ✓' : ''}</option>
-        ))}
-      </select>
-      <IconChevronDown size={15} style={{ position: 'absolute', right: 13, top: '50%', transform: 'translateY(-50%)',
-        pointerEvents: 'none', color: t.text3 }} />
-    </span>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ flexShrink: 0 }}>
+      {GLYPHS[type] || GLYPHS.mind_map}
+    </svg>
+  );
+}
+
+// The format switcher: one swipeable row of chips (each with its pictogram),
+// saved formats marked with a small dot. Same value/onChange as the old
+// native select; a group of pressed-state buttons for keyboard and screen
+// readers.
+function TypeSelect({ t, value, onChange, options, isSaved }) {
+  const rowRef = useRef(null);
+  useEffect(() => {
+    const el = rowRef.current?.querySelector('[aria-pressed="true"]');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [value]);
+  return (
+    <div ref={rowRef} role="group" aria-label="Diagram format" className="mb-vl-tabs"
+      style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch',
+        margin: '0 -4px', padding: '2px 4px', scrollSnapType: 'x proximity' }}>
+      {options.map(({ key, label }) => {
+        const on = key === value;
+        const saved = isSaved && isSaved(key);
+        return (
+          <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)} className="mb-vl-tab" data-type={key}
+            title={saved ? `${label} (saved)` : label}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, flexShrink: 0, height: 38, padding: '0 14px 0 12px',
+              scrollSnapAlign: 'start', cursor: 'pointer', fontFamily: 'Inter,sans-serif', whiteSpace: 'nowrap',
+              fontSize: FONT.size.base, fontWeight: on ? FONT.weight.semibold : FONT.weight.medium,
+              background: on ? t.text : t.surface2, color: on ? t.surface : t.text2,
+              border: `1px solid ${on ? t.text : t.border}`, borderRadius: RADIUS.pill }}>
+            <FormatGlyph type={key} />
+            {label}
+            {saved && <span aria-label="saved" style={{ width: 6, height: 6, borderRadius: 3, background: on ? t.surface : t.ok, opacity: on ? .8 : 1 }} />}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -602,7 +651,7 @@ function MoreMenu({ t, items }) {
   return (
     <span ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
       <button aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}
-        style={{ ...secondaryButtonStyle(t), width: 40, padding: 0, justifyContent: 'center' }}>
+        className="mb-vl-ghost" style={{ ...ghostButtonStyle(t), width: 36, padding: 0, justifyContent: 'center' }}>
         <IconMoreVertical size={16} style={{ transform: 'rotate(90deg)' }} />
       </button>
       {open && (
@@ -671,6 +720,10 @@ const BUTTON_BASE = {
 function primaryButtonStyle(t, busy) {
   return { ...BUTTON_BASE, background: busy ? t.surface3 : t.accent, border: `1px solid ${busy ? t.border : t.accent}`,
     color: busy ? t.text3 : '#fff', cursor: busy ? 'default' : 'pointer' };
+}
+
+function ghostButtonStyle(t) {
+  return { ...BUTTON_BASE, height: 36, padding: '0 12px', background: 'transparent', border: '1px solid transparent', color: t.text2, cursor: 'pointer' };
 }
 
 function secondaryButtonStyle(t) {
