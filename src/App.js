@@ -16,6 +16,7 @@ import { useBackClose } from './lib/backStack';
 import Auth from './components/Auth';
 import ZoomControl from './components/ZoomControl';
 import { syncZoomFromUser } from './lib/uiZoom';
+import { syncCardStudyFromUser } from './lib/cardStudySettings';
 import AppNavigation from './components/nav/AppNavigation';
 import { navLayoutFor } from './lib/navLayout';
 import EntryCard from './components/EntryCard';
@@ -260,6 +261,7 @@ export default function App() {
   // Text zoom follows the account: adopt the zoom saved on the user's
   // profile whenever the signed-in user (or their metadata) changes.
   useEffect(() => { syncZoomFromUser(session?.user); }, [session]);
+  useEffect(() => { syncCardStudyFromUser(session?.user); }, [session]);
 
   // A signed-in visitor should never be sitting on "/" — the render check
   // below already guarantees an active session skips the public landing

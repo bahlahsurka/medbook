@@ -26,6 +26,15 @@ export const INITIAL_INTERVALS = {
  */
 export class SimpleScheduler {
   /**
+   * @param intervals  same shape as INITIAL_INTERVALS — the user's own
+   *   timings from Cards → Study settings (lib/cardStudySettings.js). The
+   *   defaults are exactly the spec's 6m / 1d / 3d / 7d.
+   */
+  constructor(intervals = INITIAL_INTERVALS) {
+    this.intervals = intervals;
+  }
+
+  /**
    * @param card  { state, interval_days, ease_factor, review_count, lapse_count }
    * @param rating  'again' | 'hard' | 'good' | 'easy'
    * @param now  Date (injectable, so this is testable without faking clocks)
@@ -44,7 +53,7 @@ export class SimpleScheduler {
 
     if (rating === 'again') {
       // Forgotten — back to the short learning step, and remember the lapse.
-      nextIntervalMinutes = INITIAL_INTERVALS.again.minutes;
+      nextIntervalMinutes = this.intervals.again.minutes;
       nextState = 'learning';
       intervalDays = 0;
       lapses += 1;
@@ -52,7 +61,7 @@ export class SimpleScheduler {
     } else if (isNew) {
       // First real answer on a new card — use the fixed, published intervals
       // exactly. No cleverness here; the user was explicit about this.
-      nextIntervalMinutes = INITIAL_INTERVALS[rating].minutes;
+      nextIntervalMinutes = this.intervals[rating].minutes;
       intervalDays = nextIntervalMinutes / (60 * 24);
       nextState = 'review';
       if (rating === 'hard') ease = Math.max(1.3, ease - 0.15);
@@ -95,15 +104,22 @@ export class SimpleScheduler {
     const out = {};
     for (const rating of RATINGS) {
       const result = this.calculateNextReview(card, rating, now);
-      out[rating] = { label: formatInterval(result.interval_days, rating), dueAt: result.due_at };
+      out[rating] = { label: formatInterval(result.interval_days, rating, this.intervals), dueAt: result.due_at };
     }
     return out;
   }
 }
 
+/** "Again" step label: 6m / 2h / 1d. */
+function formatMinutes(m) {
+  if (m < 60) return `${m}m`;
+  if (m < 60 * 24) return `${Math.round((m / 60) * 10) / 10}h`;
+  return `${Math.round((m / (60 * 24)) * 10) / 10}d`;
+}
+
 /** Human-readable interval label: 6m / 1d / 3d / 2.1mo etc. */
-export function formatInterval(intervalDays, rating) {
-  if (rating === 'again') return '6m';
+export function formatInterval(intervalDays, rating, intervals = INITIAL_INTERVALS) {
+  if (rating === 'again') return formatMinutes(intervals.again.minutes);
   if (intervalDays < 1) return `${Math.round(intervalDays * 24 * 60)}m`;
   if (intervalDays < 30) return `${Math.round(intervalDays)}d`;
   if (intervalDays < 365) return `${(intervalDays / 30).toFixed(1)}mo`;

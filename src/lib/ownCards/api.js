@@ -65,7 +65,11 @@ export function fetchAllOwnCards(userId) {
     .range(from, to));
 }
 
-export async function getSessionCards({ userId, system, limit = 50, newCardsPerDay = 20 } = {}) {
+// newCardsPerDay / reviewsPerDay: null = no daily limit (the default — see
+// Cards → Study settings, lib/cardStudySettings.js). A number caps how many
+// new cards / reviews a session may add, counting what was already studied
+// today.
+export async function getSessionCards({ userId, system, limit = 50, newCardsPerDay = null, reviewsPerDay = null } = {}) {
   const nowIso = new Date().toISOString();
   const dayStart = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
 
@@ -78,12 +82,25 @@ export async function getSessionCards({ userId, system, limit = 50, newCardsPerD
     newCap = Math.min(newCap, Math.max(0, newCardsPerDay - (count || 0)));
   }
 
-  let dueQuery = supabase.from('flashcards').select('*').eq('user_id', userId)
-    .neq('state', 'new').neq('state', 'suspended').lte('due_at', nowIso)
-    .order('due_at', { ascending: true, nullsFirst: false }).limit(limit);
-  dueQuery = applySystemScope(dueQuery, system);
-  const { data: dueRows, error: dueErr } = await dueQuery;
-  if (dueErr) throw new Error(`Due cards query failed: ${dueErr.message}`);
+  let reviewCap = limit;
+  if (reviewsPerDay != null) {
+    let doneQuery = supabase.from('flashcards').select('*', { count: 'exact', head: true })
+      .eq('user_id', userId).gt('review_count', 1).gte('last_reviewed_at', dayStart);
+    doneQuery = applySystemScope(doneQuery, system);
+    const { count } = await doneQuery;
+    reviewCap = Math.min(reviewCap, Math.max(0, reviewsPerDay - (count || 0)));
+  }
+
+  let dueRows = [];
+  if (reviewCap > 0) {
+    let dueQuery = supabase.from('flashcards').select('*').eq('user_id', userId)
+      .neq('state', 'new').neq('state', 'suspended').lte('due_at', nowIso)
+      .order('due_at', { ascending: true, nullsFirst: false }).limit(reviewCap);
+    dueQuery = applySystemScope(dueQuery, system);
+    const { data, error: dueErr } = await dueQuery;
+    if (dueErr) throw new Error(`Due cards query failed: ${dueErr.message}`);
+    dueRows = data || [];
+  }
 
   let newRows = [];
   if (newCap > 0) {
@@ -95,7 +112,7 @@ export async function getSessionCards({ userId, system, limit = 50, newCardsPerD
     newRows = data || [];
   }
 
-  return [...(dueRows || []), ...newRows].slice(0, limit);
+  return [...dueRows, ...newRows].slice(0, limit);
 }
 
 /** Re-fetch current row data for a frozen set of ids — the resume half of

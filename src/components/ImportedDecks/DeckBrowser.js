@@ -424,13 +424,13 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
         <Modal t={t} onClose={() => setOptionsTarget(null)} title={`Deck Options: "${optionsTarget.display_name}"`}>
           <div style={{ fontSize: fs(13), color: t.text3, lineHeight: 1.6, marginBottom: 18 }}>
             Limits apply per calendar day, to a study session started from this deck. Leave a field
-            blank for no limit.
+            blank to use your Study settings (no limit unless you set one there).
           </div>
           <label style={{ display: 'block', fontSize: fs(12.5), fontWeight: 600, color: t.text2, marginBottom: 6 }}>
             New cards / day
           </label>
           <input type="number" min="0" inputMode="numeric" value={optNewPerDay}
-            onChange={e => setOptNewPerDay(e.target.value)} placeholder="Unlimited"
+            onChange={e => setOptNewPerDay(e.target.value)} placeholder="Study settings"
             style={{ width: '100%', background: t.surface2, border: `1px solid ${t.borderStrong}`,
               borderRadius: 14, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
               boxSizing: 'border-box', fontFamily: 'Inter,sans-serif', marginBottom: 14 }} />
@@ -438,7 +438,7 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
             Max reviews / day
           </label>
           <input type="number" min="0" inputMode="numeric" value={optMaxReviews}
-            onChange={e => setOptMaxReviews(e.target.value)} placeholder="Unlimited"
+            onChange={e => setOptMaxReviews(e.target.value)} placeholder="Study settings"
             style={{ width: '100%', background: t.surface2, border: `1px solid ${t.borderStrong}`,
               borderRadius: 14, color: t.text, padding: '10px 12px', fontSize: fs(14), outline: 'none',
               boxSizing: 'border-box', fontFamily: 'Inter,sans-serif', marginBottom: 20 }} />

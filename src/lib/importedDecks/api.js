@@ -332,7 +332,10 @@ export async function getDeckTags(deckId, userId) {
 /* second ordering/scheduling implementation.                          */
 /* ------------------------------------------------------------------ */
 
-export async function getSessionCards(deckIds, { limit = 50, userId } = {}) {
+// `defaults` = the global daily limits from Cards → Study settings
+// ({ newPerDay, reviewsPerDay }, null = no limit). A limit set on the deck
+// itself in Deck Options overrides the global one for that deck.
+export async function getSessionCards(deckIds, { limit = 50, userId, defaults = {} } = {}) {
   if (MOCK_MODE) return mock.sessionCards(deckIds, limit);
 
   // Same subtree-expansion as browseCards — "study this deck" has to
@@ -355,6 +358,8 @@ export async function getSessionCards(deckIds, { limit = 50, userId } = {}) {
     newLimit = node?.new_cards_per_day ?? null;
     reviewLimit = node?.max_reviews_per_day ?? null;
   }
+  if (newLimit == null) newLimit = defaults.newPerDay ?? null;
+  if (reviewLimit == null) reviewLimit = defaults.reviewsPerDay ?? null;
 
   const nowIso = new Date().toISOString();
   let newCap = limit, reviewCap = limit;
