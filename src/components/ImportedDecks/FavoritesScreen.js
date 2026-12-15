@@ -107,7 +107,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
         <div>
           <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text, display: 'flex', alignItems: 'center', gap: 7 }}>
             <IconStar size={15} filled style={{ color: '#eab308' }} />
-            Favorite Cards
+            Favorite cards
           </div>
           <div style={{ fontSize: fs(12.5), color: t.text4, marginTop: 2 }}>
             {cards === null ? 'Loading…' : `${totalCount} card${totalCount !== 1 ? 's' : ''}`}
@@ -304,7 +304,7 @@ function FavoritePreviewModal({ t, card, onClose }) {
         <button onClick={() => setRevealed(p => !p)} style={{ marginTop: 12, width: '100%',
           background: t.accent, color: '#fff', border: 'none', borderRadius: 14, padding: '10px 16px',
           fontSize: fs(13), fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
-          {revealed ? 'Hide Answer' : 'Show Answer'}
+          {revealed ? 'Hide answer' : 'Show answer'}
         </button>
       </div>
     </div>

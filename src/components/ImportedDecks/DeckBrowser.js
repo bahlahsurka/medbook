@@ -13,7 +13,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme, fs } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
-import { IconChevronRight } from '../../lib/icons';
+import { IconChevronRight, IconChart, IconPlus, IconPlay, IconInbox } from '../../lib/icons';
 import { useBackClose } from '../../lib/backStack';
 
 // Deck tree expansion state remembered across mounts within a session —
@@ -247,6 +247,9 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
       .mb-deck-browser { --mb-deck-indent: 14px; }
     }
     .mb-deck-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 6px; }
+    .mb-deck-list > div:first-child > .mb-deck-row { border-top: none !important; }
+    .mb-deck-list .mb-deck-children { margin-top: 0 !important; gap: 0 !important; }
+    @media (hover: hover) { .mb-deck-list .mb-deck-row:hover { background: ${t.surface2} !important; } }
     .mb-deck-toggle { order: 1; }
     .mb-deck-info { order: 2; flex: 1 1 140px; min-width: 0; }
     .mb-deck-primary-actions { order: 3; display: flex; gap: 6px; flex: 0 0 auto; }
@@ -282,15 +285,29 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
     @media (max-width: 380px) {
       .mb-deck-topbtn { padding-left: 12px !important; padding-right: 12px !important; }
     }
+    /* Touch screens: every deck action is a 44px target. */
+    @media (pointer: coarse) { .mb-deck-browser button { min-height: 44px; min-width: 44px; } }
   `;
 
   return (
-    <div className="mb-deck-browser" style={{ maxWidth: 680, margin: '0 auto', fontFamily: 'Inter,sans-serif' }}>
+    <div className="mb-deck-browser" style={{ maxWidth: 880, margin: '0 auto', fontFamily: 'Inter,sans-serif' }}>
       <style>{css}</style>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text }}>
-          Imported Decks <span style={{ fontSize: fs(13), color: t.text4, fontWeight: 400 }}>({roots.length})</span>
+        <div>
+          <div style={{ fontSize: fs(22), fontWeight: 600, color: t.text, letterSpacing: '-0.01em' }}>Imported decks</div>
+          {/* Today at a glance, across every deck: the one number to act on
+              (due) leads, in the accent; new and deck count follow quietly. */}
+          {roots.length > 0 && (() => {
+            const due = roots.reduce((n, d) => n + (d.due_cards || 0), 0);
+            const fresh = roots.reduce((n, d) => n + (d.new_cards || 0), 0);
+            return (
+              <div style={{ marginTop: 4, fontSize: fs(13), color: t.text3, fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ color: due ? t.accent : t.text3, fontWeight: 600 }}>{due.toLocaleString()} due</span>
+                {' · '}{fresh.toLocaleString()} new · {roots.length} {roots.length === 1 ? 'deck' : 'decks'}
+              </div>
+            );
+          })()}
         </div>
         {/* flexWrap here too (not just on the outer row above) is a
             narrow-phone safety net, not the primary fix — the two buttons
@@ -300,9 +317,9 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
             wrapping cleanly instead of clipping/overflowing. */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {onStatsClick && (
-            <button className="mb-deck-topbtn" onClick={onStatsClick} style={B(t.surface2, t.text2)}>📊 Stats</button>
+            <button className="mb-deck-topbtn" onClick={onStatsClick} style={{ ...B(t.surface2, t.text2), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconChart size={15} /> Stats</button>
           )}
-          <button className="mb-deck-topbtn" onClick={onImportClick} style={B(t.accent)}>+ Import Anki Deck</button>
+          <button className="mb-deck-topbtn" onClick={onImportClick} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlus size={15} /> Import Anki deck</button>
         </div>
       </div>
 
@@ -314,15 +331,17 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
       {/* Empty state — Phase I3 */}
       {roots.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-          <div style={{ fontSize: fs(40), marginBottom: 12 }}>📥</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12, color: t.text4 }}><IconInbox size={36} /></div>
           <div style={{ fontSize: fs(14), color: t.text3, marginBottom: 6 }}>No imported decks yet.</div>
           <div style={{ fontSize: fs(13), color: t.text4, marginBottom: 20 }}>
             Import an Anki .apkg deck to study it inside MedBook.
           </div>
-          <button onClick={onImportClick} style={B(t.accent)}>+ Import Anki Deck</button>
+          <button onClick={onImportClick} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlus size={15} /> Import Anki deck</button>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        // One list panel: decks are rows split by hairlines (see .mb-deck-list).
+        <div className="mb-deck-list" style={{ display: 'flex', flexDirection: 'column', background: t.surface,
+          border: `1px solid ${t.border}`, borderRadius: 20, overflow: 'hidden' }}>
           {roots.map(deck => (
             <DeckNode key={deck.id} deck={deck} depth={0}
               expanded={expanded} childrenMap={children}
@@ -462,8 +481,8 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
           .mb-deck-menu-wrap flex rules in DeckBrowser's own <style>, not a
           second parallel layout. */}
       <div className="mb-deck-row" style={{
-        background: t.surface, border: `1px solid ${t.border}`, borderRadius: 16,
-        padding: '12px 14px', marginLeft: indent, boxShadow: `0 1px 2px ${t.shadow}`,
+        background: 'transparent', borderTop: `1px solid ${t.border}`,
+        padding: '12px 16px 12px 10px', paddingLeft: `calc(10px + ${indent})`,
         opacity: busy ? 0.6 : 1,
         // The parent's vertical guide line (an absolutely-positioned sibling
         // one level up, in .mb-deck-children) paints above normal-flow
@@ -492,7 +511,7 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
         </button>
 
         <div className="mb-deck-info">
-          <div className="mb-deck-name" style={{ fontSize: fs(14), fontWeight: 600, color: t.text }}>
+          <div className="mb-deck-name" style={{ fontSize: fs(15.5), fontWeight: 600, color: t.text }}>
             {deck.display_name}
           </div>
           {/* One text line with middle-dot separators, not three separate
@@ -506,7 +525,7 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
               Due gets a restrained color-only emphasis (not a badge) when
               there's actually something due — it's the one number that
               means "something to act on right now". */}
-          <div style={{ fontSize: fs(11.5), color: t.text4, marginTop: 3 }}>
+          <div style={{ fontSize: fs(13), color: t.text4, marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
             {(deck.new_cards ?? 0).toLocaleString()} new · <span style={{
               color: hasDue ? t.accent : t.text4, fontWeight: hasDue ? 700 : 400 }}>
               {deck.due_cards == null ? '-' : deck.due_cards.toLocaleString()} due
@@ -551,8 +570,8 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
             color: canStudy ? '#fff' : t.text4,
             border: 'none', borderRadius: 10, padding: '6px 12px', fontSize: fs(12), fontWeight: 600,
             cursor: canStudy ? 'pointer' : 'default',
-            fontFamily: 'Inter,sans-serif' }}>
-            ▶ Study
+            fontFamily: 'Inter,sans-serif', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <IconPlay size={12} /> Study
           </button>
           <button className="mb-deck-browse-btn" onClick={() => onBrowse(deck)} style={{
             background: t.surface2, border: `1px solid ${t.border}`, color: t.text2,
@@ -569,7 +588,7 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
           {/* Subtle vertical guide connecting this deck to its subdecks —
               a folder-like hierarchy cue instead of indentation alone, so
               the relationship reads at a glance without any extra chrome. */}
-          <div aria-hidden style={{ position: 'absolute', left: `calc(${indent} + 34px)`, top: 0, bottom: 8,
+          <div aria-hidden style={{ position: 'absolute', left: `calc(${indent} + 30px)`, top: 0, bottom: 8, zIndex: 1,
             width: 1, background: t.border }} />
 
           {!hasKidsLoaded && (

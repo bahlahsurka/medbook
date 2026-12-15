@@ -9,6 +9,7 @@ import { useTheme, fs } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
 import { uploadApkg, createImportJob, startProcessing } from '../../lib/importedDecks/upload';
 import { savePendingImport, loadPendingImport, clearPendingImport, warmPendingImportDB } from '../../lib/importedDecks/pendingImport';
+import { IconChevronLeft } from '../../lib/icons';
 
 // job.status -> human label (Phase H4's required state names). 'uploading'
 // is a front-end-only step before any import_jobs row exists yet.
@@ -188,7 +189,7 @@ function PickStep({ t, B, err, onClose, fileInputRef, onPick }) {
   const [dragOver, setDragOver] = useState(false);
   return (
     <>
-      <div style={{ fontSize: fs(17), fontWeight: 700, color: t.text, marginBottom: 6 }}>Import Anki Deck</div>
+      <div style={{ fontSize: fs(17), fontWeight: 700, color: t.text, marginBottom: 6 }}>Import Anki deck</div>
       <div style={{ fontSize: fs(13), color: t.text3, marginBottom: 18 }}>
         Choose a .apkg file exported from Anki.
       </div>
@@ -402,7 +403,7 @@ function FailedStep({ t, B, job, err, onRetry, onClose }) {
       </div>
       <div style={{ display: 'flex', gap: 10 }}>
         {canRetry && <button onClick={onRetry} style={B(t.accent)}>Retry</button>}
-        <button onClick={onClose} style={B(t.surface3, t.text2)}>← Imported Decks</button>
+        <button onClick={onClose} style={{ ...B(t.surface3, t.text2), display: 'inline-flex', alignItems: 'center', gap: 6 }}><IconChevronLeft size={16} /> Imported decks</button>
       </div>
     </>
   );

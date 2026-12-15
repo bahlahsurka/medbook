@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTheme, fs } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
 import { computeStreak, TrendChart, RetentionRing } from '../StatsCharts';
+import { IconChevronLeft, IconChart } from '../../lib/icons';
 
 function useImportedStatsData(userId) {
   const [stats, setStats] = useState(undefined); // undefined=loading, null=unavailable, else real
@@ -81,19 +82,19 @@ export default function ImportedStats({ userId, onExit }) {
 
   const card = { background: t.surface, border: `1px solid ${t.border}`, borderRadius: 18,
     padding: 18, boxShadow: `0 1px 2px ${t.shadow}` };
-  const capLabel = { fontSize: fs(11), color: t.text4, letterSpacing: .6, fontWeight: 700, textTransform: 'uppercase' };
+  const capLabel = { fontSize: fs(12), color: t.text3, fontWeight: 600 };
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', fontFamily: 'Inter,sans-serif' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <div>
-          <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text }}>Study Stats</div>
+          <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text }}>Study stats</div>
           <div style={{ fontSize: fs(13), color: t.text3, marginTop: 2 }}>How Imported Decks studying is actually going.</div>
         </div>
         <button onClick={onExit} style={{ background: t.surface2, border: `1px solid ${t.border}`, color: t.text2,
           borderRadius: 14, padding: '8px 14px', fontSize: fs(13), fontWeight: 600, cursor: 'pointer',
-          fontFamily: 'Inter,sans-serif' }}>
-          ← Back
+          fontFamily: 'Inter,sans-serif', display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 44 }}>
+          <IconChevronLeft size={16} /> Back
         </button>
       </div>
 
@@ -103,7 +104,7 @@ export default function ImportedStats({ userId, onExit }) {
 
       {stats === null && (
         <div style={{ ...card, textAlign: 'center', padding: '40px 20px' }}>
-          <div style={{ fontSize: fs(32), marginBottom: 10 }}>📊</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10, color: t.text4 }}><IconChart size={30} /></div>
           <div style={{ fontSize: fs(14), color: t.text3, marginBottom: 6 }}>Stats aren't set up on this database yet.</div>
           <div style={{ fontSize: fs(13), color: t.text4 }}>
             Run SUPABASE_MIGRATION_IMPORTED_REVIEW_LOG.sql in Supabase, then rate a few cards to see this fill in.
@@ -113,7 +114,7 @@ export default function ImportedStats({ userId, onExit }) {
 
       {derived && !derived.hasAnyData && (
         <div style={{ ...card, textAlign: 'center', padding: '40px 20px' }}>
-          <div style={{ fontSize: fs(32), marginBottom: 10 }}>📊</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10, color: t.text4 }}><IconChart size={30} /></div>
           <div style={{ fontSize: fs(14), color: t.text3 }}>No reviews logged yet. Study a deck to see stats here.</div>
         </div>
       )}

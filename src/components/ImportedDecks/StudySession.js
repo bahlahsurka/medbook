@@ -71,7 +71,7 @@ const { jumpToSourceEnabled } = OWN_CARDS_DEFAULTS;
 import { scheduler } from '../../lib/srs/Scheduler';
 import { useReviewKeyboard } from '../../lib/useReviewKeyboard';
 import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
-import { IconChevronLeft, IconPause, IconX, IconMaximize, IconMinimize, IconSearch, IconStar } from '../../lib/icons';
+import { IconChevronLeft, IconPause, IconX, IconMaximize, IconMinimize, IconSearch, IconStar, IconPlay } from '../../lib/icons';
 import RatingStrip from '../RatingStrip';
 import CardRenderer, { cardMediaFilenames, cardSideImages } from './CardRenderer';
 import { deckKeyFor, newSessionId, loadSession, saveSession, clearSession } from '../../lib/importedDecks/studySessionStore';
@@ -741,7 +741,7 @@ export default function StudySession({ deck, userId, onExit }) {
         {deck.display_name}: card {pendingResume.idx + 1} of {pendingResume.cardIds.length}
       </div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-        <button onClick={() => setResumeChoice('resume')} style={B(t.accent)}>▶ Resume</button>
+        <button onClick={() => setResumeChoice('resume')} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlay size={14} /> Resume</button>
         <button onClick={() => { clearSession(userId, deckKey); setResumeChoice('new'); }} style={B(t.surface3, t.text2)}>
           Start New Session
         </button>
@@ -763,7 +763,7 @@ export default function StudySession({ deck, userId, onExit }) {
         Card {idx + 1} of {queue.length}. Your place is saved.
       </div>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-        <button onClick={() => setPaused(false)} style={B(t.accent)}>▶ Resume</button>
+        <button onClick={() => setPaused(false)} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlay size={14} /> Resume</button>
         <button onClick={exit} style={B(t.surface3, t.text2)}>Exit Session</button>
       </div>
     </div>
@@ -773,7 +773,7 @@ export default function StudySession({ deck, userId, onExit }) {
     <div style={{ maxWidth: 420, margin: '60px auto 0', textAlign: 'center', fontFamily: 'Inter,sans-serif' }}>
       <div style={{ fontSize: fs(36), marginBottom: 12 }}>🎉</div>
       <div style={{ fontSize: fs(15), color: t.text3, marginBottom: 20 }}>No cards are due in "{deck.display_name}" right now.</div>
-      <button onClick={onExit} style={B(t.surface3, t.text2)}>← Back to Deck</button>
+      <button onClick={onExit} style={{ ...B(t.surface3, t.text2), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconChevronLeft size={16} /> Back to deck</button>
     </div>
   );
 
@@ -786,7 +786,7 @@ export default function StudySession({ deck, userId, onExit }) {
         <div style={{ fontSize: fs(13), color: t.text3, marginBottom: 22 }}>
           You went through all {queue.length} cards in "{deck.display_name}".
         </div>
-        <button onClick={onExit} style={{ ...B(t.accent) }}>← Back to Deck</button>
+        <button onClick={onExit} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconChevronLeft size={16} /> Back to deck</button>
       </div>
     );
   }
@@ -1087,14 +1087,12 @@ export default function StudySession({ deck, userId, onExit }) {
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: t.surface,
           border: `1px solid ${t.border}`, borderRadius: 18, padding: '22px 20px',
           display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-          <div style={{ fontSize: fs(12), color: t.text4, fontWeight: 700, textTransform: 'uppercase',
-            letterSpacing: .6, marginBottom: 10 }}>Question</div>
+          <div style={{ fontSize: fs(13), color: t.text3, fontWeight: 600, marginBottom: 10 }}>Question</div>
           <div data-selectable="true" style={{ fontSize: fs(18), fontWeight: 600, color: t.text, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}
             dangerouslySetInnerHTML={{ __html: renderOwnCardText(card.question, false) }} />
           {revealed && (
             <div className="mb-reveal" style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${t.border}` }}>
-              <div style={{ fontSize: fs(12), color: t.ok, fontWeight: 700, textTransform: 'uppercase',
-                letterSpacing: .6, marginBottom: 10 }}>Answer</div>
+              <div style={{ fontSize: fs(13), color: t.ok, fontWeight: 600, marginBottom: 10 }}>Answer</div>
               <div data-selectable="true" style={{ fontSize: fs(16.5), color: t.text2, lineHeight: 1.65, whiteSpace: 'pre-wrap' }}
                 dangerouslySetInnerHTML={{ __html: renderOwnCardText(card.answer, true) }} />
             </div>
@@ -1127,7 +1125,7 @@ export default function StudySession({ deck, userId, onExit }) {
           <button onClick={() => setRevealed(true)} className="mb-ss-showanswer" style={{
             width: '100%', background: t.accent, color: '#fff', border: 'none', borderRadius: 18,
             padding: '14px 10px', fontSize: fs(14.5), fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
-            Show Answer
+            Show answer
           </button>
         ) : (
           // The shared rating strip (components/RatingStrip.js) — the same

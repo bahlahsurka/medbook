@@ -14,6 +14,7 @@ import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
 import CardRenderer, { cardMediaFilenames } from './CardRenderer';
 import { useBackClose } from '../../lib/backStack';
 import ClearInputButton from '../ClearInputButton';
+import { IconChevronLeft, IconChevronRight } from '../../lib/icons';
 
 const PAGE_SIZE = 30;
 const STATES = ['new', 'learning', 'review', 'suspended']; // Phase K's required state filters
@@ -60,10 +61,11 @@ export default function BrowseDeck({ deck, userId, onExit }) {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div style={{ maxWidth: 680, margin: '0 auto', fontFamily: 'Inter,sans-serif' }}>
+    <div style={{ maxWidth: 880, margin: '0 auto', fontFamily: 'Inter,sans-serif' }}>
       <button onClick={onExit} style={{ background: 'none', border: 'none', color: t.text3,
-        cursor: 'pointer', fontSize: fs(13), fontWeight: 500, marginBottom: 14, padding: 0 }}>
-        ← {deck.display_name}
+        cursor: 'pointer', fontSize: fs(13), fontWeight: 500, marginBottom: 14, padding: 0,
+        display: 'inline-flex', alignItems: 'center', gap: 4, minHeight: 44 }}>
+        <IconChevronLeft size={16} /> {deck.display_name}
       </button>
 
       <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text, marginBottom: 14 }}>
@@ -98,7 +100,7 @@ export default function BrowseDeck({ deck, userId, onExit }) {
             color: t.text, padding: '9px 10px', fontSize: fs(13), fontFamily: 'Inter,sans-serif' }}>
           <option value="">All flags</option>
           <option value="0">🏳 No flag</option>
-          {FLAGS.map(f => <option key={f} value={f}>🚩 {FLAG_NAMES[f]}</option>)}
+          {FLAGS.map(f => <option key={f} value={f}>{FLAG_NAMES[f]} flag</option>)}
         </select>
       </div>
 
@@ -115,7 +117,10 @@ export default function BrowseDeck({ deck, userId, onExit }) {
           </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div className="mb-ib-list" style={{ display: 'flex', flexDirection: 'column', background: t.surface,
+          border: `1px solid ${t.border}`, borderRadius: 20, overflow: 'hidden' }}>
+          <style>{`.mb-ib-list > .mb-ib-row + .mb-ib-row { border-top: 1px solid ${t.border}; }
+            @media (hover: hover) { .mb-ib-list > .mb-ib-row:hover { background: ${t.surface2}; } }`}</style>
           {rows.map(card => <CardRow key={card.id} card={card} t={t} onOpen={() => setOpenCard(card)} />)}
         </div>
       )}
@@ -152,27 +157,28 @@ function pageBtn(t) {
 function CardRow({ card, t, onOpen }) {
   const preview = stripHtml(card.sort_field || card.fields?.[0] || '').slice(0, 90);
   return (
-    <div onClick={onOpen} style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: 14,
-      borderLeft: card.flag ? `4px solid ${FLAG_COLORS[card.flag]}` : `1px solid ${t.border}`,
-      padding: '11px 14px', cursor: 'pointer', boxShadow: `0 1px 2px ${t.shadow}`,
+    // A row of one list panel; a flagged card shows its flag as a dot on the right, not a stripe.
+    <div onClick={onOpen} className="mb-ib-row" style={{ background: 'transparent',
+      padding: '12px 16px', minHeight: 56, cursor: 'pointer',
       display: 'flex', alignItems: 'center', gap: 10 }}>
       <span style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
         background: STATE_COLOR[card.state] || t.text4 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: fs(13), color: t.text, overflow: 'hidden', textOverflow: 'ellipsis',
+        <div style={{ fontSize: fs(14.5), color: t.text, overflow: 'hidden', textOverflow: 'ellipsis',
           whiteSpace: 'nowrap' }}>{preview || '(empty)'}</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: fs(10.5), color: t.text4, textTransform: 'capitalize' }}>{card.state}</span>
+          <span style={{ fontSize: fs(12), color: t.text4, textTransform: 'capitalize' }}>{card.state}</span>
           {(card.tags || []).slice(0, 3).map(tg => (
-            <span key={tg} style={{ fontSize: fs(10), color: t.text4, background: t.surface3,
+            <span key={tg} style={{ fontSize: fs(11.5), color: t.text4, background: t.surface3,
               borderRadius: 14, padding: '1px 7px' }}>{tg}</span>
           ))}
-          {card.due_at && <span style={{ fontSize: fs(10.5), color: t.text4 }}>
+          {card.due_at && <span style={{ fontSize: fs(12), color: t.text4 }}>
             due {new Date(card.due_at).toLocaleDateString()}
           </span>}
         </div>
       </div>
-      <span style={{ fontSize: fs(13), color: t.text4, flexShrink: 0 }}>›</span>
+      {!!card.flag && <span title="Flagged" aria-label="Flagged" style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: FLAG_COLORS[card.flag] }} />}
+      <IconChevronRight size={15} style={{ color: t.text4, flexShrink: 0 }} />
     </div>
   );
 }
@@ -242,7 +248,7 @@ function CardPreviewModal({ t, card, onClose, onFlagChange }) {
         <button onClick={() => setRevealed(p => !p)} style={{ marginTop: 12, width: '100%',
           background: t.accent, color: '#fff', border: 'none', borderRadius: 14, padding: '10px 16px',
           fontSize: fs(13), fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>
-          {revealed ? 'Hide Answer' : 'Show Answer'}
+          {revealed ? 'Hide answer' : 'Show answer'}
         </button>
       </div>
     </div>
