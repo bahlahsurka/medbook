@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FONT, MOTION } from '../../lib/theme';
 import { timeAgo } from '../../lib/timeAgo';
-import { IconSearch, IconX, IconChevronLeft, IconChevronDown } from '../../lib/icons';
+import { IconSearch, IconX, IconChevronLeft, IconChevronDown, IconSettings } from '../../lib/icons';
 import { EXPLORER_FILTERS, EXPLORER_SORTS, matchesFilter, systemMatches, sortSystems, recentSystems,
   systemStatus, progressPct, totalDue } from '../../lib/navSystems';
 import { DuePill, ProgressBar, CompletedMark } from './navParts';
@@ -17,7 +17,7 @@ import ClearInputButton from '../ClearInputButton';
 const SORT_KEY = 'mb.nav.explorerSort';
 
 export default function SystemsExplorer({ t, isDark, full, width, initialQuery = '', stats, activeSystem, inSystem,
-  onOpenSystem, onClose, autoFocusSearch, sheetRef }) {
+  onOpenSystem, onClose, onManage, autoFocusSearch, sheetRef }) {
   const [query, setQuery] = useState(initialQuery);
   const [filter, setFilter] = useState('all');
   const [sort, setSortState] = useState(() => {
@@ -90,6 +90,14 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
               {stats.length} systems · {entries.toLocaleString()} entries{due > 0 ? ` · ${due.toLocaleString()} due` : ''}
             </div>
           </div>
+          {onManage && (
+            <button type="button" className="mb-nav-btn" onClick={onManage} title="Add, rename, recolour, reorder or remove systems"
+              style={{ minHeight: 40, padding: '0 14px', border: `1px solid ${t.borderStrong}`, background: t.surface, color: t.text2,
+                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, fontSize: FONT.size.md, fontWeight: FONT.weight.medium,
+                flexShrink: 0, fontFamily: 'inherit' }}>
+              <IconSettings size={16} /> {full ? 'Manage' : 'Manage systems'}
+            </button>
+          )}
           {!full && (
             <button type="button" className="mb-nav-btn" onClick={onClose} aria-label="Close systems explorer" title="Close (Esc)"
               style={{ width: 38, height: 38, borderRadius: 16, border: 'none', background: 'transparent', color: t.text3,

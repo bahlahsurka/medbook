@@ -8,7 +8,7 @@ import RichRuns from '../lib/RichRuns';
 import { useHighlight, clearRange } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, Z, MOTION, elevation, fs } from '../lib/theme';
 import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, IconPin,
-  IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare, IconCards } from '../lib/icons';
+  IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare, IconCards, IconLayers } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
@@ -376,7 +376,7 @@ const ANALYSIS_KEYS = ['keyLearningPoints', 'highYield', 'clinicalPearls', 'redF
 const asAiObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId, color: colorProp,
-  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated }) {
+  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated, onMoved, systemNames = [] }) {
   const { t, isDark } = useTheme();
 
   const inp={display:'block',width:'100%',marginTop:8,background:t.surface2,
@@ -1016,6 +1016,39 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     if (e) showViewErr(`Couldn't update pin: ${e}`);
   };
 
+  // Add images straight to the saved entry, without opening edit mode.
+  const addImgRef = useRef(null);
+  const [addingImgs, setAddingImgs] = useState(0);
+  const addImagesDirect = async (files) => {
+    const list = Array.from(files || []).map(asImageFile).filter(Boolean);
+    if (addImgRef.current) addImgRef.current.value = '';
+    if (!list.length || addingImgs) return;
+    setAddingImgs(list.length);
+    try {
+      const snaps = await Promise.all(list.map(snapshotImage));
+      const urls = await Promise.all(snaps.map(s => uploadEntryImage(userId, s)));
+      const e = await updateDB({ images: [...(entry.images || []), ...urls] });
+      if (e) showViewErr(`Couldn't add the images: ${e}`);
+    } catch (err) { showViewErr(err.message || 'Couldn\'t add the images.'); }
+    finally { setAddingImgs(0); }
+  };
+
+  // Move this one entry to another system (the list's bulk move does many).
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveTarget, setMoveTarget] = useState('');
+  const [movingEntry, setMovingEntry] = useState(false);
+  const moveTargets = systemNames.filter(n => n !== entry.system);
+  const moveEntry = async () => {
+    if (!moveTarget || moveTarget === entry.system || movingEntry) return;
+    const from = entry.system;
+    setMovingEntry(true);
+    const { data, error } = await supabase.from('entries').update({ system: moveTarget }).eq('id', entry.id).select().single();
+    setMovingEntry(false);
+    if (error) { showViewErr(`Couldn't move the entry: ${error.message}`); return; }
+    setMoveOpen(false); setMoveTarget('');
+    onMoved?.(userId ? mergeOutboxIntoRows(userId, 'entry', [data], 'id')[0] : data, from);
+  };
+
   const deleteEntry = async () => {
     if (!window.confirm('Delete this entry?')) return;
     setDel(true);
@@ -1542,6 +1575,16 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               onClick={markReviewed} pulse={reviewedFlash} />
             <ActionButton t={t} tone="accent" icon={<IconEdit size={14} />} label="Edit entry"
               onClick={openEdit} />
+            <ActionButton t={t} tone="neutral" label={addingImgs ? `Adding ${addingImgs} image${addingImgs > 1 ? 's' : ''}…` : 'Add images'}
+              onClick={() => addImgRef.current?.click()} disabled={!!addingImgs}
+              icon={addingImgs
+                ? <span style={{display:'inline-block',width:12,height:12,border:`2px solid ${t.border}`,
+                    borderTop:`2px solid ${t.accent}`,borderRadius:RADIUS.circle,animation:'medbook-spin .7s linear infinite'}} />
+                : <IconImages size={14} />} />
+            {onMoved && moveTargets.length > 0 && (
+              <ActionButton t={t} tone={moveOpen ? 'accent' : 'neutral'} icon={<IconLayers size={14} />}
+                label="Move to another system" onClick={() => setMoveOpen(o => !o)} />
+            )}
             <ActionButton t={t} tone={entry.pinned?'warn':'neutral'} icon={<IconPin size={14} />}
               label={entry.pinned?'Unpin entry':'Pin entry'} onClick={togglePin} />
             <ActionButton t={t} tone="neutral" icon={<IconShare size={14} />} label="Share entry"
@@ -1557,6 +1600,30 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 : <IconTrash size={14} />} />
           </div>
         </div>
+        <input ref={addImgRef} type="file" accept="image/*" multiple style={{display:'none'}}
+          onChange={e => addImagesDirect(e.target.files)} />
+
+        {moveOpen && (
+          <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:SPACE.md,
+            padding:'10px 12px',background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.md}}>
+            <span style={{fontSize:FONT.size.md,color:t.text2}}>Move to</span>
+            <select value={moveTarget} onChange={e => setMoveTarget(e.target.value)} aria-label="System to move this entry to"
+              style={{flex:'1 1 180px',minWidth:0,minHeight:40,padding:'0 12px',fontSize:fs(16),color:t.text,
+                background:t.surface,border:`1px solid ${t.borderStrong}`,borderRadius:RADIUS.sm,fontFamily:'inherit'}}>
+              <option value="" disabled>Choose a system…</option>
+              {moveTargets.map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <button type="button" onClick={moveEntry} disabled={!moveTarget || movingEntry} style={{minHeight:40,padding:'0 16px',
+              background:t.accent,color:'#fff',border:'none',fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,
+              cursor:(!moveTarget||movingEntry)?'not-allowed':'pointer',opacity:(!moveTarget||movingEntry)?.6:1}}>
+              {movingEntry ? 'Moving…' : 'Move'}
+            </button>
+            <button type="button" onClick={() => { setMoveOpen(false); setMoveTarget(''); }} style={{minHeight:40,padding:'0 14px',
+              background:'transparent',color:t.text3,border:`1px solid ${t.border}`,fontSize:FONT.size.md,cursor:'pointer'}}>
+              Cancel
+            </button>
+          </div>
+        )}
 
         {entry.notes && (
           <>
