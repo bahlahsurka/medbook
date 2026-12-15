@@ -5,6 +5,7 @@ const CACHE = 'medbook-__PWA_ASSET_VERSION__';
 const SHELL = [
   '/',
   '/index.html',
+  '/app.html', // the shell for every route except "/" (scripts/prerender-landing.js)
 ];
 
 // The manifest and app icons always come from the network (normal HTTP
@@ -49,7 +50,8 @@ self.addEventListener('fetch', e => {
           caches.open(CACHE).then(c => c.put(e.request, clone));
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => (url.pathname === '/' ? caches.match('/index.html')
+          : caches.match('/app.html').then(r => r || caches.match('/index.html'))))
     );
     return;
   }
