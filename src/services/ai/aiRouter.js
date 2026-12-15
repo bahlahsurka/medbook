@@ -42,7 +42,7 @@ const byNoteLength = (short, medium, long) => (chars) => (chars < 400 ? short : 
 export const GROQ_SETTINGS = {
   diagram:    { reasoningEffort: 'low',    maxCompletionTokens: byNoteLength(8192, 16384, 24576) },
   keyPoints:  { reasoningEffort: 'medium', maxCompletionTokens: byNoteLength(4096, 8192, 12288) },
-  flashcards: { reasoningEffort: 'high',   maxCompletionTokens: () => 32768 },
+  flashcards: { reasoningEffort: 'low',    maxCompletionTokens: byNoteLength(2048, 3072, 4096) },
   recommend:  { reasoningEffort: 'low',    maxCompletionTokens: () => 2048 },
 };
 // With a backup lined up, a 429 from Groq is only waited out when Groq says
@@ -54,7 +54,7 @@ export const GROQ_MAX_WAIT_WITH_BACKUP_MS = 10_000;
 export const FEATURE_LIMITS = {
   diagram:    { maxOutputTokens: 4000 },
   keyPoints:  { maxOutputTokens: 3000 },
-  flashcards: { maxOutputTokens: 3000 },
+  flashcards: { maxOutputTokens: 1500 },
   recommend:  { maxOutputTokens: 2048 },
 };
 const THINKING_HEADROOM_TOKENS = 4096;
