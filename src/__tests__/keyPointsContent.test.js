@@ -97,7 +97,7 @@ describe('panels using it', () => {
 
   test('KeyPointsPanel shows the red-flag count in words when collapsed, without emoji', () => {
     const { container } = wrap(<KeyPointsPanel keyPoints={{ topic: 'x', sections: SECTIONS }} onGenerate={() => {}} />);
-    click(buttonNamed(/^\s*Key points/i));
+    click(buttonNamed(/^\s*Key Points/));
     expect(container.textContent).toMatch(/1 red flag/);
     expect(EMOJI.test(container.textContent)).toBe(false);
   });

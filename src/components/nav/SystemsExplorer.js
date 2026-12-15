@@ -3,15 +3,17 @@
 // A dedicated, roomy place to browse every system: search, status filters
 // (same definitions as the Dashboard's System Progress), a sort, a
 // Recently-studied strip, and a grid of system cards showing the existing
-// counts, due numbers and review progress. Opens beside the rail on wider
+// counts, due numbers and review progress. Each tile carries the system's
+// monogram inside a ring that fills with review progress. Opens beside the rail on wider
 // windows and full screen on phones. Choosing a system opens its notes.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FONT, MOTION } from '../../lib/theme';
 import { timeAgo } from '../../lib/timeAgo';
 import { IconSearch, IconX, IconChevronLeft, IconChevronDown, IconSettings } from '../../lib/icons';
 import { EXPLORER_FILTERS, EXPLORER_SORTS, matchesFilter, systemMatches, sortSystems, recentSystems,
-  systemStatus, progressPct, totalDue } from '../../lib/navSystems';
+  systemStatus, progressPct, totalDue, monogram } from '../../lib/navSystems';
 import { DuePill, ProgressBar, CompletedMark } from './navParts';
+import { ensureDarkContrastFloor } from '../../lib/colorContrast';
 import ClearInputButton from '../ClearInputButton';
 
 const SORT_KEY = 'mb.nav.explorerSort';
@@ -76,9 +78,8 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
         fontFamily: 'Inter,sans-serif', outline: 'none', boxSizing: 'border-box' }}>
       {/* Touch screens: filters, sort and header buttons are 44px targets. */}
       <style>{`@media (pointer: coarse) { .mb-sx .mb-nav-chip, .mb-sx .mb-nav-select, .mb-sx .mb-nav-btn { min-height: 44px; min-width: 44px; } }
-        .mb-sx .mb-sx-row:hover:not(.mb-nav-card--active) { transform: none; box-shadow: none; background: ${t.surface2} !important; }
-        .mb-sx .mb-sx-row { translate: none !important; }
-        @media (max-width: 420px) { .mb-sx .mb-sx-progress { width: 84px !important; } }`}</style>
+        .mb-sx-ring circle:last-child { transition: stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1); }
+        @media (prefers-reduced-motion: reduce) { .mb-sx-ring circle:last-child { transition: none; } }`}</style>
       {/* Header */}
       <div style={{ padding: `${full ? 14 : 24}px ${pad}px 14px`, flexShrink: 0, background: t.bg }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -165,9 +166,10 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
           {browsing && recent.length > 0 && (
             <section aria-label="Recently studied" style={{ marginBottom: 22 }}>
               <SectionLabel t={t}>Recently studied</SectionLabel>
-              <div className="mb-stagger" style={{ ...gridStyle(full), '--d': '80ms' }}>
+              <div className="mb-stagger" style={{ display: 'grid', gap: full ? 10 : 14, '--d': '80ms',
+                gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${full ? 260 : 300}px), 1fr))` }}>
                 {recent.map(s => (
-                  <SystemCard key={`recent-${s.name}`} t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
+                  <SystemTile key={`recent-${s.name}`} featured t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
                     onClick={() => onOpenSystem(s.name)} />
                 ))}
               </div>
@@ -179,13 +181,10 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
               <span style={{ fontWeight: FONT.weight.medium, letterSpacing: 0 }}> · {shown.length}</span>
             </SectionLabel>
             {shown.length ? (
-              // One list panel (like the Dashboard's systems table), not a
-              // grid of tiles: name, history, progress and due line up.
-              <div className="mb-stagger" style={{ '--d': '40ms', background: t.surface, border: `1px solid ${t.border}`,
-                borderRadius: 20, overflow: 'hidden' }}>
-                {shown.map((s, i) => (
-                  <SystemRow key={s.name} t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
-                    first={i === 0} onClick={() => onOpenSystem(s.name)} />
+              <div className="mb-stagger" style={{ ...gridStyle(full), '--d': '40ms' }}>
+                {shown.map(s => (
+                  <SystemTile key={s.name} t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
+                    onClick={() => onOpenSystem(s.name)} />
                 ))}
               </div>
             ) : (
@@ -209,7 +208,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
 }
 
 function gridStyle(full) {
-  return { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${full ? 150 : 200}px), 1fr))`, gap: full ? 10 : 12 };
+  return { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${full ? 156 : 196}px), 1fr))`, gap: full ? 10 : 14 };
 }
 
 function SectionLabel({ t, children }) {
@@ -218,76 +217,94 @@ function SectionLabel({ t, children }) {
   );
 }
 
-function SystemRow({ t, isDark, s, active, first, onClick }) {
-  const status = systemStatus(s);
-  const pct = progressPct(s);
-  const meta = s.count === 0 ? 'No entries yet'
-    : s.lastStudied ? `${s.count} entries · ${timeAgo(s.lastStudied)}`
-    : `${s.count} entries · not studied yet`;
+// The system's monogram inside a ring that fills with review progress.
+function ProgressRing({ t, isDark, s, pct, size }) {
+  const stroke = size >= 52 ? 4 : 3.5;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const ink = ensureDarkContrastFloor(s.color, isDark);
   return (
-    <button type="button" className={`mb-nav-card mb-sx-row${active ? ' mb-nav-card--active' : ''}`} onClick={onClick}
-      aria-current={active ? 'page' : undefined}
-      aria-label={`${s.name}: ${s.count} entries, ${pct}% reviewed${s.dueCount ? `, ${s.dueCount} due` : ''}`}
-      style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 60, padding: '10px 16px',
-        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', border: 'none', borderRadius: 0,
-        borderTop: first ? 'none' : `1px solid ${t.border}`,
-        background: active ? `${s.color}${isDark ? '1f' : '12'}` : 'transparent', opacity: s.count ? 1 : 0.7 }}>
-      <span aria-hidden style={{ width: 10, height: 10, borderRadius: '50%', background: s.color, flexShrink: 0 }} />
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, color: t.text,
-          lineHeight: 1.3 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
-          {status === 'completed' && <CompletedMark t={t} size={16} />}
-        </span>
-        <span style={{ display: 'block', marginTop: 2, fontSize: FONT.size.xs, color: t.text4 }}>{meta}</span>
+    <span style={{ position: 'relative', width: size, height: size, flexShrink: 0, display: 'inline-flex',
+      alignItems: 'center', justifyContent: 'center' }}>
+      <svg className="mb-sx-ring" width={size} height={size} aria-hidden style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={t.surface3} strokeWidth={stroke} />
+        {s.count > 0 && pct > 0 && (
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={ink} strokeWidth={stroke} strokeLinecap="round"
+            strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, pct) / 100)} />
+        )}
+      </svg>
+      <span aria-hidden style={{ width: size - stroke * 2 - 6, height: size - stroke * 2 - 6, borderRadius: '50%',
+        background: `${s.color}${isDark ? '26' : '1a'}`, color: ink, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: size >= 52 ? 15 : 13, fontWeight: FONT.weight.semibold, letterSpacing: 0.2 }}>
+        {monogram(s.name)}
       </span>
-      {s.count > 0 && (
-        <span className="mb-sx-progress" style={{ display: 'flex', alignItems: 'center', gap: 8, width: 132, flexShrink: 0 }}>
-          <span style={{ flex: 1 }}><ProgressBar t={t} pct={pct} color={s.color} height={4} isDark={isDark} /></span>
-          <span style={{ fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.semibold, fontVariantNumeric: 'tabular-nums',
-            minWidth: 30, textAlign: 'right' }}>{pct}%</span>
-        </span>
-      )}
-      <span style={{ minWidth: 48, display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}><DuePill t={t} count={s.dueCount} strong /></span>
-    </button>
+    </span>
   );
 }
 
-function SystemCard({ t, isDark, s, active, onClick }) {
+// One system. Grid tile: ring + due on top, name, history, then progress.
+// `featured` (Recently studied): a wider card, ring beside the text, with a
+// progress line under it.
+function SystemTile({ t, isDark, s, active, onClick, featured = false }) {
   const status = systemStatus(s);
   const pct = progressPct(s);
   const meta = s.count === 0 ? 'No entries yet'
     : s.lastStudied ? `${s.count} entries · ${timeAgo(s.lastStudied)}`
     : `${s.count} entries · not studied yet`;
+  const name = (
+    <span style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: featured ? FONT.size.lg : FONT.size.md,
+      fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.3 }}>
+      <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>
+        {s.name}
+      </span>
+      {status === 'completed' && <span style={{ marginTop: 2 }}><CompletedMark t={t} size={featured ? 18 : 16} /></span>}
+    </span>
+  );
   return (
     <button type="button" className={`mb-nav-card${active ? ' mb-nav-card--active' : ''}`} onClick={onClick}
       aria-current={active ? 'page' : undefined}
       aria-label={`${s.name}: ${s.count} entries, ${pct}% reviewed${s.dueCount ? `, ${s.dueCount} due` : ''}`}
-      style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 10, minHeight: 112, padding: '14px 15px 14px',
-        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', borderRadius: 20, overflow: 'hidden',
+      style={{ position: 'relative', display: 'flex', flexDirection: featured ? 'row' : 'column', alignItems: featured ? 'center' : 'stretch',
+        gap: featured ? 16 : 12, minHeight: featured ? 108 : 148, padding: featured ? '18px 20px' : '16px 16px 15px',
+        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', borderRadius: 22, overflow: 'hidden', boxSizing: 'border-box',
         border: `1px solid ${active ? s.color : t.border}`,
         background: active ? `${s.color}${isDark ? '1f' : '12'}` : t.surface,
-        opacity: s.count ? 1 : 0.78 }}>
-      <span style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-        <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, flexShrink: 0, marginTop: 7,
-          opacity: s.count ? 1 : 0.5 }} />
-        <span style={{ flex: 1, minWidth: 0, fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.3,
-          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>
-          {s.name}
-        </span>
-        {status === 'completed' && <CompletedMark t={t} size={18} />}
-      </span>
-      <span style={{ fontSize: FONT.size.xs, color: t.text4, lineHeight: 1.4 }}>{meta}</span>
-      <span style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-        {s.count > 0 ? (
-          <>
-            <span style={{ flex: 1 }}><ProgressBar t={t} pct={pct} color={s.color} height={4} isDark={isDark} /></span>
-            <span style={{ fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.semibold, fontVariantNumeric: 'tabular-nums',
-              minWidth: 30, textAlign: 'right' }}>{pct}%</span>
-          </>
-        ) : <span style={{ flex: 1 }} />}
-        <DuePill t={t} count={s.dueCount} strong />
-      </span>
+        opacity: s.count ? 1 : 0.72 }}>
+      {featured ? (
+        <>
+          <ProgressRing t={t} isDark={isDark} s={s} pct={pct} size={58} />
+          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {name}
+            <span style={{ fontSize: FONT.size.xs, color: t.text4 }}>{meta}</span>
+            {s.count > 0 && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
+                <span style={{ flex: 1 }}><ProgressBar t={t} pct={pct} color={s.color} height={4} isDark={isDark} /></span>
+                <span style={{ fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.semibold, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>
+                <DuePill t={t} count={s.dueCount} strong />
+              </span>
+            )}
+          </span>
+        </>
+      ) : (
+        <>
+          <span style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+            <ProgressRing t={t} isDark={isDark} s={s} pct={pct} size={46} />
+            {s.dueCount > 0 && (
+              <span style={{ padding: '3px 9px', borderRadius: 999, background: t.navActiveBg, lineHeight: 1 }}>
+                <DuePill t={t} count={s.dueCount} strong />
+              </span>
+            )}
+          </span>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            {name}
+            <span style={{ fontSize: FONT.size.xs, color: t.text4, lineHeight: 1.4 }}>{meta}</span>
+          </span>
+          <span style={{ marginTop: 'auto', fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.medium,
+            fontVariantNumeric: 'tabular-nums' }}>
+            {s.count > 0 ? <><span style={{ color: t.text, fontWeight: FONT.weight.semibold }}>{pct}%</span> reviewed</> : 'Add notes to start'}
+          </span>
+        </>
+      )}
     </button>
   );
 }

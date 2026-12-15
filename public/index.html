@@ -149,14 +149,6 @@
          the same reason as .mb-entrycard/.mb-chip above: shared rules
          instead of per-instance <style> tags. */
       .mb-detailbtn { transition: filter 120ms ease, transform 120ms ease, opacity 120ms ease; }
-      /* Entry page (read + edit) on touch screens: every button is at least
-         a 44px target. */
-      @media (pointer: coarse) {
-        .mb-detail-shell button:not(.mb-img-remove), .mb-detail-shell-narrow button:not(.mb-img-remove) { min-height: 44px; }
-        .mb-detailbtn:not(.mb-img-remove) { min-width: 44px; }
-        /* the small remove badge on an image keeps its look; a wider hit area */
-        .mb-img-remove::after { content: ''; position: absolute; inset: -12px; }
-      }
       .mb-detailbtn:hover:not(:disabled) { filter: brightness(0.97); }
       body.medbook-dark .mb-detailbtn:hover:not(:disabled) { filter: brightness(1.18); }
       .mb-detailbtn:active:not(:disabled) { transform: scale(0.96); }
@@ -207,11 +199,6 @@
       .mb-entry > * { margin-bottom: 14px; min-width: 0; }
       .mb-e-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
       .mb-notes-measure { max-width: 640px; }
-      /* Study tools panel: its sections drop their own card chrome and are
-         split by a hairline instead. */
-      .mb-e-rail .mb-detail-card { background: transparent !important; border: none !important;
-        box-shadow: none !important; border-radius: 0 !important; padding: 20px 0 !important; }
-      .mb-e-rail > * + * { border-top: 1px solid rgba(128,128,128,.2); }
       @media (min-width: 768px) {
         .mb-entry {
           display: grid; max-width: none; margin: 0;
@@ -220,9 +207,10 @@
           column-gap: 20px; align-items: start;
         }
         .mb-entry > .mb-e-main { grid-column: 1; grid-row: 2 / -1; }
-        .mb-entry > .mb-e-rail { grid-column: 2; grid-row: 2; }
+        .mb-entry > .mb-e-kp  { grid-column: 2; grid-row: 2; }
         .mb-entry > .mb-e-vl  { grid-column: 2; grid-row: 3; }
-        .mb-entry > .mb-e-img { grid-column: 2; grid-row: 4; }
+        .mb-entry > .mb-e-fc  { grid-column: 2; grid-row: 4; }
+        .mb-entry > .mb-e-img { grid-column: 2; grid-row: 5; }
         .mb-entry.mb-entry--viztop > .mb-e-vl { grid-column: 1 / -1; grid-row: 1; margin-bottom: 20px; }
         .mb-notes-measure { max-width: none; }
       }
@@ -231,7 +219,7 @@
           grid-template-columns: minmax(0, 1fr) clamp(360px, 34%, 480px);
           column-gap: 24px;
         }
-        .mb-notes-measure { max-width: 720px; }
+        .mb-notes-measure { max-width: 860px; }
       }
 
       /* Image gallery inside the detail screen — a horizontal swipe strip
