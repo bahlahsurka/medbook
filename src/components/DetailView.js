@@ -1058,7 +1058,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // (see lib/imageInput.js).
   const editDrop = useImageDrop(loadNewImgs, { enabled: editing && !saving });
 
-  const uploadImg = img => uploadEntryImage(userId, img.file);
+  const uploadImg = img => uploadEntryImage(userId, img);
 
   // View-mode DOM-based highlight. useCallback (not a plain function like
   // the rest of this file's handlers) so the keyboard-shortcut effect below
