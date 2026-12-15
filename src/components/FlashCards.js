@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
 import { SYS_COLOR } from '../lib/constants';
-import { IconLayers, IconPlay, IconPlus, IconEdit, IconTrash, IconCheck, IconChevronLeft, IconChevronRight } from '../lib/icons';
+import { IconLayers, IconPlay, IconPlus, IconEdit, IconTrash, IconCheck, IconChevronLeft, IconChevronRight, IconSettings } from '../lib/icons';
 import DeckBrowser from './ImportedDecks/DeckBrowser';
 import ImportWizard from './ImportedDecks/ImportWizard';
 import StudySession from './ImportedDecks/StudySession';
@@ -18,6 +18,9 @@ import { useBackClose } from '../lib/backStack';
 import * as ownCardsApi from '../lib/ownCards/api';
 import OwnCardsStats from './OwnCardsStats';
 import StudyByTimePicker from './StudyByTimePicker';
+import StudySizePicker from './StudySizePicker';
+import StudySettingsSheet from './StudySettingsSheet';
+import { useCardStudy, sessionLimit } from '../lib/cardStudySettings';
 import WeakSpotsPanel from './WeakSpotsPanel';
 import { renderOwnCardText, stripOwnCardSyntax, findSimilarCard } from '../lib/ownCards/cardText';
 import { OWN_CARDS_DEFAULTS, studyMinutesToCardBudget } from '../lib/ownCards/settings';
@@ -86,7 +89,7 @@ function ownCardsDeck(scope, { limit, timed = false } = {}) {
     display_name: displayName,
     isOwnCards: true,
     ownCardsSystem: scopeToOwnCardsSystem(scope),
-    newCardsPerDay: timed ? null : OWN_CARDS_DEFAULTS.newCardsPerDay,
+    timed,
     limit,
   };
 }
@@ -211,15 +214,17 @@ export default function FlashCards({ userId, userSystems }) {
     if (area !== 'imported' || cardsRoute.screen === 'decks') return null;
     if (cardsRoute.screen === 'stats') return { mode: 'stats' };
     const pointerName = restoredStudy?.deckId === cardsRoute.deckId ? restoredStudy.displayName : '';
-    const deck = { id: cardsRoute.deckId, display_name: location.state?.deckName || pointerName || '' };
+    const deck = { id: cardsRoute.deckId, display_name: location.state?.deckName || pointerName || '',
+      ...(location.state?.limit ? { limit: location.state.limit } : {}) };
     return { mode: cardsRoute.screen, deck };
-  }, [area, cardsRoute, location.state?.deckName, restoredStudy]);
+  }, [area, cardsRoute, location.state?.deckName, location.state?.limit, restoredStudy]);
   const onlyCardId = new URLSearchParams(location.search).get('card');
   const favoritesStudyDeck = useMemo(() => (
     area === 'favorites' && cardsRoute.screen === 'study'
-      ? { ...FAVORITES_DECK, ...(onlyCardId ? { onlyCardId } : {}) }
+      ? { ...FAVORITES_DECK, ...(onlyCardId ? { onlyCardId } : {}),
+          ...(!onlyCardId && location.state?.limit ? { limit: location.state.limit } : {}) }
       : null
-  ), [area, cardsRoute.screen, onlyCardId]);
+  ), [area, cardsRoute.screen, onlyCardId, location.state?.limit]);
   // Study-by-time limits ride along in the history entry, so a refresh
   // mid-session keeps the same budget.
   const studyLimit = location.state?.limit;
@@ -249,6 +254,29 @@ export default function FlashCards({ userId, userSystems }) {
   const [favoritesKey, setFavoritesKey] = useState(0); // bump to refresh FavoritesScreen after a Study Favorites round trip
   // Stage 3 item 7 — Study by time picker. { scope: {kind, system}, label } or null.
   const [studyByTimeTarget, setStudyByTimeTarget] = useState(null);
+  // Cards → Study settings, and the "How many cards?" picker shown before a
+  // study session ({ title, scopeLabel, available, start(limit) } or null).
+  const study = useCardStudy();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sizePicker, setSizePicker] = useState(null);
+  // Every "Study due" / "Study" / "Study Favorites" goes through here: the
+  // picker when "Ask before each session" is on, otherwise straight in with
+  // the saved session size.
+  const requestStudy = (opts) => {
+    if (study.alwaysAsk) setSizePicker(opts);
+    else opts.start(sessionLimit(study.sessionSize));
+  };
+  const studyModals = (
+    <>
+      {sizePicker && (
+        <StudySizePicker t={t} title={sizePicker.title} scopeLabel={sizePicker.scopeLabel} available={sizePicker.available}
+          onStart={(limit) => { const go = sizePicker.start; setSizePicker(null); go(limit); }}
+          onClose={() => setSizePicker(null)}
+          onOpenSettings={() => setSettingsOpen(true)} />
+      )}
+      {settingsOpen && <StudySettingsSheet t={t} onClose={() => setSettingsOpen(false)} />}
+    </>
+  );
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [deckBrowserKey, setDeckBrowserKey] = useState(0); // bump to force DeckBrowser to reload after an import completes
   const [deckRefreshSignal, setDeckRefreshSignal] = useState(0); // bump to refresh DeckBrowser's counts (no remount) after Study changes deck data
@@ -621,6 +649,7 @@ export default function FlashCards({ userId, userSystems }) {
     const exitImportedStudy = () => { clearActiveStudy(userId); setDeckRefreshSignal(s => s + 1); leaveScreen(paths.cards.imported()); };
     return (
       <>
+        {studyModals}
         {importedSub?.mode === 'study' && (
           <StudySession deck={importedSub.deck} userId={userId} onExit={exitImportedStudy} />
         )}
@@ -631,12 +660,16 @@ export default function FlashCards({ userId, userSystems }) {
           <ImportedStats userId={userId} onExit={() => leaveScreen(paths.cards.imported())} />
         )}
         <div style={{ display: subOpen ? 'none' : 'block', maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
-          <AreaTabs t={t} area={area} setArea={setArea} />
+          <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
           <DeckBrowser key={deckBrowserKey} refreshSignal={deckRefreshSignal} userId={userId}
-            onStudy={(deck) => {
-              saveActiveStudy(userId, { area: 'imported', mode: 'study', deckId: deck.id, displayName: deck.display_name });
-              openScreen(paths.cards.deckStudy(deck.id), { deckName: deck.display_name });
-            }}
+            onStudy={(deck) => requestStudy({
+              title: 'Study', scopeLabel: deck.display_name,
+              available: { due: deck.due_cards ?? undefined, new: deck.new_cards ?? undefined },
+              start: (limit) => {
+                saveActiveStudy(userId, { area: 'imported', mode: 'study', deckId: deck.id, displayName: deck.display_name });
+                openScreen(paths.cards.deckStudy(deck.id), { deckName: deck.display_name, limit });
+              },
+            })}
             onBrowse={(deck) => openScreen(paths.cards.deckBrowse(deck.id), { deckName: deck.display_name })}
             onImportClick={() => setShowImportWizard(true)}
             onStatsClick={() => openScreen(paths.cards.importedStats())} />
@@ -668,17 +701,22 @@ export default function FlashCards({ userId, userSystems }) {
     // remount-on-every-transition.
     return (
       <>
+        {studyModals}
         {favoritesStudyDeck && (
           <StudySession deck={favoritesStudyDeck} userId={userId}
             onExit={() => { clearActiveStudy(userId); setFavoritesKey(k => k + 1); leaveScreen(paths.cards.favorites()); }} />
         )}
         <div style={{ display: favoritesStudyDeck ? 'none' : 'block', maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
-          <AreaTabs t={t} area={area} setArea={setArea} />
+          <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
           <FavoritesScreen key={favoritesKey} userId={userId}
-            onStudy={() => {
-              saveActiveStudy(userId, { area: 'favorites' });
-              openScreen(paths.cards.favoritesStudy());
-            }}
+            onStudy={(count) => requestStudy({
+              title: 'Study Favorites', scopeLabel: 'Favorite cards',
+              available: Number.isFinite(count) ? { total: count } : null,
+              start: (limit) => {
+                saveActiveStudy(userId, { area: 'favorites' });
+                openScreen(paths.cards.favoritesStudy(), { limit });
+              },
+            })}
             onStudyOne={(card) => {
               saveActiveStudy(userId, { area: 'favorites', onlyCardId: card.id });
               openScreen(paths.cards.favoritesStudy(card.id));
@@ -877,11 +915,12 @@ export default function FlashCards({ userId, userSystems }) {
   if (view === 'folders') return (
     <div className="mb-fc-fade" style={{ maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
       <style>{localCss}</style>
+      {studyModals}
       {studyByTimeTarget && (
         <StudyByTimePicker t={t} userId={userId} system={scopeToOwnCardsSystem(studyByTimeTarget.scope)}
           scopeLabel={studyByTimeTarget.label} onStart={startStudyByTimeBudget} onClose={() => setStudyByTimeTarget(null)} />
       )}
-      <AreaTabs t={t} area={area} setArea={setArea} />
+      <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
         marginBottom:SPACE.xl, flexWrap:'wrap', gap:10 }}>
         <div>
@@ -901,7 +940,11 @@ export default function FlashCards({ userId, userSystems }) {
             </Btn>
             <Btn t={t} tone="primary" icon={<IconPlay size={11} />}
               disabled={(srsCountsOverall.new + srsCountsOverall.due) === 0}
-              onClick={() => startOwnStudy({ kind: 'all' })}
+              onClick={() => requestStudy({
+                title: 'Study due', scopeLabel: 'All folders',
+                available: { due: srsCountsOverall.due, new: srsCountsOverall.new },
+                start: (limit) => startOwnStudy({ kind: 'all' }, { limit }),
+              })}
               style={{ opacity: (srsCountsOverall.new + srsCountsOverall.due) === 0 ? .5 : 1 }}>
               Study due (all folders)
             </Btn>
@@ -1003,6 +1046,7 @@ export default function FlashCards({ userId, userSystems }) {
         <StudyByTimePicker t={t} userId={userId} system={scopeToOwnCardsSystem(studyByTimeTarget.scope)}
           scopeLabel={studyByTimeTarget.label} onStart={startStudyByTimeBudget} onClose={() => setStudyByTimeTarget(null)} />
       )}
+      {studyModals}
       <button onClick={backToFolders} className="mb-fc-btn" style={{ background:'none', border:'none',
         color:t.text3, cursor:'pointer', fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, marginBottom:SPACE.md,
         fontFamily:'Inter,sans-serif', padding:'4px 2px', display:'flex', alignItems:'center', gap:4 }}>
@@ -1038,7 +1082,11 @@ export default function FlashCards({ userId, userSystems }) {
               <Btn t={t} tone="primary" icon={<IconPlay size={11} />}
                 disabled={(folderSrs.new + folderSrs.due) === 0}
                 style={{ opacity: (folderSrs.new + folderSrs.due) === 0 ? .5 : 1 }}
-                onClick={() => startOwnStudy(activeFolder === UNCAT ? { kind: 'uncat' } : { kind: 'system', system: activeFolder })}>
+                onClick={() => requestStudy({
+                  title: 'Study due', scopeLabel: folderLabel,
+                  available: { due: folderSrs.due, new: folderSrs.new },
+                  start: (limit) => startOwnStudy(activeFolder === UNCAT ? { kind: 'uncat' } : { kind: 'system', system: activeFolder }, { limit }),
+                })}>
                 Study due
               </Btn>
             </>
@@ -1205,7 +1253,7 @@ export default function FlashCards({ userId, userSystems }) {
 // area's top level (My Cards folders / Imported Decks root) — sub-flows
 // (add/edit/study, deck browse/study) use their own "← Back" convention,
 // same as the rest of the app.
-function AreaTabs({ t, area, setArea }) {
+function AreaTabs({ t, area, setArea, onSettings }) {
   // "My Cards" / "Imported Decks" / "Favorite Cards" at their normal
   // padding+font don't all fit side by side much below ~390px — width:
   // 'fit-content' with no cap would then render WIDER than the viewport,
@@ -1218,7 +1266,8 @@ function AreaTabs({ t, area, setArea }) {
   // engages at the very smallest widths this batch tests (320-360px);
   // 375px+ fits without scrolling either way.
   return (
-    <div className="mb-area-tabs" style={{ display:'flex', gap:4, marginBottom:18, background:t.surface2,
+    <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:18, flexWrap:'wrap' }}>
+    <div className="mb-area-tabs" style={{ display:'flex', gap:4, background:t.surface2,
       border:`1px solid ${t.border}`, borderRadius:RADIUS.md, padding:3, width:'fit-content', maxWidth:'100%',
       overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
       <style>{`
@@ -1236,6 +1285,15 @@ function AreaTabs({ t, area, setArea }) {
           {tab.label}
         </button>
       ))}
+    </div>
+    {onSettings && (
+      <button type="button" onClick={onSettings} title="Study settings: session size, daily limits, scheduling"
+        style={{ marginLeft:'auto', display:'inline-flex', alignItems:'center', gap:7, minHeight:40, padding:'0 14px',
+          background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.md, color:t.text2,
+          fontSize:fs(13), fontWeight:600, cursor:'pointer', fontFamily:'Inter,sans-serif', flexShrink:0 }}>
+        <IconSettings size={15} /> Study settings
+      </button>
+    )}
     </div>
   );
 }

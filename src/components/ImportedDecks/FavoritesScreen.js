@@ -114,7 +114,7 @@ export default function FavoritesScreen({ userId, onStudy, onStudyOne }) {
           </div>
         </div>
         {totalCount > 0 && (
-          <button className="mb-fav-btn" onClick={onStudy} style={{
+          <button className="mb-fav-btn" onClick={() => onStudy(totalCount)} style={{
             background: t.accent, color: '#fff', border: 'none', borderRadius: 14,
             padding: '9px 16px', fontSize: fs(13), fontWeight: 600, cursor: 'pointer',
             fontFamily: 'Inter,sans-serif', display: 'flex', alignItems: 'center', gap: 6 }}>

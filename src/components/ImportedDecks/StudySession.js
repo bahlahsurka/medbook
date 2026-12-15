@@ -68,7 +68,8 @@ import { OWN_CARDS_DEFAULTS } from '../../lib/ownCards/settings';
 import SourceEntryModal from '../SourceEntryModal';
 
 const { jumpToSourceEnabled } = OWN_CARDS_DEFAULTS;
-import { scheduler } from '../../lib/srs/Scheduler';
+import { SimpleScheduler } from '../../lib/srs/Scheduler';
+import { useCardStudy, schedulerIntervals, sessionLimit } from '../../lib/cardStudySettings';
 import { useReviewKeyboard } from '../../lib/useReviewKeyboard';
 import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
 import { IconChevronLeft, IconPause, IconX, IconMaximize, IconMinimize, IconSearch, IconStar, IconPlay } from '../../lib/icons';
@@ -92,6 +93,12 @@ const RATINGS = [
 
 export default function StudySession({ deck, userId, onExit }) {
   const { t } = useTheme();
+  // Cards → Study settings: the Again/Hard/Good/Easy timings, the daily
+  // limits, and the session size used when none was picked.
+  const study = useCardStudy();
+  const scheduler = useMemo(() => new SimpleScheduler(schedulerIntervals(study)), [study]);
+  const studyRef = useRef(study);
+  studyRef.current = study;
   const [queue, setQueue] = useState(null);   // null = loading
   const [idx, setIdx] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -192,11 +199,20 @@ export default function StudySession({ deck, userId, onExit }) {
   // rather than interrupting the user with a pointless prompt every time
   // Study is opened. See the render-time early return below for the
   // prompt itself.
-  const [resumeChoice, setResumeChoice] = useState(() => (
-    pendingResume && pendingResume.idx > 0 && Array.isArray(pendingResume.cardIds) && pendingResume.cardIds.length
-      ? null
-      : (pendingResume ? 'resume' : 'new')
-  ));
+  //
+  // A session size picked for THIS session (deck.limit — the "How many
+  // cards?" picker or Study by time) wins over a saved session with no
+  // progress: otherwise an untouched earlier session would be silently
+  // reused and the size just picked ignored.
+  const [resumeChoice, setResumeChoice] = useState(() => {
+    const hasProgress = pendingResume && pendingResume.idx > 0 && Array.isArray(pendingResume.cardIds) && pendingResume.cardIds.length;
+    if (hasProgress) return null;
+    if (pendingResume && deck.limit && pendingResume.cardIds?.length !== deck.limit) {
+      clearSession(userId, deckKey);
+      return 'new';
+    }
+    return pendingResume ? 'resume' : 'new';
+  });
   const sessionIdRef = useRef(null);
   const createdAtRef = useRef(null);
 
@@ -300,11 +316,21 @@ export default function StudySession({ deck, userId, onExit }) {
         } else {
           sessionIdRef.current = newSessionId();
           createdAtRef.current = new Date().toISOString();
+          // Session size: the one picked for this session, else the
+          // Study settings default. Daily limits come from Study settings
+          // (null = no limit); a timed session (Study by time) sets its own
+          // budget and skips the daily new-card limit, as before.
+          const st = studyRef.current;
+          const limit = deck.limit || sessionLimit(st.sessionSize);
           const cards = deck.isFavorites
-            ? (await favoritesApi.getFavoriteCards(userId)).filter(c => !deck.onlyCardId || c.id === deck.onlyCardId)
+            ? (await favoritesApi.getFavoriteCards(userId))
+                .filter(c => !deck.onlyCardId || c.id === deck.onlyCardId)
+                .slice(0, deck.onlyCardId ? undefined : limit)
             : deck.isOwnCards
-            ? await ownCardsApi.getSessionCards({ userId, system: deck.ownCardsSystem, limit: deck.limit || 50, newCardsPerDay: deck.newCardsPerDay })
-            : await api.getSessionCards([deck.id], { limit: 50, userId });
+            ? await ownCardsApi.getSessionCards({ userId, system: deck.ownCardsSystem, limit,
+                newCardsPerDay: deck.timed ? null : st.newPerDay, reviewsPerDay: deck.timed ? null : st.reviewsPerDay })
+            : await api.getSessionCards([deck.id], { limit, userId,
+                defaults: { newPerDay: st.newPerDay, reviewsPerDay: st.reviewsPerDay } });
           if (cancelled) return;
           // Same outbox overlay as the resume branch above — a brand new
           // session composed right after an unsynced rating (e.g. exit,
@@ -321,7 +347,7 @@ export default function StudySession({ deck, userId, onExit }) {
     // `pendingResume` is a mount-stable lazy-init value (see above) —
     // intentionally not listed as a dependency, same reasoning as
     // DeckBrowser's own mount-time-only effect.
-  }, [deck.id, deck.isFavorites, deck.onlyCardId, deck.isOwnCards, deck.ownCardsSystem, deck.newCardsPerDay, deck.limit, userId, resumeChoice]);
+  }, [deck.id, deck.isFavorites, deck.onlyCardId, deck.isOwnCards, deck.ownCardsSystem, deck.timed, deck.limit, userId, resumeChoice]);
 
   // Persist proactively on every meaningful change — card advances, a
   // rating lands, pause/resume — rather than trying to catch a single
@@ -414,7 +440,7 @@ export default function StudySession({ deck, userId, onExit }) {
     return () => { cancelled = true; };
   }, [card, note, model, deck.id]);
 
-  const intervals = useMemo(() => card ? scheduler.previewIntervals(card) : null, [card]);
+  const intervals = useMemo(() => card ? scheduler.previewIntervals(card) : null, [card, scheduler]);
 
   // Batch 2 — image expansion. Which resolved image (if any) is visible on
   // the currently-shown side of the card, for the "expand image" toolbar
