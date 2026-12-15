@@ -71,8 +71,14 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
   const pad = full ? 18 : 28;
   return (
     <div ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="mb-explorer-title" tabIndex={-1}
+      className="mb-sx"
       style={{ width: full ? '100%' : width, height: '100%', display: 'flex', flexDirection: 'column', background: t.bg,
         fontFamily: 'Inter,sans-serif', outline: 'none', boxSizing: 'border-box' }}>
+      {/* Touch screens: filters, sort and header buttons are 44px targets. */}
+      <style>{`@media (pointer: coarse) { .mb-sx .mb-nav-chip, .mb-sx .mb-nav-select, .mb-sx .mb-nav-btn { min-height: 44px; min-width: 44px; } }
+        .mb-sx .mb-sx-row:hover:not(.mb-nav-card--active) { transform: none; box-shadow: none; background: ${t.surface2} !important; }
+        .mb-sx .mb-sx-row { translate: none !important; }
+        @media (max-width: 420px) { .mb-sx .mb-sx-progress { width: 84px !important; } }`}</style>
       {/* Header */}
       <div style={{ padding: `${full ? 14 : 24}px ${pad}px 14px`, flexShrink: 0, background: t.bg }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -173,10 +179,13 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
               <span style={{ fontWeight: FONT.weight.medium, letterSpacing: 0 }}> · {shown.length}</span>
             </SectionLabel>
             {shown.length ? (
-              <div className="mb-stagger" style={{ ...gridStyle(full), '--d': '80ms' }}>
-                {shown.map(s => (
-                  <SystemCard key={s.name} t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
-                    onClick={() => onOpenSystem(s.name)} />
+              // One list panel (like the Dashboard's systems table), not a
+              // grid of tiles: name, history, progress and due line up.
+              <div className="mb-stagger" style={{ '--d': '40ms', background: t.surface, border: `1px solid ${t.border}`,
+                borderRadius: 20, overflow: 'hidden' }}>
+                {shown.map((s, i) => (
+                  <SystemRow key={s.name} t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
+                    first={i === 0} onClick={() => onOpenSystem(s.name)} />
                 ))}
               </div>
             ) : (
@@ -209,6 +218,41 @@ function SectionLabel({ t, children }) {
   );
 }
 
+function SystemRow({ t, isDark, s, active, first, onClick }) {
+  const status = systemStatus(s);
+  const pct = progressPct(s);
+  const meta = s.count === 0 ? 'No entries yet'
+    : s.lastStudied ? `${s.count} entries · ${timeAgo(s.lastStudied)}`
+    : `${s.count} entries · not studied yet`;
+  return (
+    <button type="button" className={`mb-nav-card mb-sx-row${active ? ' mb-nav-card--active' : ''}`} onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      aria-label={`${s.name}: ${s.count} entries, ${pct}% reviewed${s.dueCount ? `, ${s.dueCount} due` : ''}`}
+      style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', minHeight: 60, padding: '10px 16px',
+        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', border: 'none', borderRadius: 0,
+        borderTop: first ? 'none' : `1px solid ${t.border}`,
+        background: active ? `${s.color}${isDark ? '1f' : '12'}` : 'transparent', opacity: s.count ? 1 : 0.7 }}>
+      <span aria-hidden style={{ width: 10, height: 10, borderRadius: '50%', background: s.color, flexShrink: 0 }} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, color: t.text,
+          lineHeight: 1.3 }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
+          {status === 'completed' && <CompletedMark t={t} size={16} />}
+        </span>
+        <span style={{ display: 'block', marginTop: 2, fontSize: FONT.size.xs, color: t.text4 }}>{meta}</span>
+      </span>
+      {s.count > 0 && (
+        <span className="mb-sx-progress" style={{ display: 'flex', alignItems: 'center', gap: 8, width: 132, flexShrink: 0 }}>
+          <span style={{ flex: 1 }}><ProgressBar t={t} pct={pct} color={s.color} height={4} isDark={isDark} /></span>
+          <span style={{ fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.semibold, fontVariantNumeric: 'tabular-nums',
+            minWidth: 30, textAlign: 'right' }}>{pct}%</span>
+        </span>
+      )}
+      <span style={{ minWidth: 48, display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}><DuePill t={t} count={s.dueCount} strong /></span>
+    </button>
+  );
+}
+
 function SystemCard({ t, isDark, s, active, onClick }) {
   const status = systemStatus(s);
   const pct = progressPct(s);
@@ -224,9 +268,9 @@ function SystemCard({ t, isDark, s, active, onClick }) {
         border: `1px solid ${active ? s.color : t.border}`,
         background: active ? `${s.color}${isDark ? '1f' : '12'}` : t.surface,
         opacity: s.count ? 1 : 0.78 }}>
-      <span aria-hidden style={{ position: 'absolute', left: 0, top: 14, bottom: 14, width: 3, borderRadius: '0 3px 3px 0', background: s.color,
-        opacity: s.count ? 1 : 0.5 }} />
       <span style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, flexShrink: 0, marginTop: 7,
+          opacity: s.count ? 1 : 0.5 }} />
         <span style={{ flex: 1, minWidth: 0, fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.3,
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>
           {s.name}
