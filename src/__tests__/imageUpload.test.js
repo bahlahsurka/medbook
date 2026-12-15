@@ -9,20 +9,40 @@ jest.mock('../lib/supabase', () => ({
 }));
 jest.mock('../lib/imageCompress', () => ({ compressImage: async (f) => f }));
 
-const { snapshotImage, uploadEntryImage } = require('../lib/imageUpload');
+const { snapshotImage, uploadEntryImage, dataUrlToFile } = require('../lib/imageUpload');
+const { loadDraftImages, saveDraftImages } = require('../lib/draftImages');
 const NO_WAIT = { retryDelays: [0, 0] };
-const img = () => new File(['abc'], 'shot.png', { type: 'image/png' });
+// An attachment as the screens hold it: the image as a data: URL ("abc").
+const img = () => ({ preview: 'data:image/png;base64,YWJj', name: 'shot.png', type: 'image/png' });
+const readText = (blob) => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsText(blob); });
 
 beforeEach(() => mockUpload.mockReset());
 
-test('snapshotImage keeps the bytes in a new in-memory File plus a preview', async () => {
-  const original = img();
-  const { file, preview } = await snapshotImage(original);
-  expect(file).not.toBe(original);
-  expect(file.name).toBe('shot.png');
-  expect(file.type).toBe('image/png');
-  expect(file.size).toBe(3);
-  expect(preview).toMatch(/^data:image\/png;base64,/);
+test('snapshotImage reads the picked file once into a data: URL attachment', async () => {
+  const a = await snapshotImage(new File(['abc'], 'shot.png', { type: 'image/png' }));
+  expect(a).toEqual({ preview: 'data:image/png;base64,YWJj', name: 'shot.png', type: 'image/png' });
+});
+
+test('dataUrlToFile rebuilds the same bytes and type', async () => {
+  const f = dataUrlToFile('data:image/png;base64,YWJj', 'shot.png');
+  expect(f.type).toBe('image/png');
+  expect(f.name).toBe('shot.png');
+  expect(await readText(f)).toBe('abc');
+});
+
+test('every attempt uploads a freshly built File with the image bytes', async () => {
+  mockUpload.mockResolvedValueOnce({ error: { message: 'Failed to fetch' } }).mockResolvedValueOnce({ error: null });
+  await uploadEntryImage('u1', img(), NO_WAIT);
+  const [first, second] = mockUpload.mock.calls.map(c => c[1]);
+  expect(first).not.toBe(second);
+  expect(await readText(first)).toBe('abc');
+  expect(await readText(second)).toBe('abc');
+  expect(mockUpload.mock.calls[0][2]).toEqual({ contentType: 'image/png' });
+});
+
+test('draft images degrade to a no-op without IndexedDB', async () => {
+  await expect(saveDraftImages('Cardiology', [img()])).resolves.toBeUndefined();
+  await expect(loadDraftImages('Cardiology')).resolves.toEqual([]);
 });
 
 test('a dropped connection is retried, then the public URL is returned', async () => {

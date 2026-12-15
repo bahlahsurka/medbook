@@ -1113,7 +1113,7 @@ export default function App() {
               )}
 
               {view==='add' && (
-                <AddEntry activeSystem={activeSystem} color={color}
+                <AddEntry key={activeSystem} activeSystem={activeSystem} color={color}
                   userId={session.user.id} onSaved={onSaved}
                   onCancel={()=>returnTo(paths.system(activeSystem))} userSystems={userSystems} />
               )}

@@ -3,14 +3,19 @@
 // Getting an entry's attached images safely to Supabase Storage. Used by
 // Add Entry and by an entry's edit mode.
 //
-// Why "Upload failed: Failed to fetch" kept happening on Android: a picked
-// image is only a handle to a file the browser reads at send time. Switching
-// apps (e.g. to copy notes from a question bank) can cost the browser its
-// access to that file, so the upload's CORS preflight went out but the
-// request itself never did (Supabase logs showed OPTIONS with no POST).
-// Images under 300KB were uploaded straight from that handle. Now every
-// picked image is copied into memory the moment it is added, and the upload
-// only ever reads that copy. A dropped connection is retried twice.
+// Why "Upload failed: Failed to fetch" kept happening on Android: an
+// attachment used to be kept as a File/Blob, and Chrome stores Blob data
+// outside the page. After switching apps (e.g. to copy the next screenshot
+// from a question bank) that data could become unreadable, so the upload's
+// CORS preflight went out but the request itself never did — Supabase's
+// logs show OPTIONS 200 with no POST, while the app's other requests in the
+// same minute went through. Reconnecting didn't help; only re-adding the
+// images did. Compression couldn't save it either: when it failed to read
+// the image it fell back to that same unreadable File.
+//
+// Now an attachment is just its data: URL (a string in the page's own
+// memory, which Android can't take away), and a fresh File is built from it
+// at the moment of upload. A dropped connection is retried twice.
 import { supabase } from './supabase';
 import { compressImage } from './imageCompress';
 
@@ -25,26 +30,51 @@ function read(file, as) {
   });
 }
 
-/** `{ preview, file }` for an attachment, with `file` held in memory (see above). */
+/** An attachment `{ preview, name, type }`: the picked file read once, into a data: URL. */
 export async function snapshotImage(file) {
-  const bytes = await read(file, 'buffer');
-  const copy = new File([bytes], file.name || 'image', { type: file.type, lastModified: file.lastModified || Date.now() });
-  return { preview: await read(copy, 'url'), file: copy };
+  const preview = await read(file, 'url');
+  return { preview, name: file.name || 'image', type: file.type || (preview.match(/^data:([^;,]+)/) || [])[1] || '' };
+}
+
+/** A new File built from a data: URL (decoded now, in page memory). */
+export function dataUrlToFile(dataUrl, name = 'image', type = '') {
+  const comma = dataUrl.indexOf(',');
+  const head = dataUrl.slice(0, comma);
+  const mime = type || (head.match(/^data:([^;,]+)/) || [])[1] || 'application/octet-stream';
+  const body = dataUrl.slice(comma + 1);
+  let bytes;
+  if (/;base64$/i.test(head)) {
+    const bin = atob(body);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } else {
+    bytes = new TextEncoder().encode(decodeURIComponent(body));
+  }
+  return new File([bytes], name, { type: mime });
 }
 
 const isNetworkError = (msg) => /failed to fetch|networkerror|network request failed|load failed|fetch failed/i.test(String(msg || ''));
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
-/** Compresses, uploads (retrying a dropped connection) and returns the public URL. */
-export async function uploadEntryImage(userId, file, { retryDelays = [800, 2000] } = {}) {
-  const uploadFile = await compressImage(file);
-  const ext = (uploadFile.name || '').split('.').pop() || 'jpg';
+/**
+ * Compresses, uploads (retrying a dropped connection) and returns the public
+ * URL. `img` is an attachment from snapshotImage (a bare File also works).
+ */
+export async function uploadEntryImage(userId, img, { retryDelays = [800, 2000] } = {}) {
+  const source = img instanceof Blob ? img : dataUrlToFile(img.preview, img.name, img.type);
+  const compressed = await compressImage(source);
+  // Read the final bytes right away and rebuild the upload body from them on
+  // every attempt, so nothing the upload needs lives outside the page.
+  const bytes = new Uint8Array(await read(compressed, 'buffer'));
+  const type = compressed.type || source.type || 'application/octet-stream';
+  const name = compressed.name || source.name || 'image';
+  const ext = (name.split('.').pop() || 'jpg').toLowerCase();
   const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
   let error = null;
   for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
     if (attempt) await wait(retryDelays[attempt - 1]);
     let res;
-    try { res = await supabase.storage.from(BUCKET).upload(path, uploadFile, { contentType: uploadFile.type }); }
+    try { res = await supabase.storage.from(BUCKET).upload(path, new File([bytes], name, { type }), { contentType: type }); }
     catch (e) { res = { error: e }; }
     error = res.error;
     // A retry after a lost response can find the first attempt already stored.
