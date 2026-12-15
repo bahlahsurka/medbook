@@ -4,8 +4,8 @@ import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
 import { useHighlight } from '../lib/useHighlight';
-import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
-import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconListBullet, IconPlus } from '../lib/icons';
+import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
+import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconListBullet } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
@@ -28,7 +28,7 @@ function F({ label, children }) {
   const { t } = useTheme();
   return (
     <div>
-      <div style={{fontSize:FONT.size.base,color:t.text2,fontWeight:FONT.weight.semibold}}>{label}</div>
+      <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>{label}</div>
       {children}
     </div>
   );
@@ -193,10 +193,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
     body.medbook-dark .mb-ae-btn:hover:not(:disabled) { filter: brightness(1.15); }
     .mb-ae-btn:active:not(:disabled) { transform: scale(0.96); }
     .mb-ae-drop { transition: border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}, box-shadow ${MOTION.fast} ${MOTION.ease}; }
-    .mb-ae-drop:hover { border-color: ${color}; }
-    @media (pointer: coarse) { .mb-ae-root button { min-height: 44px; } }
-    .mb-ae-props { display: flex; flex-direction: column; gap: ${SPACE.xl}px; }
-    @media (min-width: 768px) { .mb-ae-props { display: grid; grid-template-columns: 1fr auto; gap: ${SPACE.xl3}px; align-items: start; } }
+    .mb-ae-drop:hover { border-color: ${color}; box-shadow: 0 6px 20px -10px ${color}50; }
     .mb-ae-chip { transition: filter ${MOTION.fast} ${MOTION.ease}; }
     .mb-ae-chip:hover { filter: brightness(0.96); }
     .mb-ae-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
@@ -215,37 +212,41 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   `;
 
   return (
-    <div className="mb-ae-fade mb-ae-root" style={{maxWidth:720,margin:'0 auto',fontFamily:'Inter,sans-serif'}}>
+    <div className="mb-ae-fade" style={{maxWidth:720,margin:'0 auto',fontFamily:'Inter,sans-serif'}}>
       <style>{localCss}</style>
       <ImageDropOverlay show={drop.dragging} color={color} />
 
       <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:SPACE.xl}}>
         <span style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
-        <div style={{fontSize:FONT.size.xl,fontWeight:FONT.weight.bold,color:t.text}}>New entry</div>
+        <div style={{fontSize:FONT.size.xl,fontWeight:FONT.weight.bold,color:t.text}}>New Entry</div>
         {hasDraft && <span style={{fontSize:FONT.size.xs,background:t.hlBtnBg,color:t.hlBtnText,
           borderRadius:RADIUS.sm-1,padding:'2px 9px',fontWeight:FONT.weight.semibold,border:`1px solid ${t.hlBtnBorder}`}}>
           Draft restored</span>}
       </div>
 
-      {/* No form card: a page you write on, like the entry page in edit
-          mode — the title as a heading field, systems and difficulty as one
-          compact properties row, the notes at reading size, and a Save bar
-          that stays at the bottom of the screen. */}
-      <div>
+      {/* One premium-feeling shell for the whole form — a colour-tinted
+          wash fading into the surface plus a colour-matched glow shadow
+          (the same language the Review Queue card and the Add Entry CTA
+          elsewhere in the app already use), instead of a flat bordered
+          rectangle. Inner fields are deliberately simpler (a recessed
+          surface2 fill, see .mb-ae-input) so this one shell reads as the
+          premium surface rather than every element piling on its own
+          gradient. */}
+      <div style={{background:`linear-gradient(180deg, ${color}10 0%, ${t.surface} 240px)`,
+        border:`1px solid ${t.border}`,borderRadius:RADIUS.xl2,
+        boxShadow:`0 24px 56px -30px ${color}40, ${elevation(t,'sm')}`,padding:SPACE.xl2}}>
         <div style={{display:'flex',flexDirection:'column',gap:SPACE.xl}}>
 
-          <F label="Title">
+          <F label="TITLE *">
             <input value={title} onChange={e=>setTitle(e.target.value)}
               onBlur={()=>setTitle(tt=>toTitleCase(tt))}
               onKeyDown={e=>{ if (e.key==='Enter') e.target.blur(); }}
               className="mb-ae-input"
               placeholder="e.g. Digoxin toxicity: ECG changes"
-              style={{...inp, padding:'10px 18px', fontWeight:FONT.weight.semibold,
-                fontSize:'calc(clamp(22px, 2.6vw, 30px) * var(--mb-fs, 1))', letterSpacing:'-0.01em'}} autoFocus disabled={saving} />
+              style={inp} autoFocus disabled={saving} />
           </F>
 
-          <div className="mb-ae-props">
-          <F label="Systems">
+          <F label="SYSTEMS">
             <div style={{marginTop:8}}>
               <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:8}}>
                 {systems.map(s => {
@@ -263,13 +264,14 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   fontSize:FONT.size.sm,background:t.surface3,border:`1px solid ${t.border}`,
                   borderRadius:RADIUS.sm-1,padding:'3px 12px',cursor:'pointer',
                   color:t.text2,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif'
-                  ,display:'inline-flex',alignItems:'center',gap:5
-                }}>{sysOpen?'Done':<><IconPlus size={13} /> Add system</>}</button>}
+                }}>{sysOpen?'▲ Close':'+ Add System'}</button>}
               </div>
               {sysOpen && !saving && (
                 <div style={{background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.md,
                   padding:SPACE.md,display:'flex',flexWrap:'wrap',gap:6,
-                  maxHeight:200,overflowY:'auto',boxShadow:elevation(t,'sm')}}>
+                  boxShadow:elevation(t,'sm')}}>
+                  {/* Every system visible at once (wrapped chips) — no
+                      small inner scroll box to hunt through. */}
                   {(userSystems||[]).map(s => {
                     const sel = systems.includes(s.name); const c = s.color||'#2563eb';
                     return (
@@ -286,7 +288,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="Difficulty">
+          <F label="DIFFICULTY">
             <div style={{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}}>
               {DIFFICULTY.map(d => (
                 <button key={d} className="mb-ae-btn" onClick={()=>!saving&&setDiff(d)} style={{
@@ -294,14 +296,14 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   border:'none',
                   cursor:saving?'default':'pointer',fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,
                   background:difficulty===d?`${DIFF_COLOR[d]}1f`:t.surface2,
-                  color:difficulty===d?DIFF_COLOR[d]:t.text3,fontFamily:'Inter,sans-serif'
+                  color:difficulty===d?DIFF_COLOR[d]:t.text3,fontFamily:'Inter,sans-serif',
+                  boxShadow:difficulty===d?`0 2px 10px -4px ${DIFF_COLOR[d]}60`:'none'
                 }}>{d}</button>
               ))}
             </div>
           </F>
-          </div>
 
-          <F label="Review notes">
+          <F label="REVIEW NOTES">
             <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8,marginBottom:6,flexWrap:'wrap'}}>
               <button
                 className="mb-ae-btn"
@@ -393,8 +395,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 }}
                 data-placeholder="Key concepts, mnemonics, clinical pearls…"
                 style={{
-                  ...inp, minHeight:260, lineHeight:'1.85', marginTop:0, padding:'16px 18px', borderRadius:RADIUS.xl,
-                  fontSize:fs(18), whiteSpace:'pre-wrap', overflowWrap:'break-word',
+                  ...inp, minHeight:200, lineHeight:'1.7', marginTop:0,
+                  fontSize:FONT.size.lg, whiteSpace:'pre-wrap', overflowWrap:'break-word',
                   fontWeight:400, letterSpacing:'normal',
                   WebkitTextSizeAdjust:'100%', textSizeAdjust:'100%',
                   borderRadius:RADIUS.xl,
@@ -405,7 +407,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="Images">
+          <F label="SCREENSHOTS / IMAGES">
             <div style={{display:'flex',gap:10,marginTop:8,flexWrap:'wrap'}}>
               <div className="mb-ae-drop" data-image-drop
                 onClick={()=>!saving&&fileRef.current?.click()}
@@ -413,13 +415,13 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   borderRadius:RADIUS.xl,padding:'20px 14px',textAlign:'center',
                   cursor:saving?'default':'pointer',background:drop.dragging?`${color}12`:t.surface2}}>
                 <IconImages size={20} style={{color:t.text3,marginBottom:6}} />
-                <div style={{fontSize:FONT.size.sm,color:t.text3}}>Drag and drop or paste</div>
+                <div style={{fontSize:FONT.size.sm,color:t.text3}}>Drag & Drop or Paste</div>
               </div>
               <div className="mb-ae-drop" onClick={()=>!saving&&galRef.current?.click()}
                 style={{flex:1,minWidth:120,border:`2px dashed ${t.borderStrong}`,borderRadius:RADIUS.xl,
                   padding:'20px 14px',textAlign:'center',cursor:saving?'default':'pointer',background:t.surface2}}>
                 <IconUpload size={20} style={{color:t.text3,marginBottom:6}} />
-                <div style={{fontSize:FONT.size.sm,color:t.text3}}>From gallery</div>
+                <div style={{fontSize:FONT.size.sm,color:t.text3}}>From Gallery</div>
               </div>
             </div>
             <input ref={fileRef} type="file" accept="image/*" multiple style={{display:'none'}}
@@ -458,14 +460,13 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           )}
 
-          <div className="mb-ae-savebar" style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',
-            position:'sticky',bottom:0,zIndex:2,background:t.appBg,borderTop:`1px solid ${t.border}`,
-            margin:`0 -${SPACE.lg}px`,padding:`${SPACE.md}px ${SPACE.lg}px calc(${SPACE.md}px + env(safe-area-inset-bottom))`}}>
+          <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
             <button className="mb-ae-btn" onClick={()=>save(false)} disabled={saving} style={{
               background:saving?'#93c5fd':color, color:'#fff', border:'none',
               borderRadius:RADIUS.md, padding:'12px 28px', fontSize:FONT.size.md, fontWeight:FONT.weight.semibold,
               cursor:saving?'not-allowed':'pointer', fontFamily:'Inter,sans-serif',
-              minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8
+              minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+              boxShadow:saving?'none':`0 4px 14px -2px ${color}55`
             }}>
               {saving ? <>
                 <span style={{display:'inline-block',width:14,height:14,
@@ -484,7 +485,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   border:`1px solid ${t.navActiveBorder}`,
                   borderRadius:RADIUS.md, padding:'12px 20px', fontSize:FONT.size.md, fontWeight:FONT.weight.semibold,
                   cursor:'pointer', fontFamily:'Inter,sans-serif',
-                  display:'flex', alignItems:'center', gap:7
+                  display:'flex', alignItems:'center', gap:7,
+                  boxShadow:`0 4px 14px -4px ${t.navActiveText}40`
                 }}>
                 <IconSparkle size={13} /> Save + Key Points
               </button>

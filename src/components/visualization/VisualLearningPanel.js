@@ -18,7 +18,7 @@
 // entry's already-saved rows on mount, so saved diagrams show straight away.
 import { useState, useRef, useEffect, lazy, Suspense, useCallback, useMemo } from 'react';
 import { useTheme, SPACE, RADIUS, FONT, elevation } from '../../lib/theme';
-import { IconSparkle, IconNetwork, IconEdit, IconRepeat, IconCheck, IconMoreVertical } from '../../lib/icons';
+import { IconSparkle, IconNetwork, IconEdit, IconRepeat, IconCheck, IconChevronDown, IconMoreVertical } from '../../lib/icons';
 import { VISUALIZATION_TYPES, TYPE_BY_KEY, RENDERER_BY_TYPE } from './rendererRegistry';
 import VisualizationService, { VisualizationServiceError } from '../../services/visualization';
 import { cloneDiagram } from './graphDiagramEdits';
@@ -401,9 +401,9 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
       style={bare ? undefined : { background: t.surface, border: `1px solid ${t.border}`,
         borderRadius: RADIUS.lg, boxShadow: elevation(t, 'sm') }}>
       <style>{`
-        .mb-vl-tabs::-webkit-scrollbar { display: none; }
-        .mb-vl-tab, .mb-vl-ghost { transition: background ${'160ms'} ease, color 160ms ease, border-color 160ms ease; }
-        .mb-vl-tab[aria-pressed="false"]:hover { border-color: ${t.borderStrong}; color: ${t.text}; }
+        .mb-vl-tab, .mb-vl-opt, .mb-vl-ghost { transition: background ${'160ms'} ease, color 160ms ease, border-color 160ms ease; }
+        .mb-vl-tab:hover { border-color: ${t.borderStrong} !important; }
+        .mb-vl-opt:hover, .mb-vl-opt:focus-visible { background: ${t.surface2} !important; outline: none; }
         .mb-vl-ghost:hover:not(:disabled) { background: ${t.surface2} !important; color: ${t.text} !important; }
         @media (pointer: coarse) { .mb-vl-tab, .mb-vl-ghost { min-height: 44px; min-width: 44px; } }
         /* Narrow phones: status and actions stay on one line, actions as icons. */
@@ -417,18 +417,18 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
 
       {!bare && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: collapsed && canCollapse ? 0 : SPACE.lg }}>
-          <div style={{ fontSize: FONT.size.md, color: t.text2, fontWeight: FONT.weight.semibold,
-            flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <IconNetwork size={16} style={{ color: t.text3, flexShrink: 0 }} /> Visual learning
+          <div style={{ fontSize: FONT.size.xs, color: t.text3, letterSpacing: .8, fontWeight: FONT.weight.bold,
+            textTransform: 'uppercase', flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IconNetwork size={15} style={{ color: t.text3, flexShrink: 0 }} /> Visual Learning
             {collapsed && canCollapse && loaded && (
-              <span style={{ fontWeight: FONT.weight.medium, color: t.text4 }}>
+              <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.semibold, color: t.text2, fontSize: FONT.size.base }}>
                 · {currentMeta.label}
               </span>
             )}
           </div>
           {canCollapse && (
             <button onClick={() => setCollapsed(c => !c)} aria-expanded={!collapsed} style={secondaryButtonStyle(t)}>
-              {collapsed ? 'Expand' : 'Collapse'}
+              {collapsed ? '▾ Expand' : '▴ Collapse'}
             </button>
           )}
         </div>
@@ -436,9 +436,9 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
 
       {!(collapsed && canCollapse) && (loaded ? (
         <>
-          {/* Format tabs, then one quiet line: status · actions. */}
-          {typeSelect}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: `${SPACE.md}px 0`, flexWrap: 'wrap', minHeight: 36 }}>
+          {/* One header bar: format dropdown · status · actions. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: `0 0 ${SPACE.md}px`, flexWrap: 'wrap', minHeight: 36 }}>
+            {typeSelect}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: FONT.size.sm, color: t.text3 }}>
               <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: t.ok }} />
               <span>{current.result.cached || savedOnly ? `Saved${savedAt ? ` · ${savedAt}` : ''}` : 'Generated and saved'}</span>
@@ -531,8 +531,8 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
             </div>
           )}
 
-          {typeSelect}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: SPACE.md }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {typeSelect}
             <button onClick={() => run(selectedType, false)} disabled={current.status === 'loading'} style={primaryButtonStyle(t, current.status === 'loading')}>
               {current.status === 'loading' ? (
                 <>
@@ -601,42 +601,80 @@ function FormatGlyph({ type }) {
   );
 }
 
-// The format switcher: one swipeable row of chips (each with its pictogram),
-// saved formats marked with a small dot. Same value/onChange as the old
-// native select; a group of pressed-state buttons for keyboard and screen
-// readers.
+// The format switcher: a dropdown. The button shows the current format
+// (pictogram + name); the menu lists all six, the current one marked and
+// saved ones ticked. Closes on pick, outside click or Escape; arrow keys
+// move through the list. Options are buttons with aria-pressed, so screen
+// readers hear which format is on.
 function TypeSelect({ t, value, onChange, options, isSaved }) {
-  const rowRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const current = options.find(o => o.key === value) || options[0];
   useEffect(() => {
-    const el = rowRef.current?.querySelector('[aria-pressed="true"]');
-    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [value]);
+    if (!open) return undefined;
+    const onDown = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = e => {
+      if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector('.mb-vl-tab')?.focus(); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const opts = Array.from(ref.current?.querySelectorAll('.mb-vl-opt') || []);
+      if (!opts.length) return;
+      e.preventDefault();
+      const i = opts.indexOf(document.activeElement);
+      const next = e.key === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length - 1 : i - 1);
+      opts[next].focus();
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown, { passive: true });
+    document.addEventListener('keydown', onKey);
+    // Start keyboard users on the current option.
+    ref.current?.querySelector('.mb-vl-opt[aria-pressed="true"]')?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
   return (
-    <div ref={rowRef} role="group" aria-label="Diagram format" className="mb-vl-tabs"
-      style={{ display: 'flex', gap: 6, overflowX: 'auto', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch',
-        margin: '0 -4px', padding: '2px 4px', scrollSnapType: 'x proximity' }}>
-      {options.map(({ key, label }) => {
-        const on = key === value;
-        const saved = isSaved && isSaved(key);
-        return (
-          <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)} className="mb-vl-tab" data-type={key}
-            title={saved ? `${label} (saved)` : label}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, flexShrink: 0, height: 38, padding: '0 14px 0 12px',
-              scrollSnapAlign: 'start', cursor: 'pointer', fontFamily: 'Inter,sans-serif', whiteSpace: 'nowrap',
-              fontSize: FONT.size.base, fontWeight: on ? FONT.weight.semibold : FONT.weight.medium,
-              background: on ? t.text : t.surface2, color: on ? t.surface : t.text2,
-              border: `1px solid ${on ? t.text : t.border}`, borderRadius: RADIUS.pill }}>
-            <FormatGlyph type={key} />
-            {label}
-            {saved && <span aria-label="saved" style={{ width: 6, height: 6, borderRadius: 3, background: on ? t.surface : t.ok, opacity: on ? .8 : 1 }} />}
-          </button>
-        );
-      })}
+    <div ref={ref} role="group" aria-label="Diagram format" style={{ position: 'relative', display: 'inline-flex', minWidth: 0, maxWidth: '100%' }}>
+      <button type="button" className="mb-vl-tab" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(o => !o)}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px 0 14px', minWidth: 0, maxWidth: '100%',
+          background: t.surface2, border: `1px solid ${t.border}`, borderRadius: RADIUS.md, color: t.text, cursor: 'pointer',
+          fontFamily: 'Inter,sans-serif', fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, whiteSpace: 'nowrap' }}>
+        <span style={{ display: 'inline-flex', color: t.text3 }}><FormatGlyph type={current?.key} /></span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{current?.label}</span>
+        <IconChevronDown size={15} style={{ color: t.text3, flexShrink: 0, marginLeft: 2,
+          transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 160ms ease' }} />
+      </button>
+      <div role="menu" hidden={!open} style={{ position: 'absolute', left: 0, top: 'calc(100% + 6px)', zIndex: 40,
+        minWidth: 260, maxWidth: 'calc(100vw - 32px)', background: t.surface, border: `1px solid ${t.border}`,
+        borderRadius: RADIUS.lg, boxShadow: elevation(t, 'lg'), padding: 6,
+        display: open ? 'flex' : 'none', flexDirection: 'column', gap: 2, animation: 'medbook-fade-in 140ms ease' }}>
+        {options.map(({ key, label }) => {
+          const on = key === value;
+          const saved = isSaved && isSaved(key);
+          return (
+            <button key={key} type="button" role="menuitemradio" aria-checked={on} aria-pressed={on} data-type={key}
+              className="mb-vl-opt" onClick={() => { setOpen(false); onChange(key); }}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 42, padding: '0 12px',
+                background: on ? t.surface2 : 'transparent', border: 'none', borderRadius: RADIUS.md, cursor: 'pointer',
+                textAlign: 'left', fontFamily: 'Inter,sans-serif', fontSize: FONT.size.base,
+                fontWeight: on ? FONT.weight.semibold : FONT.weight.medium, color: on ? t.text : t.text2 }}>
+              <span style={{ display: 'inline-flex', color: on ? t.text : t.text3 }}><FormatGlyph type={key} /></span>
+              <span style={{ flex: 1 }}>{label}</span>
+              {saved && (
+                <span aria-label="saved" title="Saved" style={{ display: 'inline-flex', alignItems: 'center', gap: 4,
+                  fontSize: FONT.size.xs, color: t.ok, fontWeight: FONT.weight.semibold }}>
+                  <IconCheck size={13} /> Saved
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-// ⋯ — less frequent / destructive actions (Delete, Restore original).
 function MoreMenu({ t, items }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);

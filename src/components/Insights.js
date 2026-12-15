@@ -217,37 +217,109 @@ const TNUM = { fontVariantNumeric:'tabular-nums' };
 
 // Study time by day: seven columns, each a bar of that day's minutes with
 // its value on top, the weekday below and a dot when entries were reviewed
-// that day (the old Review consistency strip). Today is the only bar in
-// the accent; the rest sit in neutral steps.
-function StudyBars({ t, values, days, reviewedSet }) {
+// that day. Like Screen Time, every bar is a button: the selected day is the
+// one bar in the accent (today by default) and the panel below shows that
+// day. Arrow keys move the selection.
+function StudyBars({ t, values, days, reviewedSet, selected, onSelect }) {
   const max = Math.max(...values, 1);
   const last = values.length - 1;
+  const onKey = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const next = Math.max(0, Math.min(last, selected + (e.key === 'ArrowRight' ? 1 : -1)));
+    onSelect(next);
+    e.currentTarget.querySelectorAll('button')[next]?.focus();
+  };
   return (
-    <div role="img" aria-label={`Study time, last 7 days: ${values.map((v, i) =>
-      `${days[i].toLocaleDateString('en-GB', { weekday:'short' })} ${formatMinutes(v)}`).join(', ')}`}
+    <div role="group" aria-label="Study time, last 7 days. Choose a day to see it in detail." onKeyDown={onKey}
       className="mb-ins-bars">
       {values.map((v, i) => {
         const today = i === last;
+        const on = i === selected;
         const reviewed = reviewedSet.has(days[i].getTime());
+        const dayName = today ? 'Today' : days[i].toLocaleDateString('en-GB', { weekday:'short' });
         return (
-          <div key={i} className="mb-ins-col">
-            <div className="mb-ins-val" style={{ ...TNUM, color: today ? t.text : t.text3,
-              fontWeight: today ? FONT.weight.semibold : FONT.weight.regular }}>
+          <button type="button" key={i} className="mb-ins-col mb-keep-shape" aria-pressed={on}
+            aria-label={`${dayName}: ${formatMinutes(v)}${reviewed ? ', entries reviewed' : ''}`}
+            onClick={() => onSelect(i)} tabIndex={on ? 0 : -1}>
+            <div className="mb-ins-val" style={{ ...TNUM, color: on ? t.text : t.text3,
+              fontWeight: on ? FONT.weight.semibold : FONT.weight.regular }}>
               {v > 0 ? formatMinutes(v) : ''}
             </div>
             <div className="mb-ins-track">
-              <div className="mb-grow-y" style={{ '--d':`${160 + i * 60}ms`, height:`${Math.max(v > 0 ? 3 : 0, (v / max) * 100)}%`,
-                background: today ? t.accent : t.surface3, borderRadius:'6px 6px 2px 2px' }} />
+              <div className="mb-grow-y mb-ins-bar" style={{ '--d':`${160 + i * 60}ms`, height:`${Math.max(v > 0 ? 3 : 0, (v / max) * 100)}%`,
+                background: on ? t.accent : t.surface3, borderRadius:'6px 6px 2px 2px' }} />
             </div>
-            <div style={{ fontSize:FONT.size.sm, color: today ? t.text : t.text3,
-              fontWeight: today ? FONT.weight.semibold : FONT.weight.regular, marginTop:8 }}>
-              {today ? 'Today' : days[i].toLocaleDateString('en-GB', { weekday:'short' })}
+            <div style={{ fontSize:FONT.size.sm, color: on ? t.text : t.text3,
+              fontWeight: on ? FONT.weight.semibold : FONT.weight.regular, marginTop:8 }}>
+              {dayName}
             </div>
             <span title={reviewed ? 'Reviewed' : 'Not reviewed'} aria-hidden="true" style={{ width:6, height:6, borderRadius:'50%', marginTop:6,
               background: reviewed ? t.text2 : 'transparent', boxShadow: reviewed ? 'none' : `inset 0 0 0 1px ${t.borderStrong}` }} />
-          </div>
+          </button>
         );
       })}
+    </div>
+  );
+}
+
+// The selected day in detail: its total against the weekly average, when
+// in the day the time went (24 hourly bars, from real session timestamps),
+// and which systems were rated that day (from review_log).
+function DayDetail({ t, day, minutes, avg, isToday, hourly, systems, colorOf }) {
+  const label = isToday ? 'Today' : day.toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'short' });
+  const diff = Math.round(minutes - avg);
+  const hMax = hourly ? Math.max(...hourly, 1) : 1;
+  const totalRatings = systems ? systems.reduce((n, s) => n + s.count, 0) : 0;
+  return (
+    <div className="mb-ins-day" key={day.getTime()}>
+      <div className="mb-ins-day-sum">
+        <div style={{ fontSize:FONT.size.base, color:t.text3 }}>{label}</div>
+        <div style={{ fontSize:fs(26), fontWeight:FONT.weight.semibold, color:t.text, lineHeight:1.2, marginTop:2, ...TNUM }}>
+          {formatMinutes(minutes)}
+        </div>
+        <div style={{ fontSize:FONT.size.sm, color:t.text3, marginTop:2, ...TNUM }}>
+          {avg > 0 ? (Math.abs(diff) < 1 ? 'Right on your daily average'
+            : <><span style={{ color: diff > 0 ? t.ok : t.text2, fontWeight:FONT.weight.medium }}>
+                {formatMinutes(Math.abs(diff))} {diff > 0 ? 'above' : 'below'}</span> daily average</>) : null}
+        </div>
+      </div>
+
+      {hourly && (
+        <div className="mb-ins-day-hours" aria-label={`${label}, study time by hour`} role="img">
+          <div className="mb-ins-hours">
+            {hourly.map((m, h) => (
+              <span key={h} title={`${formatHourRange(h)} · ${formatMinutes(m)}`} className="mb-ins-hour"
+                style={{ height:`${m > 0 ? Math.max(6, (m / hMax) * 100) : 0}%`, background: m > 0 ? t.accent : 'transparent',
+                  opacity: m > 0 ? 0.35 + 0.65 * (m / hMax) : 1 }} />
+            ))}
+          </div>
+          <div className="mb-ins-hours-axis" style={{ color:t.text4 }}>
+            <span>12AM</span><span>6AM</span><span>12PM</span><span>6PM</span>
+          </div>
+        </div>
+      )}
+
+      {systems && (
+        <div className="mb-ins-day-sys">
+          <div style={{ fontSize:FONT.size.sm, color:t.text3, marginBottom:8, ...TNUM }}>
+            {totalRatings ? `${totalRatings} rating${totalRatings === 1 ? '' : 's'}` : 'No ratings this day'}
+          </div>
+          {systems.slice(0, 4).map(sy => (
+            <div key={sy.name} style={{ display:'flex', alignItems:'center', gap:10, minHeight:28 }}>
+              <span aria-hidden="true" style={{ width:8, height:8, borderRadius:'50%', flexShrink:0, background: colorOf[sy.name] || t.text4 }} />
+              <span style={{ flex:1, minWidth:0, fontSize:FONT.size.base, color:t.text2, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                {sy.name || 'Other'}
+              </span>
+              <span aria-hidden="true" style={{ width:44, height:4, borderRadius:2, background:t.surface3, overflow:'hidden', flexShrink:0 }}>
+                <span style={{ display:'block', height:'100%', width:`${(sy.count / systems[0].count) * 100}%`, background:t.text3,
+                  transition:`width ${MOTION.normal} ${MOTION.ease}` }} />
+              </span>
+              <span style={{ width:28, textAlign:'right', fontSize:FONT.size.sm, color:t.text3, ...TNUM }}>{sy.count}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -267,7 +339,7 @@ function Stat({ t, label, value, sub, tag }) {
 }
 
 export default function Insights({ entries, userSystems, userId, onNavigateSystem, onReviewSystem }) {
-  const { t } = useTheme();
+  const { t, isDark } = useTheme();
   const { studySessions, reviewLogs, reviewSessions } = useInsightsData(userId);
 
   // Shared by both the Study Time chart and Review Consistency's dots —
@@ -293,6 +365,30 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
   }, [studySessions, last7Days]);
 
   const totalMinutes = studyTime.minutesByDay.reduce((a, b) => a + b, 0);
+
+  // The day picked on the chart (Screen Time style); today by default.
+  const [selDay, setSelDay] = useState(6);
+  const selDate = last7Days[selDay];
+  const selHourly = useMemo(() => {
+    if (!Array.isArray(studySessions)) return null;
+    const end = new Date(selDate); end.setDate(end.getDate() + 1);
+    const secs = new Array(24).fill(0);
+    studySessions.forEach(x => {
+      const d = new Date(x.started_at);
+      if (d >= selDate && d < end) secs[d.getHours()] += x.duration_seconds || 0;
+    });
+    return secs.map(v => Math.round(v / 60));
+  }, [studySessions, selDate]);
+  const selSystems = useMemo(() => {
+    if (!Array.isArray(reviewLogs)) return null;
+    const end = new Date(selDate); end.setDate(end.getDate() + 1);
+    const m = {};
+    reviewLogs.forEach(r => {
+      const d = new Date(r.reviewed_at);
+      if (d >= selDate && d < end) m[r.system || ''] = (m[r.system || ''] || 0) + 1;
+    });
+    return Object.entries(m).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  }, [reviewLogs, selDate]);
 
   // ── Retention ───────────────────────────────────────────────────────────
   const retention = useMemo(() => {
@@ -403,9 +499,24 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
         .mb-ins-main { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.lg}px; margin-bottom:${SPACE.lg}px; }
         @media (min-width:1024px) { .mb-ins-main { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); align-items:start; } }
         .mb-ins-bars { display:flex; gap:8px; align-items:stretch; padding:20px 20px 18px; }
-        .mb-ins-col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; }
-        .mb-ins-track { width:100%; max-width:56px; height:168px; display:flex; flex-direction:column; justify-content:flex-end;
-          margin-top:6px; border-bottom:1px solid ${t.border}; }
+        .mb-ins-bars { position:relative; }
+        .mb-ins-col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; background:none; border:0;
+          padding:6px 0 4px; margin:-6px 0 -4px; border-radius:${RADIUS.md}px; cursor:pointer; font:inherit; color:inherit;
+          -webkit-tap-highlight-color:transparent; transition:background-color ${MOTION.fast} ${MOTION.ease}; }
+        .mb-ins-col:focus-visible { outline:2px solid ${t.accent}; outline-offset:2px; }
+        @media (hover:hover) { .mb-ins-col[aria-pressed="false"]:hover { background:${t.surface2}; }
+          .mb-ins-col[aria-pressed="false"]:hover .mb-ins-bar { filter:brightness(${isDark ? 1.25 : 0.92}); } }
+        .mb-ins-col:active .mb-ins-bar { transform:scaleY(.97); transform-origin:bottom; }
+        .mb-ins-track { position:relative; width:100%; height:168px; display:flex; flex-direction:column; justify-content:flex-end;
+          align-items:center; margin-top:6px; border-bottom:1px solid ${t.border}; }
+        .mb-ins-bar { width:100%; max-width:56px; transition:background-color ${MOTION.normal} ${MOTION.ease}, filter ${MOTION.fast} ${MOTION.ease}; }
+        .mb-ins-day { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; padding:16px 20px 20px;
+          border-top:1px solid ${t.border}; animation:medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
+        @media (min-width:640px) { .mb-ins-day { grid-template-columns:minmax(130px,auto) minmax(0,1fr) minmax(210px,1fr); align-items:start; gap:24px; } }
+        .mb-ins-hours { display:flex; align-items:flex-end; gap:2px; height:64px; border-bottom:1px solid ${t.border}; }
+        .mb-ins-hour { flex:1; min-width:0; border-radius:2px 2px 0 0; transition:height ${MOTION.normal} ${MOTION.ease}; }
+        .mb-ins-hours-axis { display:flex; justify-content:space-between; font-size:${fs(11)}; margin-top:4px; }
+        .mb-ins-hours-axis span { width:25%; }
         .mb-ins-val { font-size:${FONT.size.sm}; height:18px; white-space:nowrap; }
         @media (max-width:480px) { .mb-ins-track { height:132px; } .mb-ins-bars { gap:4px; padding:16px 16px 14px; } .mb-ins-val { font-size:${fs(11)}; } }
         .mb-ins-row { width:100%; display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 20px;
@@ -462,12 +573,20 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
               No study sessions logged yet. This fills in as you use Review Queue, Flashcards and entries.
             </div>
           ) : (
-            <StudyBars t={t} values={studyTime.minutesByDay} days={last7Days} reviewedSet={consistency.activeDaySet} />
+            <>
+              <StudyBars t={t} values={studyTime.minutesByDay} days={last7Days} reviewedSet={consistency.activeDaySet}
+                selected={selDay} onSelect={setSelDay} />
+              <div style={{ ...muted, fontSize:FONT.size.sm, padding:'0 20px 14px', display:'flex', alignItems:'center', gap:14, flexWrap:'wrap' }}>
+                <span style={{ display:'inline-flex', alignItems:'center', gap:6 }}>
+                  <span aria-hidden="true" style={{ width:6, height:6, borderRadius:'50%', background:t.text2 }} />
+                  Entries reviewed that day
+                </span>
+                <span style={{ marginLeft:'auto', color:t.text4 }}>Tap a day</span>
+              </div>
+              <DayDetail t={t} day={selDate} minutes={studyTime.minutesByDay[selDay]} avg={totalMinutes / 7}
+                isToday={selDay === 6} hourly={studyTime.real ? selHourly : null} systems={selSystems} colorOf={colorOf} />
+            </>
           )}
-          <div style={{ ...muted, fontSize:FONT.size.sm, padding:'0 20px 16px', display:'flex', alignItems:'center', gap:6 }}>
-            <span aria-hidden="true" style={{ width:6, height:6, borderRadius:'50%', background:t.text2 }} />
-            Entries reviewed that day
-          </div>
         </section>
 
         {/* Needs attention */}
