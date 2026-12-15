@@ -22,7 +22,7 @@ import VisualizationService from '../services/visualization';
 import useMediaQuery from '../lib/useMediaQuery';
 import { useAdaptiveImagePlacement, planEntryGallery, entryImageMaxH, GALLERY_GAP } from '../lib/entryLayout';
 import useImageDims from '../lib/useImageDims';
-import AIService, { normalizeSections, isAllEmpty } from '../services/ai';
+import AIService, { normalizeSections } from '../services/ai';
 import { limitsFor } from '../services/ai/PromptBuilder';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
@@ -739,7 +739,8 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         ai_provider: AIService.activeProvider(),
       }, ANALYSIS_KEYS);
 
-      setAi(sections);
+      // Only flashcards come back now; the old analysis lists stay as saved.
+      setAi(prev => ({ ...prev, ...sections }));
       setAiDirty(false);
       syncDeckAddedFromDB(sections.flashcards); // a freshly-generated card may already be in the deck
 
@@ -755,8 +756,8 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         count: AIService.getRequestCount(), limits: limitsFor(usedModel),
       });
 
-      if (isAllEmpty(sections)) {
-        setAiNote('The AI found nothing it could support from this Review. Try adding more detail, then Re-analyze.');
+      if (!(sections.flashcards || []).length) {
+        setAiNote('The AI found nothing it could turn into flashcards. Try adding more detail, then generate again.');
       }
     } catch (e) {
       // Entry is untouched on any failure.
