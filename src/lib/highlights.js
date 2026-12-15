@@ -272,8 +272,8 @@ export function markedTextToHtml(text, highlights, textColor, isDark) {
     const inner = g.parts.map(p => formattedPartToHtml(p, textColor)).join('');
     if (!g.hl) return inner;
     const c = resolveHL(g.hl, isDark);
-    // Background only; the words keep the normal text colour (see RichRuns).
-    return `<mark style="background:${c.bg};color:${textColor || c.text};border-radius:2px;padding:0 2px">${inner}</mark>`;
+    // Light: background only, normal text colour; dark: soft tinted text (see RichRuns).
+    return `<mark style="background:${c.bg};color:${isDark ? c.text : (textColor || c.text)};border-radius:2px;padding:0 2px">${inner}</mark>`;
   }).join('');
 }
 

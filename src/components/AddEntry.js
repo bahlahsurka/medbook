@@ -355,6 +355,10 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 onRemove={hl.removeHL}
                 onClearAll={hl.clearAllHL}
                 hasSelection={hl.hasSel}
+                onToggleBold={()=>{ const next = hl.toggleRich('bold'); if (next != null) setNotes(next); }}
+                onToggleUnderline={()=>{ const next = hl.toggleRich('underline'); if (next != null) setNotes(next); }}
+                isBold={hl.selFmt.bold}
+                isUnderline={hl.selFmt.underline}
               />
             )}
 
