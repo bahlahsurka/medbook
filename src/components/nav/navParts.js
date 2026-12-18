@@ -264,8 +264,10 @@ export function NavStyles({ t }) {
       .mb-nav-row:hover:not(.mb-nav-row--active) { background: ${t.surface2}; }
       .mb-nav-row:focus-visible { outline: 2px solid ${t.accent}; outline-offset: -2px; }
       .mb-nav-card { transition: background ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.normal} ${MOTION.ease}, box-shadow ${MOTION.normal} ${MOTION.ease}; }
-      .mb-nav-card:hover:not(.mb-nav-card--active) { border-color: ${t.borderStrong}; transform: translateY(-1px); box-shadow: 0 6px 18px -10px ${t.shadowStrong}; }
-      .mb-nav-card:active { transform: scale(0.99); }
+      @media (hover: hover) and (pointer: fine) {
+        .mb-nav-card:hover:not(.mb-nav-card--active) { border-color: ${t.borderStrong}; transform: translateY(-1px); box-shadow: 0 6px 18px -10px ${t.shadowStrong}; }
+        .mb-nav-card:active { transform: scale(0.99); }
+      }
       .mb-nav-chip { transition: background ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}, border-color ${MOTION.fast} ${MOTION.ease}; }
       .mb-nav-chip:hover:not([aria-pressed="true"]) { background: ${t.surface2}; color: ${t.text}; }
       .mb-nav-input::placeholder { color: ${t.text4}; }

@@ -161,7 +161,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
       </div>
 
       {/* Results */}
-      <div className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: `6px ${pad}px ${pad}px` }}>
+      <div className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', padding: `6px ${pad}px ${pad}px` }}>
         <div ref={gridRef} onKeyDown={onGridKey}>
           {browsing && recent.length > 0 && (
             <section aria-label="Recently studied" style={{ marginBottom: 22 }}>

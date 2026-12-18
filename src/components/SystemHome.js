@@ -20,7 +20,7 @@
 // composition + the one derived addition ("Continue Studying", computed
 // from next_review/review_count that already exist) and a client-side sort
 // mode that doesn't touch persistence.
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash } from '../lib/icons';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
@@ -222,19 +222,27 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
   const HOLD_MS = 650;
   const MOVE_TOLERANCE_PX = 10;
 
+  // The pressed look waits a beat: a finger that lands and moves is a
+  // scroll, and shrinking the card under it made scrolling feel sticky.
+  const pressTimer = useRef(null);
+  const clearTimers = () => { clearTimeout(timer.current); clearTimeout(pressTimer.current); };
+  useEffect(() => clearTimers, []);
   const startPress = (e) => {
     const t0 = e.touches?.[0];
     startXY.current = t0 ? { x:t0.clientX, y:t0.clientY } : { x:0, y:0 };
-    moved.current = false; fired.current = false; setPressed(true);
+    moved.current = false; fired.current = false;
+    clearTimers();
+    pressTimer.current = setTimeout(() => { if (!moved.current) setPressed(true); }, 110);
     timer.current = setTimeout(() => { if (!moved.current) { fired.current = true; onStartBulk(entry.id); } }, HOLD_MS);
   };
-  const endPress = () => { clearTimeout(timer.current); setPressed(false); };
-  const cancelPress = () => { clearTimeout(timer.current); setPressed(false); };
+  const endPress = () => { clearTimers(); setPressed(false); };
+  const cancelPress = () => { clearTimers(); setPressed(false); };
   const trackMove = (e) => {
+    if (moved.current) return;
     const t0 = e.touches?.[0];
     if (!t0) return;
     const dx = t0.clientX - startXY.current.x, dy = t0.clientY - startXY.current.y;
-    if (Math.hypot(dx, dy) > MOVE_TOLERANCE_PX) { moved.current = true; clearTimeout(timer.current); setPressed(false); }
+    if (Math.hypot(dx, dy) > MOVE_TOLERANCE_PX) { moved.current = true; clearTimers(); setPressed(false); }
   };
 
   const tap = () => { if (bulkMode) onToggleSelect(entry.id); else onOpen(entry); };
@@ -249,7 +257,7 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
     <div data-bulk-card role="button" tabIndex={0} aria-pressed={bulkMode ? isSelected : undefined}
       aria-label={`${entry.title}${isDue ? ', due for review' : ''}${entry.pinned ? ', pinned' : ''}`}
       className={`mb-sh-card${isSelected ? ' mb-sh-card--sel' : ''}${pressed ? ' mb-sh-card--pressed' : ''}`}
-      style={{ animationDelay:`${Math.min(index, STAGGER_MAX) * STAGGER_MS}ms`,
+      style={{ '--mb-i': Math.min(index, STAGGER_MAX),
         padding: isMobile ? 12 : '12px 16px', gap: isMobile ? 12 : 16 }}
       onClick={handleClick} onKeyDown={onKeyDown}
       onContextMenu={e=>{e.preventDefault();fired.current=true;onStartBulk(entry.id);}}
@@ -355,6 +363,7 @@ export default function SystemHome({
           background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 18px;
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
           animation: mb-sh-in 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+          animation-delay: calc(var(--mb-i, 0) * ${STAGGER_MS}ms);
           transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: #fff;
           box-shadow: inset 0 0 0 1px ${t.border}; }
@@ -377,6 +386,14 @@ export default function SystemHome({
         }
         .mb-sh-list .mb-sh-card--sel { box-shadow: inset 0 0 0 2px ${t.accent}; }
         .mb-sh-card--pressed { transform: scale(0.99) !important; }
+        /* Phones: shorter entrance, and no blurred thumbnail fill (a blur
+           layer per row is costly to scroll). */
+        @media (hover: none) and (pointer: coarse) {
+          .mb-sh-card { animation-duration: 380ms; animation-delay: calc(var(--mb-i, 0) * 20ms); }
+          @keyframes mb-sh-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+          .mb-sh-ambient { display: none; }
+          .mb-sh-thumb { background: ${t.surface2}; }
+        }
         .mb-sh-card--sel { border-color: ${t.accent}; box-shadow: 0 0 0 1px ${t.accent}; }
         .mb-sh-card:focus-visible { box-shadow: 0 0 0 2px ${t.bg}, 0 0 0 4px ${t.accent}; }
         @media (pointer: coarse) {

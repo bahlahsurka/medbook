@@ -129,6 +129,19 @@ html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-car
   .mb-db-primary:hover, .mb-rq-primary:hover, .mb-rq-start:hover, .mb-sh-primary:hover { translate: 0 -1px; box-shadow: 0 8px 20px -10px rgba(37, 99, 235, 0.7); }
 }
 
+/* Touch screens: a finger that lands on a card is usually starting a
+   scroll, not a tap, so big targets don't shrink under it (that made
+   scrolling feel sticky); small buttons keep a light press. Entrances are
+   shorter, skip the scale and blur (costly to paint on phones), and the
+   stagger is tighter, so a list is settled before the first scroll. */
+@media (hover: none) and (pointer: coarse) {
+  :root { --mb-enter: 380ms; --mb-step: 28ms; }
+  html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-card, .mb-entrycard, .mb-rq-sysrow, .mb-nav-row):not(:disabled):active { scale: none; }
+  button:not(:disabled):active { scale: 0.97; }
+  @keyframes mb-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes mb-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+
 /* Dialogs and sheets pop in; their scrims fade. */
 .mb-dialog { animation: mb-pop 380ms var(--mb-spring) backwards; }
 .mb-scrim { animation: mb-fade 240ms var(--mb-out) backwards; }

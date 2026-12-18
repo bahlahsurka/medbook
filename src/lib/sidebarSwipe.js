@@ -140,7 +140,7 @@ export function useSidebarSwipe({ enabled, isOpen, panelWidth, panelEl, onDrag, 
         if (kind === 'vertical' || (g.mode === 'open' && dx <= 0) || (g.mode === 'close' && dx >= 0)) { g = null; return; }
         g.locked = true;
       }
-      if (e.cancelable) e.preventDefault(); // we own this gesture now: no scroll
+      if (!moveOpts.passive && e.cancelable) e.preventDefault(); // we own this gesture now: no scroll
       g.lastX = tch.clientX; g.lastT = e.timeStamp; g.prevX = g.prevX ?? g.x0; g.prevT = g.prevT ?? g.t0;
       live.current.onDrag?.(dragProgress(g.mode, dx, live.current.panelWidth));
       g.velX = (tch.clientX - g.prevX) / Math.max(1, e.timeStamp - g.prevT);
@@ -155,16 +155,23 @@ export function useSidebarSwipe({ enabled, isOpen, panelWidth, panelEl, onDrag, 
       live.current.onSettle?.(settlesOpen(gesture.mode, dx, live.current.panelWidth, gesture.velX || 0));
     };
 
+    // A blocking (non-passive) touchmove listener on the document makes the
+    // browser wait for JavaScript before EVERY scroll step on every screen,
+    // which is what made scrolling feel stiff and laggy on phones. Only the
+    // close swipe needs to block scrolling (the page under the open drawer
+    // must not move); the open swipe is clearly horizontal on a page that
+    // can't scroll sideways, so it can listen passively.
     const opts = { passive: true };
+    const moveOpts = { passive: !isOpen };
     document.addEventListener('touchstart', onStart, opts);
-    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchmove', onMove, moveOpts);
     document.addEventListener('touchend', onEnd, opts);
     document.addEventListener('touchcancel', onEnd, opts);
     return () => {
       document.removeEventListener('touchstart', onStart, opts);
-      document.removeEventListener('touchmove', onMove, { passive: false });
+      document.removeEventListener('touchmove', onMove, moveOpts);
       document.removeEventListener('touchend', onEnd, opts);
       document.removeEventListener('touchcancel', onEnd, opts);
     };
-  }, [enabled]);
+  }, [enabled, isOpen]);
 }

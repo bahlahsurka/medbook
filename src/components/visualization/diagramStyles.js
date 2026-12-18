@@ -24,6 +24,7 @@ export function diagramCss(t, isDark) {
   .mb-viz-node--dim { opacity: .28; }
   @keyframes mb-viz-node-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
   .mb-viz-flow { transition: opacity 200ms ease; }
+  .mb-viz-touchscroll .react-flow__pane, .mb-viz-touchscroll .react-flow__node, .mb-viz-touchscroll .react-flow__edge { touch-action: pan-y !important; }
   .mb-viz-edge-label { animation: mb-viz-fade 200ms ease backwards; }
   .mb-viz-fade { animation: mb-viz-fade 180ms ease backwards; }
   .mb-viz-pop { animation: mb-viz-pop 160ms cubic-bezier(.2,.7,.2,1) backwards; }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { supabase } from './lib/supabase';
 import { fetchAllEntries } from './lib/entriesApi';
-import { loadSystems, saveSystems, DEFAULT_SYSTEMS } from './lib/systems';
+import { loadSystems, saveSystems, cachedSystems, DEFAULT_SYSTEMS } from './lib/systems';
 import { SYS_COLOR } from './lib/constants';
 import { useScrollRestore } from './lib/useScrollRestore';
 import { useDebouncedValue } from './lib/useDebouncedValue';
@@ -161,6 +161,9 @@ export default function App() {
   const [toast, setToast]             = useState(null);
   const [userSystems, setUS]          = useState(DEFAULT_SYSTEMS);
   const [systemsLoaded, setSysLoaded] = useState(false);
+  // True once the list came from the server (not the cache or defaults).
+  // Saving is only safe then: otherwise a save would overwrite the real list.
+  const [systemsSynced, setSysSynced] = useState(false);
   const [showManage, setManage]       = useState(false);
   const [showOnboard, setOnboard]     = useState(false);
   const [showQuickAdd, setQuickAdd]   = useState(false);
@@ -210,9 +213,13 @@ export default function App() {
     // chrome show/hide can all fire a resize event — so that line was
     // reopening the sidebar after essentially any input, overriding an
     // explicit close. The sidebar is now ONLY opened by the hamburger button.
+    // Phones fire resize while scrolling (the browser bar collapses and
+    // expands). Re-rendering the whole app for that stuttered the scroll,
+    // so small height-only changes are ignored.
     const fn = () => {
       setVw(window.innerWidth);
-      setVh(window.innerHeight);
+      const touch = window.matchMedia?.('(pointer: coarse)').matches;
+      setVh(prev => (!touch || Math.abs(window.innerHeight - prev) > 150 ? window.innerHeight : prev));
       setMobile(window.innerWidth <= BREAKPOINT.mobile);
     };
     window.addEventListener('resize', fn);
@@ -320,10 +327,29 @@ export default function App() {
   // Load systems from Supabase
   useEffect(() => {
     if (!userId) return;
-    loadSystems(userId).then(sys => {
-      setUS(sys); setSysLoaded(true);
-      if (!localStorage.getItem(ONBOARD_KEY)) setOnboard(true);
-    });
+    let cancelled = false, timer = null, tries = 0;
+    setSysSynced(false);
+    // Show the last known list straight away so a slow or offline start
+    // still has the user's own systems, then confirm from the server.
+    const cached = cachedSystems(userId);
+    if (cached) { setUS(cached); setSysLoaded(true); }
+    const attempt = () => {
+      clearTimeout(timer);
+      loadSystems(userId).then(sys => {
+        if (cancelled) return;
+        setUS(sys); setSysLoaded(true); setSysSynced(true);
+        window.removeEventListener('online', attempt);
+        if (!localStorage.getItem(ONBOARD_KEY)) setOnboard(true);
+      }).catch(() => {
+        if (cancelled) return;
+        setSysLoaded(true); // entries can still load; saving stays blocked
+        tries += 1;
+        timer = setTimeout(attempt, Math.min(30000, 1500 * 2 ** Math.min(tries, 5)));
+      });
+    };
+    window.addEventListener('online', attempt);
+    attempt();
+    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', attempt); };
   }, [userId]);
 
   // Load entries
@@ -657,19 +683,45 @@ export default function App() {
   }, [selected2, showToast]);
 
   // Systems
-  const handleSaveSystems = useCallback(async (list) => {
+  // Manage systems saves every change as it happens. Throws on failure so
+  // the dialog can show it and roll back.
+  const persistSystems = useCallback(async (list, rename = null) => {
+    if (!systemsSynced) throw new Error("Your systems are still loading. Check your connection and try again.");
+    if (rename) {
+      // Move the entries first, so a failure leaves both lists unchanged.
+      const { error } = await supabase.from('entries').update({ system: rename.to })
+        .eq('system', rename.from).eq('user_id', session.user.id);
+      if (error) throw new Error(`Couldn't move entries to "${rename.to}": ${error.message}`);
+    }
     try {
       await saveSystems(session.user.id, list);
-      setUS(list);
-      if (!list.find(s=>s.name===activeSystem)) {
-        // The open system was removed or renamed: move to the first one.
-        if (route.system) routerNavigate(list[0] ? paths.system(list[0].name) : paths.dashboard(), { replace: true });
-        else setLastSystem(list[0]?.name || '');
+    } catch (e) {
+      if (rename) {
+        await supabase.from('entries').update({ system: rename.from })
+          .eq('system', rename.to).eq('user_id', session.user.id);
       }
-      setManage(false);
-      showToast('Systems saved ✓');
-    } catch(e) { showToast('Failed: '+e.message, 'err'); }
-  }, [session, activeSystem, showToast, route.system, routerNavigate]);
+      throw e;
+    }
+    setUS(list);
+    if (rename) {
+      setEntries(prev => {
+        const moved = (prev[rename.from] || []).map(e => ({ ...e, system: rename.to }));
+        const next = { ...prev, [rename.to]: [...moved, ...(prev[rename.to] || [])] };
+        delete next[rename.from];
+        return next;
+      });
+      if (activeSystem === rename.from) {
+        if (route.system) routerNavigate(paths.system(rename.to), { replace: true });
+        else setLastSystem(rename.to);
+        return;
+      }
+    }
+    if (!list.find(s=>s.name===activeSystem)) {
+      // The open system was removed or renamed: move to the first one.
+      if (route.system) routerNavigate(list[0] ? paths.system(list[0].name) : paths.dashboard(), { replace: true });
+      else setLastSystem(list[0]?.name || '');
+    }
+  }, [session, systemsSynced, activeSystem, route.system, routerNavigate]);
 
   // Export / Import
   const exportJSON = () => {
@@ -904,7 +956,7 @@ export default function App() {
       )}
 
       {showOnboard && <Onboarding onDone={()=>{localStorage.setItem(ONBOARD_KEY,'1');setOnboard(false);}} />}
-      {showManage  && <ManageSystems systems={userSystems} onSave={handleSaveSystems} onClose={()=>setManage(false)} userId={session.user.id} />}
+      {showManage  && <ManageSystems systems={userSystems} synced={systemsSynced} onPersist={persistSystems} onClose={()=>setManage(false)} userId={session.user.id} />}
       {showQuickAdd && <QuickAdd userId={session.user.id} activeSystem={activeSystem} userSystems={userSystems} color={color} onSaved={onSaved} onClose={()=>setQuickAdd(false)} />}
       {shareToken && <SharedEntryModal token={shareToken} userId={session.user.id} userSystems={userSystems}
         onClose={closeShare} onOpenOwn={openOwnShared} onSaved={onSharedSaved} />}
