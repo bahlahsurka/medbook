@@ -107,7 +107,7 @@ export default function AISections({
                         outline:'none', boxSizing:'border-box', resize:'vertical',
                         fontFamily:'Inter,sans-serif' }} />
                     <div style={{ fontSize:fs(10.5), color:t.text4, marginTop:4 }}>
-                      One point per line. These are yours to edit; Gemini won't overwrite
+                      One point per line. These are yours to edit; the AI won't overwrite
                       them unless you Re-analyze.
                     </div>
                   </>

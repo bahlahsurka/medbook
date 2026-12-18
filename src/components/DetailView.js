@@ -8,7 +8,7 @@ import RichRuns from '../lib/RichRuns';
 import { useHighlight, clearRange } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, Z, MOTION, elevation, fs } from '../lib/theme';
 import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, IconPin,
-  IconImages, IconSparkle, IconX, IconDownload, IconChart, IconListBullet, IconShare, IconCards, IconLayers } from '../lib/icons';
+  IconImages, IconSparkle, IconX, IconDownload, IconListBullet, IconShare, IconCards, IconLayers } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
@@ -23,7 +23,6 @@ import useMediaQuery from '../lib/useMediaQuery';
 import { useAdaptiveImagePlacement, planEntryGallery, entryImageMaxH, GALLERY_GAP } from '../lib/entryLayout';
 import useImageDims from '../lib/useImageDims';
 import AIService, { normalizeSections } from '../services/ai';
-import { limitsFor } from '../services/ai/PromptBuilder';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
@@ -564,7 +563,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // saved anywhere. Plain in-memory useState: it appears after an Analyze
   // click and is gone the moment this component unmounts (i.e. when the user
   // leaves this entry). Nothing else on this screen behaves this way.
-  const [usageInfo, setUsageInfo] = useState(null);
   const [hlViewOn, setHVOn]  = useState(false);
 
   const editTaRef = useRef();
@@ -744,34 +742,12 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       setAiDirty(false);
       syncDeckAddedFromDB(sections.flashcards); // a freshly-generated card may already be in the deck
 
-      // Update the usage readout. The count now comes straight from the
-      // server (see api/analyze.mjs's ai_usage_daily) — Groq's and
-      // Gemini's free tiers are shared across every signed-in MedBook user
-      // via one API key each, so a per-browser-session count couldn't mean
-      // anything against that shared quota the way it could when this was
-      // a single-user, client-side-only integration.
-      const usedModel = AIService.activeModel();
-      setUsageInfo({
-        provider: AIService.activeProvider(), model: usedModel, fallback: AIService.wasFallback(),
-        count: AIService.getRequestCount(), limits: limitsFor(usedModel),
-      });
-
       if (!(sections.flashcards || []).length) {
         setAiNote('The AI found nothing it could turn into flashcards. Try adding more detail, then generate again.');
       }
     } catch (e) {
       // Entry is untouched on any failure.
       setAiErr(e.message || 'Analysis failed.');
-      // Refresh the usage readout on failure too, not just success — a 429
-      // still burned a real request against the quota, and this is the only
-      // on-screen way to confirm exactly how many requests one click sent
-      // (previously this only updated after a successful Analyze, so a
-      // rate-limited click left the counter looking stale/untouched).
-      const usedModel = AIService.activeModel();
-      setUsageInfo({
-        provider: AIService.activeProvider(), model: usedModel, fallback: AIService.wasFallback(),
-        count: AIService.getRequestCount(), limits: limitsFor(usedModel),
-      });
     } finally {
       setAiBusy(false);
       analyzeInFlight.current = false;
@@ -1776,36 +1752,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
 
           <Collapse open={!fcIsCollapsed}>
           <div>
-            {/* Usage readout — appears after a click, gone the moment you leave
-                this entry (plain component state, not saved anywhere). The
-                count is a REAL server-side figure (api/analyze.mjs's
-                ai_usage_daily), because Groq's and Gemini's free tiers are
-                shared across every signed-in MedBook user via one API key
-                each — a per-browser count couldn't mean anything against
-                that. Provider is always shown, including when Groq's quota
-                ran out and this call actually went to Gemini instead — that
-                should be visible, not quietly swapped underneath you. */}
-            {usageInfo && (
-              <div style={{display:'flex',alignItems:'center',gap:8,
-                background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.sm+1,
-                padding:'6px 12px',marginBottom:SPACE.md,fontSize:FONT.size.xs,color:t.text4}}>
-                <IconChart size={12} style={{color:t.text4,flexShrink:0}} />
-                <span>
-                  ~{usageInfo.count} request{usageInfo.count!==1?'s':''} today via{' '}
-                  <strong style={{color:t.text3}}>
-                    {({ gemini: 'Gemini', openrouter: 'OpenRouter', cloudflare: 'Cloudflare' })[usageInfo.provider] || 'Groq'}{usageInfo.fallback ? ' (fallback)' : ''}
-                  </strong>
-                  {' '}· <strong style={{color:t.text3}}>{usageInfo.model}</strong>
-                  {usageInfo.limits.rpd && (
-                    <> · free tier is usually ~{usageInfo.limits.rpm}/min, ~{usageInfo.limits.rpd}/day</>
-                  )}
-                </span>
-                <span style={{marginLeft:'auto',fontSize:FONT.size.micro,fontStyle:'italic',opacity:.7}}>
-                  estimate, not live from the provider
-                </span>
-              </div>
-            )}
-
             {aiErr && (
               <div style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,
                 borderRadius:RADIUS.md,padding:'10px 14px',fontSize:fs(12.5),color:t.danger,marginBottom:SPACE.md}}>
