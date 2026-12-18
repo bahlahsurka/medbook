@@ -4,7 +4,11 @@
 // AI feature (diagrams, Key Points, flashcards/analysis, format recommend).
 // Server-side only.
 //
-// Order: Groq → Mistral → Gemini.
+// Order: Groq (gpt-oss-20b) → Groq's second model (gpt-oss-120b) → Mistral → Gemini.
+//   - Groq's free tier limits each model separately, so its second model is
+//     a free second lane with its own token and daily allowance.
+//   - A provider that refuses on account grounds (no plan, bad key) is set
+//     aside for a while instead of being asked, and waited on, every time.
 //   - Groq always answers first, for every request and every note length
 //     (no size-based skipping: that sent most diagrams straight to Gemini,
 //     which was slow and ran out of quota). Groq gets the same per-feature
@@ -62,7 +66,7 @@ const THINKING_HEADROOM_TOKENS = 4096;
 const DEADLINE_MS = 55_000;        // functions are allowed 60 s (vercel.json)
 // Time kept back for the providers after this one: Groq leaves room for a
 // full Mistral answer; Mistral leaves a little for Gemini.
-const RESERVE_AFTER_MS = { groq: 15_000, mistral: 8_000, gemini: 8_000 };
+const RESERVE_AFTER_MS = { groq: 30_000, groq_large: 18_000, mistral: 8_000, gemini: 8_000 };
 const MIN_ATTEMPT_MS = 4_000;
 
 export const FRIENDLY_MESSAGES = {
@@ -94,11 +98,28 @@ export class AIRouteError extends Error {
   }
 }
 
+const groqLargeService = {
+  isConfigured: () => GroqService.isConfigured() && typeof GroqService.backupModel === 'function' && !!GroqService.backupModel()
+    && GroqService.backupModel() !== GroqService.activeModel(),
+  activeModel: () => GroqService.backupModel(),
+  generate: (prompt, opts) => GroqService.generate(prompt, { ...opts, model: GroqService.backupModel() }),
+};
+
 const PROVIDERS = [
   { name: 'groq', svc: GroqService },
+  { name: 'groq_large', svc: groqLargeService },
   { name: 'mistral', svc: MistralService },
   { name: 'gemini', svc: GeminiService },
 ];
+
+// Account-level refusals ('billing': no plan; 'auth': bad key) won't fix
+// themselves between requests. The provider is skipped for a while (per
+// server instance) so it stops costing every request a round trip.
+const ACCOUNT_KINDS = new Set(['billing', 'auth']);
+export const SIDELINE_MS = 10 * 60_000;
+const sidelinedUntil = new Map();
+const isSidelined = (name) => (sidelinedUntil.get(name) || 0) > Date.now();
+export function _resetSidelined() { sidelinedUntil.clear(); }
 
 const BUSY_KINDS = new Set(['rate_tpm', 'too_large', 'quota', 'quota_daily', 'overloaded']);
 
@@ -121,6 +142,7 @@ function callProvider(name, svc, task, limits, signal, hasBackup, groq) {
       maxTokens: limits.maxOutputTokens + THINKING_HEADROOM_TOKENS,
     });
   }
+  // groq and groq_large
   return svc.generate(task.prompt, {
     signal,
     systemInstruction: task.systemInstruction,
@@ -161,9 +183,15 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
   const route = [];
   let sawInvalid = false, sawTimeout = false, sawOther = false, sawBusy = false;
 
-  const configured = PROVIDERS.filter(p => p.svc.isConfigured());
+  const configured = PROVIDERS.filter(p => p.svc.isConfigured() && !isSidelined(p.name));
   for (const { name, svc } of PROVIDERS) {
-    if (!svc.isConfigured()) { route.push({ provider: name, outcome: 'skipped:not_configured' }); continue; }
+    if (!svc.isConfigured()) {
+      // Groq's second model is a lane of Groq, not a provider of its own:
+      // when it's switched off it simply isn't part of the route.
+      if (name !== 'groq_large') route.push({ provider: name, outcome: 'skipped:not_configured' });
+      continue;
+    }
+    if (isSidelined(name)) { route.push({ provider: name, outcome: 'skipped:sidelined' }); continue; }
     const later = configured.slice(configured.findIndex(p => p.name === name) + 1);
     const hasBackup = later.length > 0;
     const remaining = deadline - Date.now();
@@ -180,6 +208,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
     } catch (e) {
       clearTimeout(timer);
       const kind = timedOut ? 'timeout' : (e?.kind || (e?.name === 'AbortError' ? 'aborted' : 'api'));
+      if (ACCOUNT_KINDS.has(kind)) sidelinedUntil.set(name, Date.now() + SIDELINE_MS);
       if (BUSY_KINDS.has(kind)) sawBusy = true;
       else if (kind === 'timeout') sawTimeout = true;
       else if (kind === 'invalid_output' || kind === 'truncated') sawInvalid = true;

@@ -6,6 +6,9 @@
 process.env.GROQ_API_KEY = 'groq-test-key';
 process.env.REACT_APP_GEMINI_API_KEY = 'gemini-test-key';
 delete process.env.MISTRAL_API_KEY;
+// These tests cover the Groq → Mistral → Gemini order; Groq's second model
+// (its own lane) is covered in aiRouterResilience.test.js.
+process.env.GROQ_BACKUP_MODEL = 'off';
 
 const { createClient } = require('@supabase/supabase-js');
 const {

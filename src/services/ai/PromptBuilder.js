@@ -25,12 +25,12 @@ export const FREE_TIER_LIMITS = {
   // model was pinned instead of left on the auto-updating alias.
   'gemini-3.6-flash':      { rpm: 5,  rpd: 20   },
   // Groq's own published numbers (console.groq.com/docs/rate-limits,
-  // confirmed 2026-10-14) for the Developer-plan base tier, which is what
-  // a fresh no-credit-card signup gets. Groq enforces these per
-  // ORGANIZATION, not per key — exactly why the request count this limit
-  // is compared against now has to be tracked server-side (see
-  // ai_usage_daily in api/analyze.mjs) rather than per browser session.
-  'openai/gpt-oss-20b':    { rpm: 30, rpd: 1000 },
+  // re-checked 2026-12-18): 10/min and 100/day, separately for each model.
+  // Groq enforces these per ORGANIZATION, not per key — exactly why the
+  // request count this limit is compared against has to be tracked
+  // server-side (see ai_usage_daily in api/analyze.mjs).
+  'openai/gpt-oss-20b':    { rpm: 10, rpd: 100 },
+  'openai/gpt-oss-120b':   { rpm: 10, rpd: 100 },
 };
 export function limitsFor(model) {
   return FREE_TIER_LIMITS[model] || { rpm: null, rpd: null };

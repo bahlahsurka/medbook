@@ -35,6 +35,15 @@ export function activeModel() {
   return MODEL;
 }
 
+// Groq's free tier limits each model separately (8K tokens/min, 100
+// requests/day each), so a second model is a free second lane. Larger
+// model, also stronger at strict JSON. GROQ_BACKUP_MODEL overrides it;
+// set it to "off" to disable.
+export function backupModel() {
+  const m = process.env.GROQ_BACKUP_MODEL || 'openai/gpt-oss-120b';
+  return m === 'off' ? null : m;
+}
+
 const DEV = process.env.NODE_ENV !== 'production';
 
 // Counts every outbound Groq HTTP request in this invocation — a cold Vercel
@@ -92,12 +101,13 @@ async function attempt(userPrompt, signal, task = {}) {
     // slower responses) — see api/visualize.mjs's own task config.
     reasoningEffort = 'high',
   } = task;
+  const MODEL_ = task.model || MODEL;
 
   const n = ++requestCount;
   const startedAt = Date.now();
   if (DEV) {
     // eslint-disable-next-line no-console
-    console.log(`[Groq] request #${n} → ${MODEL} (prompt ${userPrompt.length} chars, schema ${schemaName})`);
+    console.log(`[Groq] request #${n} → ${MODEL_} (prompt ${userPrompt.length} chars, schema ${schemaName})`);
   }
 
   let res;
@@ -110,7 +120,7 @@ async function attempt(userPrompt, signal, task = {}) {
       },
       signal,
       body: JSON.stringify({
-        model: MODEL,
+        model: MODEL_,
         messages: [
           { role: 'system', content: systemInstruction },
           { role: 'user', content: userPrompt },
@@ -167,7 +177,7 @@ async function attempt(userPrompt, signal, task = {}) {
   const elapsedMs = Date.now() - startedAt;
   if (DEV) {
     // eslint-disable-next-line no-console
-    console.log(`[Groq] request #${n} ← HTTP ${res.status} from ${MODEL} in ${elapsedMs}ms`);
+    console.log(`[Groq] request #${n} ← HTTP ${res.status} from ${MODEL_} in ${elapsedMs}ms`);
   }
 
   if (!res.ok) {
@@ -192,7 +202,7 @@ async function attempt(userPrompt, signal, task = {}) {
     // never see it), except for json_validate_failed, whose text can quote
     // the model's output.
     const detail = code === 'json_validate_failed' ? '' : ` detail=${JSON.stringify(String(message).slice(0, 300))}`;
-    console.error(`[Groq] FAILED schema=${schemaName} model=${MODEL} attempt=#${n} http=${res.status} code=${code || 'none'} type=${type || 'none'} elapsedMs=${elapsedMs}${detail}`);
+    console.error(`[Groq] FAILED schema=${schemaName} model=${MODEL_} attempt=#${n} http=${res.status} code=${code || 'none'} type=${type || 'none'} elapsedMs=${elapsedMs}${detail}`);
 
     // Groq's strict json_schema mode can fail the MODEL's own output
     // against the schema (HTTP 400, error.code 'json_validate_failed',
@@ -262,7 +272,7 @@ async function attempt(userPrompt, signal, task = {}) {
       // same reasoning as Gemini's 429 handling: retrying an exhausted
       // quota just spends more of the quota that ran out. This is exactly
       // the signal api/analyze.mjs uses to fall through to Gemini.
-      throw new GroqError(`Groq rate limit reached on ${MODEL}. ${waitAdvice}`, 'quota');
+      throw new GroqError(`Groq rate limit reached on ${MODEL_}. ${waitAdvice}`, 'quota');
     }
     if (res.status === 401) {
       throw new GroqError('Groq rejected the credential (401). Check GROQ_API_KEY.', 'auth');
@@ -271,7 +281,7 @@ async function attempt(userPrompt, signal, task = {}) {
       throw new GroqError('Groq denied access (403). The key may be restricted.', 'auth');
     }
     if (res.status === 404) {
-      throw new GroqError(`Groq model "${MODEL}" not found. Check GROQ_MODEL.`, 'config');
+      throw new GroqError(`Groq model "${MODEL_}" not found. Check GROQ_MODEL.`, 'config');
     }
     if (res.status === 503 || res.status === 498 || /overloaded|unavailable|capacity/i.test(message + type)) {
       // 503 Service Unavailable or 498 "Flex Tier Capacity Exceeded" — Groq's
@@ -312,7 +322,7 @@ async function attempt(userPrompt, signal, task = {}) {
   // (rather than guess it) possible from Vercel's runtime logs going
   // forward, for every attempt, not just failures.
   // eslint-disable-next-line no-console
-  console.log(`[Groq] OK schema=${schemaName} model=${MODEL} attempt=#${n} elapsedMs=${elapsedMs}` +
+  console.log(`[Groq] OK schema=${schemaName} model=${MODEL_} attempt=#${n} elapsedMs=${elapsedMs}` +
     (lastUsage ? ` promptTokens=${lastUsage.promptTokens} completionTokens=${lastUsage.completionTokens} reasoningTokens=${lastUsage.reasoningTokens}` : ''));
 
   return text;
@@ -381,11 +391,11 @@ export function salvageable(text) {
 // lined up (aiRouter.js) Groq is only waited for when it says its minute
 // frees up within that time; otherwise the error goes straight back so the
 // backup can answer. Without a backup it is Groq's usual 3–20 s wait.
-export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort, maxTpmWaitMs = TPM_MAX_WAIT_MS } = {}) {
+export async function generate(userPrompt, { signal, systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort, model, maxTpmWaitMs = TPM_MAX_WAIT_MS } = {}) {
   if (!isConfigured()) {
     throw new GroqError('No Groq API key found. Set GROQ_API_KEY in Vercel (server-side only, no REACT_APP_ prefix).', 'config');
   }
-  const task = { systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort };
+  const task = { systemInstruction, responseSchema, schemaName, maxCompletionTokens, reasoningEffort, model };
 
   let invalidOutputRetries = 0;
   let tpmRetries = 0;
@@ -407,7 +417,7 @@ export async function generate(userPrompt, { signal, systemInstruction, response
         }
         if (salvage) {
           // eslint-disable-next-line no-console
-          console.log(`[Groq] SALVAGED schema=${task.schemaName || 'default'} model=${MODEL} — strict-mode-rejected JSON handed to the caller's validator`);
+          console.log(`[Groq] SALVAGED schema=${task.schemaName || 'default'} model=${task.model || MODEL} — strict-mode-rejected JSON handed to the caller's validator`);
           return salvage;
         }
       }

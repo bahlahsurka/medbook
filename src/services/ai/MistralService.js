@@ -74,6 +74,7 @@ async function attempt(userPrompt, signal, { systemInstruction, responseSchema, 
     // Server log only — users never see provider text.
     // eslint-disable-next-line no-console
     console.error(`[Mistral] FAILED schema=${schemaName || 'none'} model=${m} http=${res.status} code=${code || 'none'} type=${type || 'none'} elapsedMs=${elapsedMs} detail=${JSON.stringify(String(message).slice(0, 300))}`);
+    if (res.status === 402) throw new MistralError('Mistral account has no API plan active.', 'billing');
     if (res.status === 429) throw new MistralError('Mistral rate limit reached.', 'quota');
     if (res.status === 401 || res.status === 403) throw new MistralError('Mistral rejected the credential. Check MISTRAL_API_KEY.', 'auth');
     if (res.status === 404) throw new MistralError(`Mistral model "${m}" not found. Check MISTRAL_MODEL.`, 'config');
