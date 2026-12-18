@@ -1,12 +1,12 @@
-// Provider chain for every AI feature (aiRouter.js): Groq → Mistral → Gemini.
+// Provider chain for every AI feature (aiRouter.js): Groq → OpenRouter → (Cloudflare) → Gemini.
 // Groq answers first for every request and note length, with its own
-// per-feature settings from before the router; Mistral is the fast backup;
+// per-feature settings from before the router; OpenRouter is the fast backup;
 // Gemini is the last resort.
 // Mocks only: every provider is a simulated HTTP response — no real network.
 process.env.GROQ_API_KEY = 'groq-test-key';
 process.env.REACT_APP_GEMINI_API_KEY = 'gemini-test-key';
-delete process.env.MISTRAL_API_KEY;
-// These tests cover the Groq → Mistral → Gemini order; Groq's second model
+delete process.env.OPENROUTER_API_KEY;
+// These tests cover the Groq → OpenRouter → Gemini order; Groq's second model
 // (its own lane) is covered in aiRouterResilience.test.js.
 process.env.GROQ_BACKUP_MODEL = 'off';
 
@@ -28,20 +28,20 @@ const R = {
   groqBadJson: () => ({ ok: false, status: 400, headers: headers(), json: async () => ({ error: { message: 'Failed to generate JSON', code: 'json_validate_failed' } }) }),
   geminiOk: (text) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 } }) }),
   gemini429: () => ({ ok: false, status: 429, json: async () => ({ error: { message: 'Resource has been exhausted (e.g. check quota).', details: [] } }) }),
-  mistralOk: (text) => ({ ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: text } }], usage: {} }) }),
-  mistral429: () => ({ ok: false, status: 429, json: async () => ({ message: 'Requests rate limit exceeded', type: 'rate_limited' }) }),
+  openrouterOk: (text) => ({ ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: text } }], usage: {} }) }),
+  openrouter429: () => ({ ok: false, status: 429, json: async () => ({ error: { code: 429, message: 'Rate limit exceeded: free-models-per-day' } }) }),
 };
 
 let calls, queue;
 function providerOf(url) {
   if (url.includes('api.groq.com')) return 'groq';
   if (url.includes('generativelanguage.googleapis.com')) return 'gemini';
-  if (url.includes('api.mistral.ai')) return 'mistral';
+  if (url.includes('openrouter.ai')) return 'openrouter';
   throw new Error(`unexpected URL ${url}`);
 }
 let logs;
 beforeEach(() => {
-  calls = []; queue = { groq: [], gemini: [], mistral: [] }; logs = [];
+  calls = []; queue = { groq: [], gemini: [], openrouter: [] }; logs = [];
   global.fetch = jest.fn(async (url, init) => {
     const p = providerOf(url);
     calls.push({ provider: p, body: JSON.parse(init.body), headers: init.headers, url });
@@ -51,7 +51,7 @@ beforeEach(() => {
   });
   jest.spyOn(console, 'log').mockImplementation((...a) => logs.push(a.join(' ')));
   jest.spyOn(console, 'error').mockImplementation((...a) => logs.push(a.join(' ')));
-  process.env.MISTRAL_API_KEY = 'mistral-test-key';
+  process.env.OPENROUTER_API_KEY = 'openrouter-test-key';
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -94,81 +94,83 @@ describe('Groq answers first, for every feature and every note length', () => {
   });
 });
 
-describe('Mistral is the fast backup', () => {
-  test('413 "Request too large" → Mistral at once (never retried on Groq), and the log says who served it', async () => {
-    queue.groq.push(R.groq413); queue.mistral.push(() => R.mistralOk(OK));
+describe('OpenRouter (free models) is the fast backup', () => {
+  test('413 "Request too large" → OpenRouter at once (never retried on Groq), and the log says who served it', async () => {
+    queue.groq.push(R.groq413); queue.openrouter.push(() => R.openrouterOk(OK));
     const t0 = Date.now();
     const out = await runAI({ feature: 'diagram', label: 'diagram/mind_map', task: SMALL });
     expect(Date.now() - t0).toBeLessThan(2000);
-    expect(out).toMatchObject({ value: OK, provider: 'mistral', model: 'mistral-small-latest', fallback: true, fallbackReason: 'groq_too_large' });
-    expect(providersCalled()).toEqual(['groq', 'mistral']);
-    expect(summaryLog()).toContain('route=groq:too_large,mistral:ok');
+    expect(out).toMatchObject({ value: OK, provider: 'openrouter', model: 'nvidia/nemotron-3.5-super-vl:free', fallback: true, fallbackReason: 'groq_too_large' });
+    expect(providersCalled()).toEqual(['groq', 'openrouter']);
+    expect(summaryLog()).toContain('route=groq:too_large,openrouter:ok');
     expect(logs.some(l => l.includes('provider=groq FAILED kind=too_large'))).toBe(true);
     expect(logs.some(l => l.startsWith('[Groq] FAILED') && l.includes('http=413') && l.includes('Request too large'))).toBe(true);
   });
 
-  test('429 with the minute used up (Groq says 12 s) → Mistral at once, for every feature', async () => {
+  test('429 with the minute used up (Groq says 12 s) → OpenRouter at once, for every feature', async () => {
     for (const feature of ['diagram', 'keyPoints', 'flashcards', 'recommend']) {
       calls = [];
-      queue.groq.push(R.groq429Tpm); queue.mistral.push(() => R.mistralOk(OK));
+      queue.groq.push(R.groq429Tpm); queue.openrouter.push(() => R.openrouterOk(OK));
       const t0 = Date.now();
       const out = await runAI({ feature, task: SMALL });
       expect(Date.now() - t0).toBeLessThan(2000);
-      expect(out.provider).toBe('mistral');
-      expect(providersCalled()).toEqual(['groq', 'mistral']);
+      expect(out.provider).toBe('openrouter');
+      expect(providersCalled()).toEqual(['groq', 'openrouter']);
     }
   });
 
-  test('malformed JSON is resampled once on Groq first (as before); a second failure goes to Mistral', async () => {
+  test('malformed JSON is resampled once on Groq first (as before); a second failure goes to OpenRouter', async () => {
     queue.groq.push(R.groqBadJson, () => R.groqOk(OK));
     expect((await runAI({ feature: 'diagram', task: SMALL })).provider).toBe('groq');
     expect(providersCalled()).toEqual(['groq', 'groq']);
 
     calls = [];
-    queue.groq.push(R.groqBadJson, R.groqBadJson); queue.mistral.push(() => R.mistralOk(OK));
-    expect((await runAI({ feature: 'diagram', task: SMALL })).provider).toBe('mistral');
-    expect(providersCalled()).toEqual(['groq', 'groq', 'mistral']);
+    queue.groq.push(R.groqBadJson, R.groqBadJson); queue.openrouter.push(() => R.openrouterOk(OK));
+    expect((await runAI({ feature: 'diagram', task: SMALL })).provider).toBe('openrouter');
+    expect(providersCalled()).toEqual(['groq', 'groq', 'openrouter']);
   });
 
-  test('output that fails our own validation on Groq is retried on Mistral', async () => {
-    queue.groq.push(() => R.groqOk('{"bad":1}')); queue.mistral.push(() => R.mistralOk(OK));
+  test('output that fails our own validation on Groq is retried on OpenRouter', async () => {
+    queue.groq.push(() => R.groqOk('{"bad":1}')); queue.openrouter.push(() => R.openrouterOk(OK));
     const parse = (raw) => { const v = JSON.parse(raw); if (!v.ok) throw Object.assign(new Error('missing ok'), { kind: 'invalid_diagram' }); return v; };
     const out = await runAI({ feature: 'diagram', task: SMALL, parse });
-    expect(out).toMatchObject({ provider: 'mistral', value: { ok: true } });
-    expect(summaryLog()).toContain('route=groq:invalid_output,mistral:ok');
+    expect(out).toMatchObject({ provider: 'openrouter', value: { ok: true } });
+    expect(summaryLog()).toContain('route=groq:invalid_output,openrouter:ok');
   });
 
-  test('Mistral request: strict JSON schema, answer cap plus room, key server-side', async () => {
-    queue.groq.push(R.groq413); queue.mistral.push(() => R.mistralOk(OK));
+  test('OpenRouter request: free models in order, strict JSON schema, low thinking, answer cap plus room, key server-side', async () => {
+    queue.groq.push(R.groq413); queue.openrouter.push(() => R.openrouterOk(OK));
     await runAI({ feature: 'keyPoints', task: SMALL });
     const c = calls[1];
-    expect(c.url).toBe('https://api.mistral.ai/v1/chat/completions');
-    expect(c.headers.Authorization).toBe('Bearer mistral-test-key');
+    expect(c.url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(c.headers.Authorization).toBe('Bearer openrouter-test-key');
     expect(c.body).toEqual({
-      model: 'mistral-small-latest', temperature: 0.2, max_tokens: 3000 + 4096,
+      model: 'nvidia/nemotron-3.5-super-vl:free', models: ['nvidia/nemotron-3.5-super-vl:free', 'z-ai/glm-5.3:free'],
+      temperature: 0.2, max_tokens: 3000 + 4096,
+      reasoning: { effort: 'low', exclude: true }, provider: { require_parameters: true },
       response_format: { type: 'json_schema', json_schema: { name: 'medbook_test', strict: true, schema: SMALL.responseSchema } },
       messages: [{ role: 'system', content: SMALL.systemInstruction }, { role: 'user', content: SMALL.prompt }],
     });
   });
 
-  test('MISTRAL_MODEL overrides the model', async () => {
-    process.env.MISTRAL_MODEL = 'mistral-medium-latest';
-    queue.groq.push(R.groq413); queue.mistral.push(() => R.mistralOk(OK));
+  test('OPENROUTER_MODELS overrides the free models', async () => {
+    process.env.OPENROUTER_MODELS = 'a/one:free, b/two:free';
+    queue.groq.push(R.groq413); queue.openrouter.push(() => R.openrouterOk(OK));
     const out = await runAI({ feature: 'diagram', task: SMALL });
-    expect(out.model).toBe('mistral-medium-latest');
-    expect(calls[1].body.model).toBe('mistral-medium-latest');
-    delete process.env.MISTRAL_MODEL;
+    expect(out.model).toBe('a/one:free');
+    expect(calls[1].body).toMatchObject({ model: 'a/one:free', models: ['a/one:free', 'b/two:free'] });
+    delete process.env.OPENROUTER_MODELS;
   });
 });
 
 describe('Gemini is the last resort', () => {
-  test('Groq and Mistral both busy → Gemini, with its own system instruction and schema dialect', async () => {
-    queue.groq.push(R.groq413); queue.mistral.push(R.mistral429); queue.gemini.push(() => R.geminiOk(OK));
+  test('Groq and OpenRouter both busy → Gemini, with its own system instruction and schema dialect', async () => {
+    queue.groq.push(R.groq413); queue.openrouter.push(R.openrouter429); queue.gemini.push(() => R.geminiOk(OK));
     const schema = { type: 'object', properties: { b: { type: 'string', enum: ['x'] }, a: { type: 'array', items: { type: 'object', properties: { z: { type: 'boolean' } }, required: ['z'], additionalProperties: false } } }, required: ['a', 'b'], additionalProperties: false };
     const out = await runAI({ feature: 'diagram', task: { ...BIG, responseSchema: schema } });
     expect(out).toMatchObject({ provider: 'gemini', fallbackReason: 'groq_too_large' });
-    expect(providersCalled()).toEqual(['groq', 'mistral', 'gemini']);
-    expect(summaryLog()).toContain('route=groq:too_large,mistral:quota,gemini:ok');
+    expect(providersCalled()).toEqual(['groq', 'openrouter', 'gemini']);
+    expect(summaryLog()).toContain('route=groq:too_large,openrouter:quota,cloudflare:skipped:not_configured,gemini:ok');
     const body = calls[2].body;
     expect(body.systemInstruction.parts[0].text).toBe(BIG.systemInstruction);
     expect(body.generationConfig.maxOutputTokens).toBe(FEATURE_LIMITS.diagram.maxOutputTokens + 4096);
@@ -182,16 +184,16 @@ describe('Gemini is the last resort', () => {
     expect(calls[2].headers['x-goog-api-key']).toBe('gemini-test-key');
   });
 
-  test('without MISTRAL_API_KEY: Groq → Gemini', async () => {
-    delete process.env.MISTRAL_API_KEY;
+  test('without OPENROUTER_API_KEY: Groq → Gemini', async () => {
+    delete process.env.OPENROUTER_API_KEY;
     queue.groq.push(R.groq413); queue.gemini.push(() => R.geminiOk(OK));
     const out = await runAI({ feature: 'diagram', task: SMALL });
     expect(out.provider).toBe('gemini');
-    expect(summaryLog()).toContain('route=groq:too_large,mistral:skipped:not_configured,gemini:ok');
+    expect(summaryLog()).toContain('route=groq:too_large,openrouter:skipped:not_configured,cloudflare:skipped:not_configured,gemini:ok');
   });
 
   test('Groq alone (no backups): it still waits out a busy minute, as before', async () => {
-    delete process.env.MISTRAL_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
     const gemKey = process.env.REACT_APP_GEMINI_API_KEY;
     delete process.env.REACT_APP_GEMINI_API_KEY;
     jest.resetModules();
@@ -209,27 +211,27 @@ describe('Gemini is the last resort', () => {
 
 describe('no raw provider errors for users', () => {
   test('every provider busy → the plain message; a long note gets the "Long note…" wording', async () => {
-    queue.groq.push(R.groq413); queue.mistral.push(R.mistral429); queue.gemini.push(R.gemini429);
+    queue.groq.push(R.groq413); queue.openrouter.push(R.openrouter429); queue.gemini.push(R.gemini429);
     const e = await runAI({ feature: 'diagram', task: SMALL }).catch(x => x);
     expect(e).toBeInstanceOf(AIRouteError);
     expect(e.kind).toBe('busy');
     expect(e.message).toBe(FRIENDLY_MESSAGES.busy);
-    expect(logs.find(l => l.includes('served_by=none'))).toContain('route=groq:too_large,mistral:quota,gemini:quota');
-    expect(logs.some(l => l.startsWith('[Mistral] FAILED') && l.includes('http=429'))).toBe(true);
+    expect(logs.find(l => l.includes('served_by=none'))).toContain('route=groq:too_large,openrouter:quota,cloudflare:skipped:not_configured,gemini:quota');
+    expect(logs.some(l => l.startsWith('[OpenRouter] FAILED') && l.includes('http=429'))).toBe(true);
 
-    queue.groq.push(R.groq413); queue.mistral.push(R.mistral429); queue.gemini.push(R.gemini429);
+    queue.groq.push(R.groq413); queue.openrouter.push(R.openrouter429); queue.gemini.push(R.gemini429);
     const e2 = await runAI({ feature: 'diagram', task: SMALL, longNote: true }).catch(x => x);
     expect(e2.message).toBe('Long note, and the backup AI is busy right now. Please try again in a minute.');
-    expect(e2.message).not.toMatch(/org_|billing|Dev Tier|quota|Groq|Gemini|Mistral/i);
+    expect(e2.message).not.toMatch(/org_|billing|Dev Tier|quota|Groq|Gemini|OpenRouter|Cloudflare/i);
   });
 
   test('a cut-off answer stays out of what users see', async () => {
     queue.groq.push(R.groq413);
-    queue.mistral.push(() => ({ ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'length', message: { content: '{"ok":' } }] }) }));
+    queue.openrouter.push(() => ({ ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: 'length', message: { content: '{"ok":' } }] }) }));
     queue.gemini.push(R.gemini429);
     const e = await runAI({ feature: 'diagram', task: SMALL }).catch(x => x);
     expect(e).toBeInstanceOf(AIRouteError);
-    expect(e.message).not.toMatch(/Mistral|Gemini|cut short/);
+    expect(e.message).not.toMatch(/OpenRouter|Gemini|cut short/);
   });
 
   test('the log estimate counts system instruction, prompt and schema', () => {
@@ -269,14 +271,14 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
     expect(groqUser).not.toMatch(/\{\{|•/);
   });
 
-  test('Groq 413 → Mistral; Mistral busy too → Gemini, all with the same flashcards prompt', async () => {
-    queue.groq.push(R.groq413); queue.mistral.push(() => R.mistralOk(SECTIONS));
+  test('Groq 413 → OpenRouter; OpenRouter busy too → Gemini, all with the same flashcards prompt', async () => {
+    queue.groq.push(R.groq413); queue.openrouter.push(() => R.openrouterOk(SECTIONS));
     let r = await call({ reviewText: notes });
-    expect(r.body).toMatchObject({ provider: 'mistral', fallback: true, fallbackReason: 'groq_too_large' });
+    expect(r.body).toMatchObject({ provider: 'openrouter', fallback: true, fallbackReason: 'groq_too_large' });
     expect(calls[1].body.messages[0].content).toBe(calls[0].body.messages[0].content);
 
     calls = [];
-    queue.groq.push(R.groq413); queue.mistral.push(R.mistral429); queue.gemini.push(() => R.geminiOk(SECTIONS));
+    queue.groq.push(R.groq413); queue.openrouter.push(R.openrouter429); queue.gemini.push(() => R.geminiOk(SECTIONS));
     r = await call({ reviewText: notes });
     expect(r.body).toMatchObject({ provider: 'gemini', fallback: true, fallbackReason: 'groq_too_large' });
     const gem = calls[2].body;
@@ -286,7 +288,7 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
   });
 
   test('every provider busy → plain message only', async () => {
-    queue.groq.push(R.groq413); queue.mistral.push(R.mistral429); queue.gemini.push(R.gemini429);
+    queue.groq.push(R.groq413); queue.openrouter.push(R.openrouter429); queue.gemini.push(R.gemini429);
     const { status, body } = await call({ reviewText: notes });
     expect(status).toBe(429);
     expect(body).toEqual({ error: FRIENDLY_MESSAGES.busy, kind: 'busy' });

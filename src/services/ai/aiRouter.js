@@ -4,7 +4,8 @@
 // AI feature (diagrams, Key Points, flashcards/analysis, format recommend).
 // Server-side only.
 //
-// Order: Groq (gpt-oss-20b) → Groq's second model (gpt-oss-120b) → Mistral → Gemini.
+// Order (every one a free tier): Groq (gpt-oss-20b) → Groq's second model
+// (gpt-oss-120b) → OpenRouter free models → Cloudflare Workers AI → Gemini.
 //   - Groq's free tier limits each model separately, so its second model is
 //     a free second lane with its own token and daily allowance.
 //   - A provider that refuses on account grounds (no plan, bad key) is set
@@ -16,18 +17,20 @@
 //   - Fallback: any provider failure (413 "request too large", 429 per-minute
 //     tokens, daily quota, overload, cut-off or malformed output, output that
 //     fails our own validation, timeouts) moves on to the next provider.
-//     Mistral is fast and comes next; Gemini, the slowest, is the last resort.
+//     The other free providers come next; Gemini, the slowest (and with the
+//     smallest daily allowance), is the last resort.
 //   - Load on Groq is kept down: notes are compressed before sending
 //     (noteCompression.js), a 413 is never retried (it can't succeed), and
 //     on a 429 Groq is only waited for when it says the minute frees up
-//     within GROQ_MAX_WAIT_WITH_BACKUP_MS; otherwise Mistral answers at once.
+//     within GROQ_MAX_WAIT_WITH_BACKUP_MS; otherwise the next lane answers.
 //   - A provider that isn't configured (no key) is skipped silently.
 //   - Users only ever get the short plain messages below; the real provider
 //     errors go to the server log with which provider served each request.
 
 import * as GroqService from './GroqService.js';
 import * as GeminiService from './GeminiService.js';
-import * as MistralService from './MistralService.js';
+import * as OpenRouterService from './OpenRouterService.js';
+import * as CloudflareService from './CloudflareService.js';
 import { stripHighlightMarks } from './noteCompression.js';
 
 // Rough chars→tokens ratio for English medical prose + JSON schema, used
@@ -53,7 +56,7 @@ export const GROQ_SETTINGS = {
 // its minute frees up this soon; otherwise the backup answers straight away.
 export const GROQ_MAX_WAIT_WITH_BACKUP_MS = 10_000;
 
-// Max answer length per feature for the backups (Mistral, Gemini), plus
+// Max answer length per feature for the backups (OpenRouter, Cloudflare, Gemini), plus
 // extra room for their own thinking.
 export const FEATURE_LIMITS = {
   diagram:    { maxOutputTokens: 4000 },
@@ -64,9 +67,10 @@ export const FEATURE_LIMITS = {
 const THINKING_HEADROOM_TOKENS = 4096;
 
 const DEADLINE_MS = 55_000;        // functions are allowed 60 s (vercel.json)
-// Time kept back for the providers after this one: Groq leaves room for a
-// full Mistral answer; Mistral leaves a little for Gemini.
-const RESERVE_AFTER_MS = { groq: 30_000, groq_large: 18_000, mistral: 8_000, gemini: 8_000 };
+// Time kept back for the providers after this one. Failures on the free
+// tiers (429/413) come back in well under a second, so in practice each
+// lane only spends real time when it is actually answering.
+const RESERVE_AFTER_MS = { groq: 32_000, groq_large: 24_000, openrouter: 16_000, cloudflare: 10_000, gemini: 8_000 };
 const MIN_ATTEMPT_MS = 4_000;
 
 export const FRIENDLY_MESSAGES = {
@@ -108,11 +112,12 @@ const groqLargeService = {
 const PROVIDERS = [
   { name: 'groq', svc: GroqService },
   { name: 'groq_large', svc: groqLargeService },
-  { name: 'mistral', svc: MistralService },
+  { name: 'openrouter', svc: OpenRouterService },
+  { name: 'cloudflare', svc: CloudflareService },
   { name: 'gemini', svc: GeminiService },
 ];
 
-// Account-level refusals ('billing': no plan; 'auth': bad key) won't fix
+// Account-level refusals ('billing': no plan/credits; 'auth': bad key) won't fix
 // themselves between requests. The provider is skipped for a while (per
 // server instance) so it stops costing every request a round trip.
 const ACCOUNT_KINDS = new Set(['billing', 'auth']);
@@ -133,7 +138,7 @@ function callProvider(name, svc, task, limits, signal, hasBackup, groq) {
       label: task.schemaName,
     });
   }
-  if (name === 'mistral') {
+  if (name === 'openrouter' || name === 'cloudflare') {
     return svc.generate(task.prompt, {
       signal,
       systemInstruction: task.systemInstruction,
@@ -165,7 +170,7 @@ const logDetail = (e) => JSON.stringify(String(e?.message || e || '').slice(0, 3
  * @param {string} opts.feature   'diagram' | 'keyPoints' | 'flashcards' | 'recommend'
  * @param {string} [opts.label]   log label, e.g. 'diagram/mind_map'
  * @param {object} opts.task      {systemInstruction, prompt, responseSchema, schemaName} (JSON Schema, strict)
- * @param {object} [opts.tasks]   per-provider overrides: {gemini: {...task, geminiSchema}, mistral: {...}}
+ * @param {object} [opts.tasks]   per-provider overrides: {gemini: {...task, geminiSchema}, openrouter: {...}}
  * @param {(raw:string, provider:string) => any} [opts.parse] validates/parses the output; a throw = try the next provider
  * @param {boolean} [opts.longNote] the note itself is long (picks the friendlier "Long note…" wording)
  * @param {number}  [opts.noteChars] length of the student's note (picks Groq's answer budget, as before)

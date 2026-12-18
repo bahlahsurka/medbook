@@ -286,7 +286,7 @@ export default async function handler(req, res) {
   };
 
   // ---- Generate through the shared provider chain (Groq first, then
-  // Mistral, then Gemini — see aiRouter.js). The AI gets the
+  // the other free providers, then Gemini — see aiRouter.js). The AI gets the
   // compressed notes (headings/bullets/bold kept, highlights as ==…==);
   // validation and the quality checks still use the stored notes. A diagram
   // that fails validation on one provider is retried on the next. ----

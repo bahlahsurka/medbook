@@ -140,7 +140,7 @@ Notice the exact ">41.1C" threshold survives unrounded, "proposed"/"not fully se
 
 Return ONLY the structured JSON the response schema requires — no extra commentary, no markdown fences, nothing outside the schema.`;
 
-// Gemini only gets the Key Points task when Groq (and Mistral) couldn't
+// Gemini only gets the Key Points task when Groq (and the other free providers) couldn't
 // answer. Left to the shared instructions it wrote bullets that copied
 // whole sentences of the notes (the sourceRef pasted into "text") and drifted
 // back toward the old Key Learning Points / High Yield / Pearls / Red Flags

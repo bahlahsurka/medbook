@@ -267,7 +267,7 @@ async function attemptModel(model, userPrompt, signal, task = {}, allowThinkingC
 const GEMINI_SCHEMA_KEYS = new Set(['type', 'format', 'description', 'nullable', 'enum', 'items', 'properties', 'required', 'minItems', 'maxItems']);
 
 /**
- * Converts a standard JSON Schema (the strict-mode schemas Groq/Mistral use)
+ * Converts a standard JSON Schema (the strict-mode schemas Groq/OpenRouter use)
  * into Gemini's responseSchema dialect: upper-case types, no
  * additionalProperties/strict-only keys, properties kept in their order.
  */
