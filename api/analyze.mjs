@@ -16,7 +16,7 @@
 // to Gemini's key, hence moving it here rather than leaving it client-side
 // "because it was already like that".
 //
-// Provider choice (Groq first, then Mistral, then Gemini, with fallback
+// Provider choice (Groq, then the other free providers, then Gemini, with fallback
 // on any provider failure) lives in services/ai/aiRouter.js, shared
 // with every other AI feature. Users only get plain messages; the real
 // provider errors and which provider served each request go to the logs.

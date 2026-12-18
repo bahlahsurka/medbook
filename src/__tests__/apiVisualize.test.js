@@ -376,19 +376,15 @@ describe('api/visualize.mjs — invalid Groq output never gets persisted', () =>
     expect(res.json.mock.calls[0][0].error).toBe('The AI had trouble structuring this diagram. Please try again.');
   });
 
-  test('a Mind Map that hides facts in an explanation is rejected, never saved', async () => {
+  // A Mind Map that tucks facts into one node's explanation is no longer
+  // thrown away: the AI is asked once to fix it, and the version that hides
+  // fewer facts is saved.
+  function hidingSetup(responses) {
     const notes = 'Nicotine poisoning in children. Early phase: agitation, vomiting, tachycardia and seizures.';
     GroqService.isConfigured.mockReturnValue(true);
     GroqService.activeModel.mockReturnValue('openai/gpt-oss-20b');
-    GroqService.generate.mockResolvedValue(JSON.stringify({
-      centralTopic: 'Nicotine poisoning',
-      nodes: [
-        { id: 'central', label: 'Nicotine poisoning in children', explanation: '', category: 'central_topic', sourceType: 'entry', sourceRef: 'Nicotine poisoning in children' },
-        { id: 'early', label: 'Early phase', explanation: 'Agitation, vomiting, tachycardia and seizures.', category: 'branch', sourceType: 'entry', sourceRef: 'Early phase: agitation, vomiting, tachycardia and seizures' },
-      ],
-      edges: [{ source: 'central', target: 'early', relationship: 'has_phase', label: '' }],
-    }));
-    let upsertCalled = false;
+    responses.forEach(r => GroqService.generate.mockResolvedValueOnce(JSON.stringify(r)));
+    const saved = [];
     createClient.mockReturnValue({
       auth: { getUser: async () => ({ data: { user: { id: USER_ID } }, error: null }) },
       from: (table) => {
@@ -398,23 +394,71 @@ describe('api/visualize.mjs — invalid Groq output never gets persisted', () =>
             select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
             insert: async () => ({ error: null }),
             delete: () => ({ eq: () => ({ eq: () => ({ eq: async () => ({ error: null }), is: async () => ({ error: null }) }) }) }),
-            upsert: () => { upsertCalled = true; return { select: () => ({ single: async () => ({ data: null, error: null }) }) }; },
+            upsert: (row) => { saved.push(row); return { select: () => ({ single: async () => ({ data: { id: 'v', entry_id: ENTRY_ID, viz_type: 'mind_map', source_content_hash: 'h', graph_data: row.graph_data, extra_context: null, ai_provider: row.ai_provider, ai_model: row.ai_model, created_at: 't0', updated_at: 't0' }, error: null }) }) }; },
           };
         }
         throw new Error('unexpected table');
       },
     });
+    return saved;
+  }
+  const HIDING = {
+    centralTopic: 'Nicotine poisoning',
+    nodes: [
+      { id: 'central', label: 'Nicotine poisoning in children', explanation: '', category: 'central_topic', sourceType: 'entry', sourceRef: 'Nicotine poisoning in children' },
+      { id: 'early', label: 'Early phase', explanation: 'Agitation, vomiting, tachycardia and seizures.', category: 'branch', sourceType: 'entry', sourceRef: 'Early phase: agitation, vomiting, tachycardia and seizures' },
+    ],
+    edges: [{ source: 'central', target: 'early', relationship: 'has_phase', label: '' }],
+  };
+  const FIXED = {
+    centralTopic: 'Nicotine poisoning',
+    nodes: [
+      HIDING.nodes[0],
+      { ...HIDING.nodes[1], explanation: 'The first phase after exposure.' },
+      ...['Agitation', 'Vomiting', 'Tachycardia', 'Seizures'].map(l => ({ id: l.toLowerCase(), label: l, explanation: '', category: 'subtopic', sourceType: 'entry', sourceRef: l.toLowerCase() })),
+    ],
+    edges: [HIDING.edges[0], ...['agitation', 'vomiting', 'tachycardia', 'seizures'].map(t => ({ source: 'early', target: t, relationship: 'includes', label: '' }))],
+  };
+  const getNodes = (row) => (row.graph_data.nodes || row.graph_data.diagram?.nodes || []);
+
+  test('a Mind Map that hides facts gets one correction; the fixed version is saved', async () => {
+    const saved = hidingSetup([HIDING, FIXED]);
+    const logs = [];
+    jest.spyOn(console, 'log').mockImplementation((...a) => logs.push(a.join(' ')));
+    jest.spyOn(console, 'error').mockImplementation((...a) => logs.push(a.join(' ')));
+    const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'mind_map' } });
+    await handler(req, res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(GroqService.generate).toHaveBeenCalledTimes(2);
+    const correction = GroqService.generate.mock.calls[1][0];
+    expect(correction).toMatch(/CORRECTION:/);
+    expect(correction).toMatch(/In "Early phase": .*tachycardia/i);
+    expect(saved).toHaveLength(1);
+    expect(getNodes(saved[0]).map(n => n.label)).toEqual(expect.arrayContaining(['Agitation', 'Vomiting', 'Tachycardia', 'Seizures']));
+    // Logs carry counts only, never the student's note text.
+    const logged = logs.filter(l => l.includes('[visualize] mind_map'));
+    expect(logged.join(' ')).toMatch(/hid 4 fact\(s\) in 1 explanation/);
+    expect(logged.join(' ')).toMatch(/saved the corrected version/);
+    expect(logged.join(' ')).not.toMatch(/tachycardia/i);
+  });
+
+  test('if the correction still hides them (or fails), the first diagram is saved, not an error', async () => {
+    const saved = hidingSetup([HIDING, HIDING]);
+    jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'mind_map' } });
     await handler(req, res);
-    expect(upsertCalled).toBe(false);
-    expect(res.status).toHaveBeenCalledWith(502);
-    expect(res.json.mock.calls[0][0].kind).toBe('invalid_output');
-    // The server log says why, with counts only (no note text).
-    const logged = console.error.mock.calls.map(c => c.join(' ')).find(l => l.includes('hidden_details'));
-    expect(logged).toMatch(/4 facts hidden inside 1 node explanation/);
-    expect(logged).not.toMatch(/tachycardia/i);
-    console.error.mockRestore();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(saved).toHaveLength(1);
+    expect(getNodes(saved[0]).map(n => n.id)).toEqual(['central', 'early']);
+
+    GroqService.generate.mockReset();
+    const saved2 = hidingSetup([HIDING]);
+    GroqService.generate.mockRejectedValueOnce(Object.assign(new Error('busy'), { kind: 'rate_tpm' }));
+    const r2 = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'mind_map' } });
+    await handler(r2.req, r2.res);
+    expect(r2.res.status).toHaveBeenCalledWith(200);
+    expect(saved2).toHaveLength(1);
   });
 
   test('Groq quota exhaustion maps to 429', async () => {

@@ -82,24 +82,24 @@ function toFlashcards(value, max) {
  */
 export function parseAnalysis(rawText) {
   const jsonText = stripToJson(rawText);
-  if (!jsonText) throw new ParseError('Gemini returned nothing usable.');
+  if (!jsonText) throw new ParseError('The AI returned nothing usable.');
 
   let obj;
   try {
     obj = JSON.parse(jsonText);
   } catch {
-    throw new ParseError('Gemini returned malformed JSON. Nothing was saved, try Analyze again.');
+    throw new ParseError('The AI returned malformed JSON. Nothing was saved, try Analyze again.');
   }
 
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    throw new ParseError('Gemini returned an unexpected format. Nothing was saved.');
+    throw new ParseError('The AI returned an unexpected format. Nothing was saved.');
   }
 
   // At least one known section must be present, otherwise this isn't our shape
   // at all (and silently returning six empty arrays would be misleading).
   const hasAnyKey = SECTION_KEYS.some(k => k in obj);
   if (!hasAnyKey) {
-    throw new ParseError('Gemini\'s response did not contain any expected sections. Nothing was saved.');
+    throw new ParseError('The AI response did not contain any expected sections. Nothing was saved.');
   }
 
   return {

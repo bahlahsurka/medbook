@@ -75,7 +75,16 @@ if (typeof window !== 'undefined') window.__geminiRequests = 0;
 export function resetRequestCount() { requestCount = 0; }
 
 /** One attempt against one specific model. Throws GeminiError on any failure. */
-async function attemptModel(model, userPrompt, signal, task = {}) {
+// Gemini 3 Flash models think at 'medium' by default, which is what pushed
+// the last-resort answers past the function's time limit. Extraction into a
+// fixed JSON schema doesn't need more than 'low'. Only models whose docs list
+// 'low' get it; anything else keeps its default.
+const LOW_THINKING_MODELS = /^gemini-3(\.\d+)?-flash(-lite|-preview)?$/;
+export function thinkingConfigFor(model) {
+  return LOW_THINKING_MODELS.test(model) ? { thinkingLevel: 'low' } : null;
+}
+
+async function attemptModel(model, userPrompt, signal, task = {}, allowThinkingConfig = true) {
   const {
     systemInstruction = SYSTEM_INSTRUCTION,
     responseSchema = RESPONSE_SCHEMA,
@@ -107,6 +116,7 @@ async function attemptModel(model, userPrompt, signal, task = {}) {
           responseSchema,
           temperature: 0.2,      // low: we're extracting, not brainstorming
           maxOutputTokens,
+          ...(allowThinkingConfig && thinkingConfigFor(model) ? { thinkingConfig: thinkingConfigFor(model) } : {}),
         },
       }),
     });
@@ -128,6 +138,14 @@ async function attemptModel(model, userPrompt, signal, task = {}) {
       detail = body?.error?.message || '';
       details = body?.error?.details || null;
     } catch { /* non-JSON error body */ }
+
+    // A request Google rejects only because of the thinking setting is sent
+    // again without it, once, rather than failing the answer.
+    if (res.status === 400 && allowThinkingConfig && thinkingConfigFor(model) && /thinking/i.test(detail)) {
+      // eslint-disable-next-line no-console
+      console.error(`[Gemini] thinkingConfig rejected on ${model}; retrying without it. detail=${JSON.stringify(String(detail).slice(0, 200))}`);
+      return attemptModel(model, userPrompt, signal, task, false);
+    }
 
     // Always-on, metadata plus Google's short error text (server logs only —
     // users never see provider text; the endpoints map kinds to plain copy).
@@ -249,7 +267,7 @@ async function attemptModel(model, userPrompt, signal, task = {}) {
 const GEMINI_SCHEMA_KEYS = new Set(['type', 'format', 'description', 'nullable', 'enum', 'items', 'properties', 'required', 'minItems', 'maxItems']);
 
 /**
- * Converts a standard JSON Schema (the strict-mode schemas Groq/Mistral use)
+ * Converts a standard JSON Schema (the strict-mode schemas Groq/OpenRouter use)
  * into Gemini's responseSchema dialect: upper-case types, no
  * additionalProperties/strict-only keys, properties kept in their order.
  */

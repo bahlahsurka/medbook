@@ -47,6 +47,11 @@ import { unwrapGraphData, toVisualizationResponseShape } from '../src/services/a
 // too short to meaningfully diagram.
 const MIN_NOTES_LENGTH = 40;
 
+// The mind-map correction pass (see below) only runs while there is time
+// for it inside the 60 s function limit; otherwise the first diagram is saved.
+const CORRECTION_DEADLINE_MS = 50_000;
+const CORRECTION_MIN_MS = 12_000;
+
 // Reusable "someone else is already generating this" response — kept as
 // one function since it's returned from two different call sites below
 // (an in-progress claim found on first look, and a 23505 insert race).
@@ -281,7 +286,7 @@ export default async function handler(req, res) {
   };
 
   // ---- Generate through the shared provider chain (Groq first, then
-  // Mistral, then Gemini — see aiRouter.js). The AI gets the
+  // the other free providers, then Gemini — see aiRouter.js). The AI gets the
   // compressed notes (headings/bullets/bold kept, highlights as ==…==);
   // validation and the quality checks still use the stored notes. A diagram
   // that fails validation on one provider is retried on the next. ----
@@ -290,50 +295,73 @@ export default async function handler(req, res) {
   let diagram;
   let provider;
   let model;
+  const baseTask = {
+    systemInstruction: vizDef.systemInstruction,
+    prompt: withHighlightInstruction(vizDef.buildPrompt(aiNotes, trimmedExtraContext, { title: entry.title || '' }), aiNotes),
+    responseSchema: vizDef.schema,
+    schemaName: vizDef.schemaName,
+  };
+  // Mechanical repairs before saving (readable labels, merged duplicate
+  // concepts, restored hedges/qualifiers) — see diagramQuality.js.
+  // Knowledge Network: root checked against the entry title (a wrong or
+  // missing root throws, so the next provider tries); edges whose evidence
+  // quote isn't in the notes dropped; one edge per pair; edge cap — see
+  // knowledgeNetworkQuality.js. Counts only are logged.
+  const finish = (validated) => {
+    const normalized = normalizeGraphDiagram(validated, vizType, { notes });
+    if (vizType !== 'knowledge_network') return normalized;
+    const { diagram: refined, stats } = refineKnowledgeNetwork(normalized, { notes, title: entry.title || '' });
+    if (stats.noEvidence || stats.unsupported || stats.duplicate || stats.overCap) {
+      console.log(`[visualize] knowledge_network refined: dropped ${stats.noEvidence} no-evidence, ${stats.unsupported} unsupported, ${stats.duplicate} duplicate, ${stats.overCap} over-cap edge(s); ${refined.edges.length} kept`);
+    }
+    return refined;
+  };
+  // Mind maps: facts should be visible nodes, not a list tucked into one
+  // node's explanation. Such a diagram is no longer thrown away (that left
+  // students with nothing after ~55 s): it is kept, the AI is asked once to
+  // fix it, and whichever version hides fewer facts is saved. Only counts
+  // are logged, never the student's note text.
+  const parseDiagram = (raw) => {
+    const validated = vizDef.validate(raw, { allowAiContext: !!trimmedExtraContext });
+    const hidden = vizType === 'mind_map' ? findHiddenDetails(validated) : [];
+    return { diagram: finish(validated), hidden };
+  };
+  const hiddenCount = (h) => h.reduce((n, x) => n + x.items.length, 0);
   try {
     const result = await runAI({
       feature: 'diagram',
       label: `diagram/${vizType}`,
       longNote: notes.length > LONG_NOTE_CHARS,
       noteChars: notes.length,
-      task: {
-        systemInstruction: vizDef.systemInstruction,
-        prompt: withHighlightInstruction(vizDef.buildPrompt(aiNotes, trimmedExtraContext, { title: entry.title || '' }), aiNotes),
-        responseSchema: vizDef.schema,
-        schemaName: vizDef.schemaName,
-      },
-      parse: (raw) => {
-        const validated = vizDef.validate(raw, { allowAiContext: !!trimmedExtraContext });
-        // Facts must be visible nodes, not a list tucked into one node's
-        // explanation; such a diagram is rejected so the next provider tries
-        // (only counts are logged, never the student's note text). Not for
-        // Knowledge Networks: they are capped at ~14 nodes and deliberately
-        // group a long list (e.g. nine risk factors) into one node.
-        if (vizType === 'mind_map') {
-          const hidden = findHiddenDetails(validated);
-          if (hidden.length) {
-            const items = hidden.reduce((n, h) => n + h.items.length, 0);
-            throw Object.assign(new Error(`${items} facts hidden inside ${hidden.length} node explanation(s) instead of shown as nodes.`), { kind: 'hidden_details' });
-          }
-        }
-        // Mechanical repairs before saving (readable labels, merged duplicate
-        // concepts, restored hedges/qualifiers) — see diagramQuality.js.
-        const normalized = normalizeGraphDiagram(validated, vizType, { notes });
-        if (vizType !== 'knowledge_network') return normalized;
-        // Knowledge Network: root checked against the entry title (a wrong
-        // or missing root throws, so the next provider tries); edges whose
-        // evidence quote isn't in the notes dropped; one edge per pair; edge
-        // cap — see knowledgeNetworkQuality.js. Counts only are logged.
-        const { diagram: refined, stats } = refineKnowledgeNetwork(normalized, { notes, title: entry.title || '' });
-        if (stats.noEvidence || stats.unsupported || stats.duplicate || stats.overCap) {
-          console.log(`[visualize] knowledge_network refined: dropped ${stats.noEvidence} no-evidence, ${stats.unsupported} unsupported, ${stats.duplicate} duplicate, ${stats.overCap} over-cap edge(s); ${refined.edges.length} kept`);
-        }
-        return refined;
-      },
+      task: baseTask,
+      parse: parseDiagram,
     });
-    diagram = result.value;
+    let best = result.value;
     provider = result.provider;
     model = result.model;
+    const timeLeft = CORRECTION_DEADLINE_MS - (Date.now() - generationStartedAt);
+    if (best.hidden.length && timeLeft >= CORRECTION_MIN_MS) {
+      const list = best.hidden.map(h => `- In "${h.label}": ${h.items.join('; ')}`).join('\n');
+      console.log(`[visualize] mind_map hid ${hiddenCount(best.hidden)} fact(s) in ${best.hidden.length} explanation(s); asking for one correction`);
+      try {
+        const fix = await runAI({
+          feature: 'diagram',
+          label: `diagram/${vizType}/correction`,
+          noteChars: notes.length,
+          deadlineMs: timeLeft,
+          task: { ...baseTask, prompt: `${baseTask.prompt}\n\nCORRECTION: a previous answer listed these facts inside a node's explanation instead of showing each one as its own node. Return the complete mind map again, with every one of these facts as its own child node of that node:\n${list}` },
+          parse: parseDiagram,
+        });
+        if (hiddenCount(fix.value.hidden) <= hiddenCount(best.hidden)) {
+          best = fix.value; provider = fix.provider; model = fix.model;
+        }
+        console.log(`[visualize] mind_map correction: ${hiddenCount(fix.value.hidden)} fact(s) still hidden; saved the ${best === fix.value ? 'corrected' : 'first'} version`);
+      } catch (e) {
+        // The first diagram is still good to save.
+        console.log(`[visualize] mind_map correction failed (${e?.kind || e?.name || 'error'}); saving the first version`);
+      }
+    }
+    diagram = best.diagram;
   } catch (e) {
     await releaseClaim();
     if (e instanceof AIRouteError) {
