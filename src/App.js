@@ -218,7 +218,7 @@ export default function App() {
     // so small height-only changes are ignored.
     const fn = () => {
       setVw(window.innerWidth);
-      const touch = window.matchMedia?.('(pointer: coarse)').matches;
+      const touch = window.matchMedia?.('(any-pointer: coarse)').matches;
       setVh(prev => (!touch || Math.abs(window.innerHeight - prev) > 150 ? window.innerHeight : prev));
       setMobile(window.innerWidth <= BREAKPOINT.mobile);
     };

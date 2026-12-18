@@ -200,7 +200,7 @@ const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day:'2-digit
 // Only the first screenful of cards staggers in; anything further down just
 // fades, so a long list never makes you wait for it.
 const STAGGER_MAX = 14;
-const STAGGER_MS = 38;
+const STAGGER_MS = 20;
 
 // One entry as a compact card in a single list: a small thumbnail (the
 // whole image, over a soft blurred fill of itself), the title, one line of
@@ -277,7 +277,6 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
         <div className="mb-sh-thumb" style={{ width:thumbW, height:Math.round(thumbW * 0.75) }}>
           {/* The same image, blurred, fills whatever space the whole
               (uncropped) image leaves at its sides. */}
-          <img className="mb-sh-ambient" src={img} alt="" aria-hidden loading="lazy" decoding="async" />
           <img className="mb-sh-img" src={img} alt="" loading="lazy" decoding="async" />
         </div>
       )}
@@ -358,18 +357,16 @@ export default function SystemHome({
         .mb-sh-search { transition: border-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-search:focus { border-color: ${t.navActiveBorder} !important; outline: none; }
         .mb-sh-search::placeholder { color: ${t.text4}; }
-        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
+        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
         .mb-sh-card { position: relative; display: flex; align-items: center; min-width: 0; cursor: pointer; outline: none;
           background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 18px;
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
-          animation: mb-sh-in 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+          animation: mb-sh-in 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
           animation-delay: calc(var(--mb-i, 0) * ${STAGGER_MS}ms);
           transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
-        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: #fff;
+        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: ${t.surface2};
           box-shadow: inset 0 0 0 1px ${t.border}; }
         .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
-        .mb-sh-ambient { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-          filter: blur(10px) saturate(1.1); transform: scale(1.3); opacity: .5; pointer-events: none; }
         .mb-sh-title { font-size: ${fs(15)}; font-weight: ${FONT.weight.medium}; line-height: 1.35;
           display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
         .mb-sh-notes { margin-top: 4px; font-size: ${FONT.size.base}; line-height: 1.45;
@@ -386,14 +383,6 @@ export default function SystemHome({
         }
         .mb-sh-list .mb-sh-card--sel { box-shadow: inset 0 0 0 2px ${t.accent}; }
         .mb-sh-card--pressed { transform: scale(0.99) !important; }
-        /* Phones: shorter entrance, and no blurred thumbnail fill (a blur
-           layer per row is costly to scroll). */
-        @media (hover: none) and (pointer: coarse) {
-          .mb-sh-card { animation-duration: 380ms; animation-delay: calc(var(--mb-i, 0) * 20ms); }
-          @keyframes mb-sh-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-          .mb-sh-ambient { display: none; }
-          .mb-sh-thumb { background: ${t.surface2}; }
-        }
         .mb-sh-card--sel { border-color: ${t.accent}; box-shadow: 0 0 0 1px ${t.accent}; }
         .mb-sh-card:focus-visible { box-shadow: 0 0 0 2px ${t.bg}, 0 0 0 4px ${t.accent}; }
         @media (pointer: coarse) {

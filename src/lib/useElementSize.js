@@ -29,7 +29,7 @@ export function useViewportHeight() {
   useLayoutEffect(() => {
     // Ignore the browser bar collapsing/expanding while scrolling on phones.
     const on = () => {
-      const touch = window.matchMedia?.('(pointer: coarse)').matches;
+      const touch = window.matchMedia?.('(any-pointer: coarse)').matches;
       setH(prev => (!touch || Math.abs(window.innerHeight - prev) > 150 ? window.innerHeight : prev));
     };
     window.addEventListener('resize', on);

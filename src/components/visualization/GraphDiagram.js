@@ -189,7 +189,7 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
   // Phones and tablets, inline: one finger scrolls the PAGE straight past
   // the diagram instead of getting caught panning it. Exploring (drag and
   // pinch) happens in full screen; +/−, Fit and taps on nodes still work here.
-  const coarse = useMediaQuery('(pointer: coarse)');
+  const coarse = useMediaQuery('(any-pointer: coarse)');
   const touchScroll = coarse && !isFullscreen && !editable;
   // The graph builders mark nodes draggable; a draggable node would still
   // catch the finger, so inline on touch they're fixed in place.
