@@ -32,6 +32,7 @@ import { toneStyle } from './nodeTheme';
 import { addNode, updateNode, deleteNode, addEdge as addDiagramEdge, updateEdge, deleteEdge, moveNode } from './graphDiagramEdits';
 import { CATEGORY_OPTIONS_BY_TYPE, DEFAULT_CATEGORY_BY_TYPE } from './graphCategories';
 import { useBackClose } from '../../lib/backStack';
+import useMediaQuery from '../../lib/useMediaQuery';
 
 const NODE_TYPES = { graphNode: GraphNode, mindMapNode: GraphNode };
 
@@ -185,15 +186,26 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
     return cx > size.width / 2 ? 'left' : 'right';
   })();
 
+  // Phones and tablets, inline: one finger scrolls the PAGE straight past
+  // the diagram instead of getting caught panning it. Exploring (drag and
+  // pinch) happens in full screen; +/−, Fit and taps on nodes still work here.
+  const coarse = useMediaQuery('(any-pointer: coarse)');
+  const touchScroll = coarse && !isFullscreen && !editable;
+  // The graph builders mark nodes draggable; a draggable node would still
+  // catch the finger, so inline on touch they're fixed in place.
+  const viewNodes = view?.flowNodes;
+  const shownNodes = useMemo(() => (touchScroll && viewNodes ? viewNodes.map(n => (n.draggable ? { ...n, draggable: false } : n)) : viewNodes),
+    [touchScroll, viewNodes]);
+
   if (!base) return <LoadingFill t={t} />;
 
   const roomForMiniMap = (size?.width || 0) >= 600 && (size?.height || 0) >= 380;
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <ReactFlow
-        className={`mb-viz-flow${editable ? ' mb-viz-editing' : ''}${connecting ? ' mb-viz-connecting' : ''}`}
+        className={`mb-viz-flow${editable ? ' mb-viz-editing' : ''}${connecting ? ' mb-viz-connecting' : ''}${touchScroll ? ' mb-viz-touchscroll' : ''}`}
         style={{ opacity: shown ? 1 : 0 }}
-        nodes={editable ? rfNodes : view.flowNodes}
+        nodes={editable ? rfNodes : shownNodes}
         edges={editable ? rfEdges : view.flowEdges}
         onNodesChange={editable ? onNodesChangeRf : undefined}
         onEdgesChange={editable ? onEdgesChangeRf : undefined}
@@ -214,7 +226,9 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
         // Ctrl/⌘+wheel, or the toolbar. Fullscreen has no page to scroll.
         zoomOnScroll={isFullscreen}
         preventScrolling={isFullscreen}
-        zoomOnPinch
+        zoomOnPinch={!touchScroll}
+        panOnDrag={!touchScroll}
+        zoomOnDoubleClick={!touchScroll}
         minZoom={ABSOLUTE_MIN_ZOOM}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
@@ -238,7 +252,7 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
           fontSize: FONT.size.micro, color: t.text3, background: t.surface, border: `1px solid ${t.border}`,
           borderRadius: RADIUS.pill, padding: '3px 10px', whiteSpace: 'nowrap', fontFamily: 'Inter,sans-serif',
         }}>
-          Drag to explore · Fit shows everything
+          {touchScroll ? 'Full screen to explore · Fit shows everything' : 'Drag to explore · Fit shows everything'}
         </div>
       )}
       {editable ? (

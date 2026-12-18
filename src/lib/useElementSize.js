@@ -27,7 +27,11 @@ export function useElementWidth(el) {
 export function useViewportHeight() {
   const [h, setH] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 800));
   useLayoutEffect(() => {
-    const on = () => setH(window.innerHeight);
+    // Ignore the browser bar collapsing/expanding while scrolling on phones.
+    const on = () => {
+      const touch = window.matchMedia?.('(any-pointer: coarse)').matches;
+      setH(prev => (!touch || Math.abs(window.innerHeight - prev) > 150 ? window.innerHeight : prev));
+    };
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);

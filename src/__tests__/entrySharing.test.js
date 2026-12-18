@@ -33,7 +33,10 @@ jest.mock('../lib/supabase', () => {
     },
   };
 });
-jest.mock('../lib/systems', () => ({ saveSystems: jest.fn(async () => {}) }));
+jest.mock('../lib/systems', () => ({
+  saveSystems: jest.fn(async () => {}),
+  loadSystems: jest.fn(async () => [{ name: 'Surgery', color: '#000000' }]),
+}));
 
 const { supabase } = require('../lib/supabase');
 const { saveSystems } = require('../lib/systems');
@@ -57,6 +60,8 @@ beforeEach(() => {
   mockResults = {};
   process.env.REACT_APP_SUPABASE_URL = SUPA;
   jest.clearAllMocks();
+  require('../lib/systems').loadSystems.mockImplementation(async () => [{ name: 'Surgery', color: '#000000' }]);
+  require('../lib/systems').saveSystems.mockImplementation(async () => {});
   global.fetch = jest.fn(async () => ({ ok: true, blob: async () => new Blob(['x'], { type: 'image/png' }) }));
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
@@ -183,6 +188,18 @@ describe('recipient', () => {
     expect(saveSystems).toHaveBeenCalledWith('friend', [{ name: 'Surgery', color: '#000000' }, { name: 'Cardiology', color: '#dc2626', custom: true }]);
     expect(res.addedSystem).toBe(true);
     expect(res.systems.map(s => s.name)).toEqual(['Surgery', 'Cardiology']);
+  });
+
+  test('a missing system extends the server list, not a stale in-memory one', async () => {
+    mockSave();
+    const { loadSystems } = require('../lib/systems');
+    loadSystems.mockResolvedValueOnce([{ name: 'Surgery', color: '#000000' }, { name: 'My custom', color: '#123456', custom: true }]);
+    const snap = S.snapshotFrom(ENTRY, [], '#dc2626');
+    // The app is still showing defaults (e.g. the load failed): the custom system must survive.
+    await S.saveSharedCopy(snap, 'friend', [{ name: 'Surgery', color: '#000000' }]);
+    expect(saveSystems).toHaveBeenLastCalledWith('friend', [
+      { name: 'Surgery', color: '#000000' }, { name: 'My custom', color: '#123456', custom: true },
+      { name: 'Cardiology', color: '#dc2626', custom: true }]);
   });
 
   test('images that can\'t be copied are skipped and counted; the entry still saves', async () => {

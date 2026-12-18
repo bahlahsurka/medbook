@@ -19,8 +19,8 @@
     "unzipper": "^0.12.5"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build && node scripts/stamp-pwa-assets.js && node scripts/prerender-landing.js",
+    "start": "node scripts/copy-elk-worker.js && react-scripts start",
+    "build": "node scripts/copy-elk-worker.js && react-scripts build && node scripts/stamp-pwa-assets.js && node scripts/prerender-landing.js",
     "test": "react-scripts test"
   },
   "browserslist": {

@@ -20,7 +20,7 @@
 // composition + the one derived addition ("Continue Studying", computed
 // from next_review/review_count that already exist) and a client-side sort
 // mode that doesn't touch persistence.
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash } from '../lib/icons';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
@@ -200,7 +200,7 @@ const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { day:'2-digit
 // Only the first screenful of cards staggers in; anything further down just
 // fades, so a long list never makes you wait for it.
 const STAGGER_MAX = 14;
-const STAGGER_MS = 38;
+const STAGGER_MS = 20;
 
 // One entry as a compact card in a single list: a small thumbnail (the
 // whole image, over a soft blurred fill of itself), the title, one line of
@@ -222,19 +222,27 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
   const HOLD_MS = 650;
   const MOVE_TOLERANCE_PX = 10;
 
+  // The pressed look waits a beat: a finger that lands and moves is a
+  // scroll, and shrinking the card under it made scrolling feel sticky.
+  const pressTimer = useRef(null);
+  const clearTimers = () => { clearTimeout(timer.current); clearTimeout(pressTimer.current); };
+  useEffect(() => clearTimers, []);
   const startPress = (e) => {
     const t0 = e.touches?.[0];
     startXY.current = t0 ? { x:t0.clientX, y:t0.clientY } : { x:0, y:0 };
-    moved.current = false; fired.current = false; setPressed(true);
+    moved.current = false; fired.current = false;
+    clearTimers();
+    pressTimer.current = setTimeout(() => { if (!moved.current) setPressed(true); }, 110);
     timer.current = setTimeout(() => { if (!moved.current) { fired.current = true; onStartBulk(entry.id); } }, HOLD_MS);
   };
-  const endPress = () => { clearTimeout(timer.current); setPressed(false); };
-  const cancelPress = () => { clearTimeout(timer.current); setPressed(false); };
+  const endPress = () => { clearTimers(); setPressed(false); };
+  const cancelPress = () => { clearTimers(); setPressed(false); };
   const trackMove = (e) => {
+    if (moved.current) return;
     const t0 = e.touches?.[0];
     if (!t0) return;
     const dx = t0.clientX - startXY.current.x, dy = t0.clientY - startXY.current.y;
-    if (Math.hypot(dx, dy) > MOVE_TOLERANCE_PX) { moved.current = true; clearTimeout(timer.current); setPressed(false); }
+    if (Math.hypot(dx, dy) > MOVE_TOLERANCE_PX) { moved.current = true; clearTimers(); setPressed(false); }
   };
 
   const tap = () => { if (bulkMode) onToggleSelect(entry.id); else onOpen(entry); };
@@ -249,7 +257,7 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
     <div data-bulk-card role="button" tabIndex={0} aria-pressed={bulkMode ? isSelected : undefined}
       aria-label={`${entry.title}${isDue ? ', due for review' : ''}${entry.pinned ? ', pinned' : ''}`}
       className={`mb-sh-card${isSelected ? ' mb-sh-card--sel' : ''}${pressed ? ' mb-sh-card--pressed' : ''}`}
-      style={{ animationDelay:`${Math.min(index, STAGGER_MAX) * STAGGER_MS}ms`,
+      style={{ '--mb-i': Math.min(index, STAGGER_MAX),
         padding: isMobile ? 12 : '12px 16px', gap: isMobile ? 12 : 16 }}
       onClick={handleClick} onKeyDown={onKeyDown}
       onContextMenu={e=>{e.preventDefault();fired.current=true;onStartBulk(entry.id);}}
@@ -269,7 +277,6 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
         <div className="mb-sh-thumb" style={{ width:thumbW, height:Math.round(thumbW * 0.75) }}>
           {/* The same image, blurred, fills whatever space the whole
               (uncropped) image leaves at its sides. */}
-          <img className="mb-sh-ambient" src={img} alt="" aria-hidden loading="lazy" decoding="async" />
           <img className="mb-sh-img" src={img} alt="" loading="lazy" decoding="async" />
         </div>
       )}
@@ -350,17 +357,16 @@ export default function SystemHome({
         .mb-sh-search { transition: border-color ${MOTION.fast} ${MOTION.ease}; }
         .mb-sh-search:focus { border-color: ${t.navActiveBorder} !important; outline: none; }
         .mb-sh-search::placeholder { color: ${t.text4}; }
-        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
+        @keyframes mb-sh-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
         .mb-sh-card { position: relative; display: flex; align-items: center; min-width: 0; cursor: pointer; outline: none;
           background: ${t.surface}; border: 1px solid ${t.border}; border-radius: 18px;
           -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
-          animation: mb-sh-in 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+          animation: mb-sh-in 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+          animation-delay: calc(var(--mb-i, 0) * ${STAGGER_MS}ms);
           transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color ${MOTION.fast} ${MOTION.ease}; }
-        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: #fff;
+        .mb-sh-thumb { position: relative; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: ${t.surface2};
           box-shadow: inset 0 0 0 1px ${t.border}; }
         .mb-sh-img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
-        .mb-sh-ambient { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-          filter: blur(10px) saturate(1.1); transform: scale(1.3); opacity: .5; pointer-events: none; }
         .mb-sh-title { font-size: ${fs(15)}; font-weight: ${FONT.weight.medium}; line-height: 1.35;
           display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
         .mb-sh-notes { margin-top: 4px; font-size: ${FONT.size.base}; line-height: 1.45;

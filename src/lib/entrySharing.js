@@ -15,7 +15,7 @@
 // missing), and diagrams become their own entry_visualizations rows. Review
 // progress starts fresh. Nothing ever writes to the owner's data.
 import { supabase } from './supabase';
-import { saveSystems } from './systems';
+import { loadSystems, saveSystems } from './systems';
 import { contentHashHex } from './contentHash';
 import { unwrapGraphData } from '../services/ai/visualizationStorage';
 import { isRealSavedDiagram } from '../services/visualization';
@@ -189,6 +189,12 @@ export async function saveSharedCopy(snapshot, userId, userSystems) {
   // Same system name; added to the recipient's list if they don't have it.
   let systems = Array.isArray(userSystems) ? userSystems : [];
   let addedSystem = false;
+  if (!systems.some(s => s.name === system)) {
+    // Extend the list as stored on the server, not the in-memory copy,
+    // which may be stale or a fallback: saving that would drop systems.
+    try { systems = await loadSystems(userId); }
+    catch { throw new Error("Couldn't reach your systems. Check your connection and try again."); }
+  }
   if (!systems.some(s => s.name === system)) {
     const color = /^#[0-9a-f]{6}$/i.test(snapshot.systemColor || '') ? snapshot.systemColor : '#2563eb';
     systems = [...systems, { name: system, color, custom: true }];

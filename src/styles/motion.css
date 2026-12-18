@@ -19,12 +19,14 @@
 :root {
   --mb-out: cubic-bezier(0.22, 1, 0.36, 1);
   --mb-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --mb-enter: 560ms;
-  --mb-step: 55ms;
+  /* Short and light on every device: a list is settled before the first
+     scroll, and nothing animates scale or blur (costly to paint). */
+  --mb-enter: 380ms;
+  --mb-step: 28ms;
 }
 
 @keyframes mb-rise {
-  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
 }
 @keyframes mb-rise-sm {
@@ -56,8 +58,8 @@
   to   { opacity: 1; transform: none; }
 }
 @keyframes mb-reveal {
-  from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
-  to   { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
 }
 @keyframes mb-tick {
   0%   { scale: 1; }
@@ -127,6 +129,15 @@ html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-car
 @media (hover: hover) and (pointer: fine) {
   .mb-db-entry:hover, .mb-fc-folder:hover, .mb-sh-card:hover, .mb-syl-row:hover { translate: 0 -2px; }
   .mb-db-primary:hover, .mb-rq-primary:hover, .mb-rq-start:hover, .mb-sh-primary:hover { translate: 0 -1px; box-shadow: 0 8px 20px -10px rgba(37, 99, 235, 0.7); }
+}
+
+/* Any touch screen (phones, tablets, touch laptops, iPads with a
+   trackpad): a finger that lands on a card is usually starting a scroll,
+   so big targets don't shrink under it (that made scrolling feel sticky);
+   small buttons keep a light press. */
+@media (any-pointer: coarse) {
+  html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-card, .mb-entrycard, .mb-rq-sysrow, .mb-nav-row):not(:disabled):active { scale: none; }
+  button:not(:disabled):active { scale: 0.97; }
 }
 
 /* Dialogs and sheets pop in; their scrims fade. */
