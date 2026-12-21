@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import PillSlider from './PillSlider';
 import { supabase } from '../lib/supabase';
 import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
@@ -289,15 +290,15 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
           </F>
 
           <F label="DIFFICULTY">
-            <div style={{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}}>
+<div className="mb-pill-track" role="group" aria-label="Difficulty" style={{display:'inline-flex',gap:4,marginTop:8,flexWrap:'wrap',padding:4,background:t.surface2,borderRadius:RADIUS.pill,maxWidth:'100%'}}>
+              <PillSlider style={{background:`${DIFF_COLOR[difficulty]}1f`,borderRadius:RADIUS.pill,boxShadow:`0 2px 10px -4px ${DIFF_COLOR[difficulty]}60`}} />
               {DIFFICULTY.map(d => (
-                <button key={d} className="mb-ae-btn" onClick={()=>!saving&&setDiff(d)} style={{
+                <button key={d} type="button" aria-pressed={difficulty===d} className="mb-ae-btn" onClick={()=>!saving&&setDiff(d)} style={{
                   padding:'7px 16px',borderRadius:RADIUS.pill,
                   border:'none',
                   cursor:saving?'default':'pointer',fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,
-                  background:difficulty===d?`${DIFF_COLOR[d]}1f`:t.surface2,
-                  color:difficulty===d?DIFF_COLOR[d]:t.text3,fontFamily:'Inter,sans-serif',
-                  boxShadow:difficulty===d?`0 2px 10px -4px ${DIFF_COLOR[d]}60`:'none'
+                  background:'transparent',
+                  color:difficulty===d?DIFF_COLOR[d]:t.text3,fontFamily:'Inter,sans-serif'
                 }}>{d}</button>
               ))}
             </div>

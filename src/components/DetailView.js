@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
+import PillSlider from './PillSlider';
 import { supabase } from '../lib/supabase';
 import { SYS_COLOR, DIFF_COLOR, DIFFICULTY } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
@@ -15,7 +16,7 @@ import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
 import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
-import { useContentHash } from '../lib/contentHash';
+import { useContentHash, contentHashHex } from '../lib/contentHash';
 import { isKeyPointsStale, keyPointsRecord } from '../lib/keyPoints';
 import VisualLearningPanel from './visualization/VisualLearningPanel';
 import VisualizationService from '../services/visualization';
@@ -375,7 +376,7 @@ const ANALYSIS_KEYS = ['keyLearningPoints', 'highYield', 'clinicalPearls', 'redF
 const asAiObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId, color: colorProp,
-  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated, onMoved, systemNames = [] }) {
+  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated, onMoved, onNotify, systemNames = [] }) {
   const { t, isDark } = useTheme();
 
   const inp={display:'block',width:'100%',marginTop:8,background:t.surface2,
@@ -497,9 +498,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const kpIsStale = isKeyPointsStale(kp, entry.notes, notesHash);
 
   const runKeyPoints = async () => {
-    if (kpInFlight.current) return;
+    if (kpInFlight.current) return undefined;
     kpInFlight.current = true;
     setKpErr(''); setKpBusy(true);
+    let ok = false;
     try {
       const result = await AIService.generateKeyPoints(entry.id);
       const nextKp = keyPointsRecord(result);
@@ -507,6 +509,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // kept exactly as stored (never this screen's unsaved edits).
       await writeAiSections(current => ({ ...current, keyPoints: nextKp }), {}, ['keyPoints']);
       setKp(nextKp);
+      ok = true;
     } catch (e) {
       // Entry is untouched on any failure — same discipline as runAnalyze.
       setKpErr(e.message || 'Key Points generation failed.');
@@ -514,6 +517,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       setKpBusy(false);
       kpInFlight.current = false;
     }
+    return ok; // undefined above = a run was already in progress
   };
 
   // Fallback dedup check: `deckAdded` is plain in-memory state, so it's
@@ -715,14 +719,18 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
 
   // ---- AI handlers ----------------------------------------------------------
   // Runs ONLY when the user clicks. Never automatic (spec).
-  const runAnalyze = async () => {
+  // `opts` is used by "Save + Flashcards": it passes the Review it just
+  // saved (this render's `entry` is still the pre-save one) and asks for
+  // the new cards to go straight into the deck.
+  const runAnalyze = async (opts = {}) => {
     if (fcCollapsed) setFcCollapsed(false);
-    if (analyzeInFlight.current) return;   // ignore clicks while one is running
+    if (analyzeInFlight.current) return undefined;   // ignore clicks while one is running
     analyzeInFlight.current = true;
     setAiErr(''); setAiNote(''); setAiBusy(true);
+    let result = null; // { made, added } on success
     try {
       // Only the Review text is sent — no question, images, system or metadata.
-      const sections = await AIService.analyzeReview(entry.notes, entry.highlights);
+      const sections = await AIService.analyzeReview(opts.notes ?? entry.notes, opts.highlights ?? entry.highlights);
 
       // Replaces the analysis fields; keyPoints (same jsonb column) is kept
       // as currently saved — see writeAiSections.
@@ -740,7 +748,12 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // Only flashcards come back now; the old analysis lists stay as saved.
       setAi(prev => ({ ...prev, ...sections }));
       setAiDirty(false);
-      syncDeckAddedFromDB(sections.flashcards); // a freshly-generated card may already be in the deck
+      result = { made: (sections.flashcards || []).length, added: 0 };
+      if (opts.autoAdd && result.made) {
+        result.added = await addAllCardsToDeck(sections.flashcards.map((c, i) => ({ i, c })));
+      } else {
+        syncDeckAddedFromDB(sections.flashcards); // a freshly-generated card may already be in the deck
+      }
 
       if (!(sections.flashcards || []).length) {
         setAiNote('The AI found nothing it could turn into flashcards. Try adding more detail, then generate again.');
@@ -752,6 +765,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       setAiBusy(false);
       analyzeInFlight.current = false;
     }
+    return result;
   };
 
   const saveAiEdits = async () => {
@@ -815,7 +829,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const addAllCardsToDeck = async (cardsWithIndex) => {
     const pending = cardsWithIndex.filter(({ i, c }) =>
       !deckAdded[`${i}:${c.front}`] && c.front?.trim() && c.back?.trim());
-    if (pending.length === 0) return;
+    if (pending.length === 0) return 0;
 
     setAiErr('');
 
@@ -827,7 +841,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     const { data: existingRows, error: checkErr } = await supabase.from('flashcards')
       .select('question').eq('user_id', userId).eq('system', entry.system)
       .in('question', fronts);
-    if (checkErr) { setAiErr(`Couldn't add cards to deck: ${checkErr.message}`); return; }
+    if (checkErr) { setAiErr(`Couldn't add cards to deck: ${checkErr.message}`); return null; }
     const existingSet = new Set((existingRows || []).map(r => r.question));
 
     const toInsert = pending.filter(({ c }) => !existingSet.has(c.front.trim()));
@@ -843,7 +857,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           source_entry_id: entry.id,
         }))
       );
-      if (error) { setAiErr(`Couldn't add cards to deck: ${error.message}`); return; }
+      if (error) { setAiErr(`Couldn't add cards to deck: ${error.message}`); return null; }
     }
 
     setDeckAdded(p => {
@@ -851,6 +865,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       [...toInsert, ...alreadyThere].forEach(({ i, c }) => { next[`${i}:${c.front}`] = true; });
       return next;
     });
+    return toInsert.length;
   };
 
   // View-mode changes (highlights, bold/underline) show instantly and save in
@@ -1158,8 +1173,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [editing, readSelection, applyViewHL, removeViewHL, toggleViewRich]);
 
+  // Resolves to the saved { notes, highlights } on success, null otherwise.
   const saveEdit = async () => {
-    if (!editTitle.trim()) { setErr('Title required'); return; }
+    if (!editTitle.trim()) { setErr('Title required'); return null; }
+    let saved = null;
     setSaving(true); setErr('');
     try {
       const newUrls = await Promise.all(newImgs.map(uploadImg));
@@ -1192,9 +1209,49 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
         // Uploaded images are kept in the form, so retrying doesn't re-upload them.
         setEI(allImgs); setNI([]);
         setErr(`Couldn't save: ${saveErr}. Your changes are still here — try again.`);
-      } else { setVHL(adjustedHighlights); setEditing(false); setNI([]); fireSavedFlash(); }
+      } else {
+        setVHL(adjustedHighlights); setEditing(false); setNI([]); fireSavedFlash();
+        saved = { notes: sanitizeForStorage(trimmedNotes), highlights: adjustedHighlights };
+      }
     } catch(e) { setErr(e.message); }
     setSaving(false);
+    return saved;
+  };
+
+  // Save + Flashcards: the edit closes as soon as the entry is saved; then,
+  // in the background, only what's missing is made — Key Points if there
+  // are none or the Review changed since, flashcards if there are none (an
+  // entry that already has cards just gets any not yet in the deck added).
+  // A toast reports the outcome wherever the user is by then.
+  const saveAndGenerate = async () => {
+    const saved = await saveEdit();
+    if (!saved || !saved.notes) return;
+    const cards = (ai.flashcards || []).filter(c => c.front?.trim() && c.back?.trim());
+    let needKp = !kp;
+    if (kp) {
+      try { needKp = isKeyPointsStale(kp, saved.notes, await contentHashHex(saved.notes, '')); }
+      catch { needKp = false; }
+    }
+    const [kpOk, cardRes] = await Promise.all([
+      needKp ? runKeyPoints() : undefined,
+      cards.length
+        ? addAllCardsToDeck((ai.flashcards || []).map((c, i) => ({ i, c }))).then(added => (added == null ? null : { made: 0, added }))
+        : runAnalyze({ notes: saved.notes, highlights: saved.highlights, autoAdd: true }),
+    ]);
+    if (!onNotify) return;
+    const done = [], failed = [];
+    if (kpOk === true) done.push('Key Points ready');
+    else if (kpOk === false) failed.push('Key Points');
+    if (cardRes === null) failed.push('flashcards');
+    else if (cardRes?.added) done.push(`${cardRes.added} flashcard${cardRes.added === 1 ? '' : 's'} added to your deck`);
+    else if (cardRes && !cards.length && cardRes.made === 0) done.push('No flashcards could be made from this Review');
+    if (failed.length) {
+      onNotify(`${done.length ? `${done.join(' · ')}. ` : ''}Couldn't make ${failed.join(' or ')} — open the entry to try again`, 'warn');
+    } else if (done.length) {
+      onNotify(`${done.join(' · ')} ✓`);
+    } else if (kpOk === undefined && cardRes !== undefined) {
+      onNotify('Key Points and flashcards are already up to date ✓');
+    }
   };
 
   const cancelEdit = () => {
@@ -1260,13 +1317,13 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               className="mb-dv-input" style={inp} autoFocus />
           </F>
           <F label="DIFFICULTY">
-            <div style={{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}}>
+<div className="mb-pill-track" role="group" aria-label="Difficulty" style={{display:'inline-flex',gap:4,marginTop:8,flexWrap:'wrap',padding:4,background:t.surface2,borderRadius:RADIUS.pill,maxWidth:'100%'}}>
+              <PillSlider style={{background:`${DIFF_COLOR[editDiff]}1f`,borderRadius:RADIUS.pill,boxShadow:`0 2px 10px -4px ${DIFF_COLOR[editDiff]}60`}} />
               {DIFFICULTY.map(d=>(
-                <button key={d} className="mb-detailbtn" onClick={()=>setED(d)} style={{
+                <button key={d} type="button" aria-pressed={editDiff===d} className="mb-detailbtn" onClick={()=>setED(d)} style={{
                   padding:'7px 16px',borderRadius:RADIUS.pill,border:'none',
                   cursor:'pointer',fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
-                  background:editDiff===d?`${DIFF_COLOR[d]}1f`:t.surface2,
-                  boxShadow:editDiff===d?`0 2px 10px -4px ${DIFF_COLOR[d]}60`:'none',
+                  background:'transparent',
                   color:editDiff===d?DIFF_COLOR[d]:t.text3}}>{d}</button>
               ))}
             </div>
@@ -1398,7 +1455,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             )}
           </F>
           {err && <div style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,borderRadius:RADIUS.md,padding:'10px 14px',fontSize:FONT.size.base,color:t.danger}}>{err}</div>}
-          <div style={{display:'flex',gap:10}}>
+          <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
             <button className="mb-detailbtn" onClick={saveEdit} disabled={saving} style={{
               background:color,color:'#fff',border:'none',borderRadius:RADIUS.md,padding:'11px 24px',
               fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,cursor:saving?'not-allowed':'pointer',
@@ -1412,6 +1469,15 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 Saving…
               </> : <><IconCheck size={14} /> Save Changes</>}
             </button>
+            {!saving && AIService.isConfigured() && editNotes.trim().length >= 40 && (
+              <button className="mb-detailbtn" onClick={saveAndGenerate}
+                title="Save, then make flashcards and Key Points in the background. New cards go straight into your deck."
+                style={{background:t.navActiveBg,color:t.navActiveText,border:`1px solid ${t.navActiveBorder}`,
+                  borderRadius:RADIUS.md,padding:'11px 20px',fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,
+                  cursor:'pointer',fontFamily:'Inter,sans-serif',display:'flex',alignItems:'center',gap:7}}>
+                <IconSparkle size={13} /> Save + Flashcards
+              </button>
+            )}
             <button className="mb-detailbtn" onClick={cancelEdit} style={{background:t.surface3,color:t.text3,
               border:`1px solid ${t.border}`,borderRadius:RADIUS.md,padding:'11px 20px',
               fontSize:FONT.size.md,cursor:'pointer',fontFamily:'Inter,sans-serif'}}>Cancel</button>
@@ -1733,7 +1799,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 Save changes
               </button>
             )}
-            <button className="mb-detailbtn" onClick={runAnalyze} disabled={aiBusy} style={{
+            <button className="mb-detailbtn" onClick={() => runAnalyze()} disabled={aiBusy} style={{
               fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
               background:aiBusy?t.surface3:t.navActiveBg,
               border:`1px solid ${aiBusy?t.border:t.navActiveBorder}`,

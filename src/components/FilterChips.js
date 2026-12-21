@@ -1,4 +1,5 @@
 import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
+import PillSlider from './PillSlider';
 import { FONT, RADIUS, MOTION } from '../lib/theme';
 import { IconPin } from '../lib/icons';
 
@@ -28,7 +29,7 @@ export default function FilterChips({ t, difficultyFilter, setDifficultyFilter, 
     border:`1px solid ${active ? t.borderStrong : t.border}`,
   });
   return (
-    <div role="group" aria-label="Filter entries" className="mb-fchips" style={{display:'flex',gap:6,alignItems:'center',
+    <div role="group" aria-label="Filter entries" className="mb-fchips mb-pill-track" style={{display:'flex',gap:6,alignItems:'center',
         flexWrap:'nowrap', overflowX:'auto', paddingBlock:6, marginBlock:-6,
         opacity:disabled?0.45:1, pointerEvents:disabled?'none':'auto',
         transition:`opacity ${MOTION.fast} ${MOTION.ease}`}}>
@@ -41,6 +42,7 @@ export default function FilterChips({ t, difficultyFilter, setDifficultyFilter, 
         .mb-fchip:active { transform: scale(0.97); }
         .mb-fchip:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 2px; }
       `}</style>
+      <PillSlider style={{ background:t.surface, border:`1px solid ${t.borderStrong}`, borderRadius:RADIUS.md }} />
       {['All', ...DIFFICULTY].map(d => {
         const active = difficultyFilter===d;
         return (
@@ -54,7 +56,7 @@ export default function FilterChips({ t, difficultyFilter, setDifficultyFilter, 
         );
       })}
       <span aria-hidden style={{width:1,height:16,background:t.border,margin:'0 4px',flexShrink:0}} />
-      <button type="button" className="mb-fchip" aria-pressed={pinnedOnly} onClick={()=>setPinnedOnly(p=>!p)}
+      <button type="button" className="mb-fchip" data-pill-skip aria-pressed={pinnedOnly} onClick={()=>setPinnedOnly(p=>!p)}
         style={chip(pinnedOnly)}>
         <IconPin size={13} /> Pinned
       </button>
