@@ -12,17 +12,19 @@ import { keyPointsRecord } from './keyPoints';
 //      question already there.
 //   4. One toast says how it went.
 // Never touches `notes`: a failure leaves the saved entry exactly as it is.
-// `flashcards: false` (Save + Key Points) makes Key Points only.
-export async function generateForNewEntry({ rows, notes, highlights, userId, onPatched, notify, flashcards = true }) {
+// `keyPoints` / `flashcards` choose what is made (the Save + AI menu);
+// nothing unticked is ever requested.
+export async function generateForNewEntry({ rows, notes, highlights, userId, onPatched, notify, keyPoints = true, flashcards = true }) {
+  if (!keyPoints && !flashcards) return;
   if (!rows?.length) return;
   const [kpRes, fcRes] = await Promise.allSettled([
-    AIService.generateKeyPoints(rows[0].id),
+    keyPoints ? AIService.generateKeyPoints(rows[0].id) : Promise.resolve(null),
     flashcards ? AIService.analyzeReview(notes, highlights) : Promise.resolve(null),
   ]);
 
   const ai_sections = {};
   const extra = {};
-  if (kpRes.status === 'fulfilled') ai_sections.keyPoints = keyPointsRecord(kpRes.value);
+  if (keyPoints && kpRes.status === 'fulfilled') ai_sections.keyPoints = keyPointsRecord(kpRes.value);
   const cards = fcRes.status === 'fulfilled' ? (fcRes.value?.flashcards || []) : [];
   if (flashcards && fcRes.status === 'fulfilled') {
     Object.assign(ai_sections, fcRes.value);
@@ -75,7 +77,8 @@ export async function generateForNewEntry({ rows, notes, highlights, userId, onP
 
   if (!notify) return;
   const done = [], failed = [];
-  if (kpRes.status === 'fulfilled' && !saveFailed) done.push('Key Points ready');
+  if (!keyPoints) { /* not requested */ }
+  else if (kpRes.status === 'fulfilled' && !saveFailed) done.push('Key Points ready');
   else failed.push('Key Points');
   if (!flashcards) { /* Key Points only */ }
   else if (fcRes.status === 'rejected' || deckFailed || saveFailed) failed.push('flashcards');
@@ -85,6 +88,6 @@ export async function generateForNewEntry({ rows, notes, highlights, userId, onP
   if (failed.length) {
     notify(`${title}${done.length ? `${done.join(' · ')}. ` : ''}Couldn't make ${failed.join(' or ')}. Open the entry to try again`, 'warn');
   } else {
-    notify(`${title}${done.join(' · ')} ✓`);
+    notify(`${title}${done.join(' · ')}`);
   }
 }

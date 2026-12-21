@@ -171,3 +171,16 @@ html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-car
     height 340ms cubic-bezier(0.32, 0.72, 0, 1), background-color 340ms ease, opacity 160ms ease;
 }
 @media (prefers-reduced-motion: reduce) { .mb-pill-slider { transition: opacity 160ms ease; } }
+
+/* App message pill (App.js): rise + fade in, hold, fade out. The length
+   is set inline to match how long the message stays. */
+.mb-toast { animation: mb-toast 3500ms var(--mb-out) both; }
+@keyframes mb-toast {
+  0% { opacity: 0; transform: translateY(8px) scale(0.98); }
+  7% { opacity: 1; transform: none; }
+  92% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes mb-toast { 0% { opacity: 0; } 7% { opacity: 1; } 92% { opacity: 1; } 100% { opacity: 0; } }
+}

@@ -16,7 +16,7 @@ import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
 import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
-import { useContentHash, contentHashHex } from '../lib/contentHash';
+import { useContentHash } from '../lib/contentHash';
 import { isKeyPointsStale, keyPointsRecord } from '../lib/keyPoints';
 import VisualLearningPanel from './visualization/VisualLearningPanel';
 import VisualizationService from '../services/visualization';
@@ -1235,39 +1235,22 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   };
 
   // Save + Flashcards: the edit closes as soon as the entry is saved; then,
-  // in the background, only what's missing is made — Key Points if there
-  // are none or the Review changed since, flashcards if there are none (an
-  // entry that already has cards just gets any not yet in the deck added).
-  // A toast reports the outcome wherever the user is by then.
+  // in the background, flashcards only (never Key Points — those have their
+  // own button). If the entry has no flashcards they're generated and added
+  // to the deck; if it already has some, any not yet in the deck are added
+  // instead of spending a new generation. A message reports the outcome.
   const saveAndGenerate = async () => {
     const saved = await saveEdit();
     if (!saved || !saved.notes) return;
     const cards = (ai.flashcards || []).filter(c => c.front?.trim() && c.back?.trim());
-    let needKp = !kp;
-    if (kp) {
-      try { needKp = isKeyPointsStale(kp, saved.notes, await contentHashHex(saved.notes, '')); }
-      catch { needKp = false; }
-    }
-    const [kpOk, cardRes] = await Promise.all([
-      needKp ? runKeyPoints() : undefined,
-      cards.length
-        ? addAllCardsToDeck((ai.flashcards || []).map((c, i) => ({ i, c }))).then(added => (added == null ? null : { made: 0, added }))
-        : runAnalyze({ notes: saved.notes, highlights: saved.highlights, autoAdd: true }),
-    ]);
-    if (!onNotify) return;
-    const done = [], failed = [];
-    if (kpOk === true) done.push('Key Points ready');
-    else if (kpOk === false) failed.push('Key Points');
-    if (cardRes === null) failed.push('flashcards');
-    else if (cardRes?.added) done.push(`${cardRes.added} flashcard${cardRes.added === 1 ? '' : 's'} added to your deck`);
-    else if (cardRes && !cards.length && cardRes.made === 0) done.push('No flashcards could be made from this Review');
-    if (failed.length) {
-      onNotify(`${done.length ? `${done.join(' · ')}. ` : ''}Couldn't make ${failed.join(' or ')} — open the entry to try again`, 'warn');
-    } else if (done.length) {
-      onNotify(`${done.join(' · ')} ✓`);
-    } else if (kpOk === undefined && cardRes !== undefined) {
-      onNotify('Key Points and flashcards are already up to date ✓');
-    }
+    const res = cards.length
+      ? await addAllCardsToDeck((ai.flashcards || []).map((c, i) => ({ i, c }))).then(added => (added == null ? null : { made: 0, added }))
+      : await runAnalyze({ notes: saved.notes, highlights: saved.highlights, autoAdd: true });
+    if (!onNotify || res === undefined) return; // undefined: a generation was already running
+    if (res === null) onNotify("Couldn't make flashcards. Open the entry to try again", 'warn');
+    else if (res.added) onNotify(`${res.added} flashcard${res.added === 1 ? '' : 's'} added to your deck`);
+    else if (!cards.length) onNotify('No flashcards could be made from this Review', 'warn');
+    else onNotify('Flashcards are already in your deck');
   };
 
   const cancelEdit = () => {
@@ -1487,7 +1470,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             </button>
             {!saving && AIService.isConfigured() && editNotes.trim().length >= 40 && (
               <button className="mb-detailbtn" onClick={saveAndGenerate}
-                title="Save, then make flashcards and Key Points in the background. New cards go straight into your deck."
+                title="Save, then make flashcards in the background. New cards go straight into your deck."
                 style={{background:t.navActiveBg,color:t.navActiveText,border:`1px solid ${t.navActiveBorder}`,
                   borderRadius:RADIUS.md,padding:'11px 20px',fontSize:FONT.size.md,fontWeight:FONT.weight.semibold,
                   cursor:'pointer',fontFamily:'Inter,sans-serif',display:'flex',alignItems:'center',gap:7}}>

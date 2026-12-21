@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import SaveAiMenu from './SaveAiMenu';
 import PillSlider from './PillSlider';
 import { supabase } from '../lib/supabase';
 import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
@@ -6,7 +7,7 @@ import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
 import { useHighlight } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
-import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconListBullet } from '../lib/icons';
+import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconListBullet } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
@@ -115,10 +116,9 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
   const uploadImg = img => uploadEntryImage(userId, img);
 
-  // withAi: 'keyPoints' (Save + Key Points) or 'flashcards' (Save +
-  // Flashcards: Key Points too) — the entry saves and the screen closes at
-  // once; Key Points and flashcards are made in the background (see
-  // lib/newEntryAi.js) and the cards are added to the deck.
+  // withAi: { keyPoints, flashcards } from the Save + AI menu — the entry
+  // saves and the screen closes at once; only what's ticked is made, in
+  // the background (see lib/newEntryAi.js), and new cards go to the deck.
   const save = async (withAi = false) => {
     if (saveInFlight.current) return;   // ignore repeat clicks while saving
     setErr('');
@@ -166,7 +166,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
       onSaved(data);
       if (withAi) {
         generateForNewEntry({ rows: data, notes: cleanNotes, highlights: adjustedHighlights, userId,
-          onPatched: onAiPatched, notify: onNotify, flashcards: withAi === 'flashcards' }).catch(() => onNotify?.("Couldn't make Key Points or flashcards. Open the entry to try again", 'warn'));
+          onPatched: onAiPatched, notify: onNotify, keyPoints: !!withAi.keyPoints, flashcards: !!withAi.flashcards })
+          .catch(() => onNotify?.("Couldn't finish generating. Open the entry to try again", 'warn'));
       }
     } catch(e) { setErr(e.message); setSaving(false); setSS(''); }
     finally { saveInFlight.current = false; }
@@ -467,24 +468,11 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               </> : <><IconCheck size={13} /> Save to {systems.length} system{systems.length!==1?'s':''}</>}
             </button>
 
-            {/* Save + Flashcards — only offered when AI is configured and there's
+            {/* Save + AI — only offered when AI is configured and there's
                 actually a Review to work from. AI never runs on its own. */}
-            {!saving && AIService.isConfigured() && notes.trim().length >= 40 && [
-              ['keyPoints', 'Save + Key Points', 'Save, then make Key Points in the background'],
-              ['flashcards', 'Save + Flashcards', 'Save, then make Key Points and flashcards in the background. New cards go straight into your deck.'],
-            ].map(([mode, label, tip]) => (
-              <button key={mode} className="mb-ae-btn" onClick={()=>save(mode)} title={tip}
-                style={{
-                  background:t.navActiveBg, color:t.navActiveText,
-                  border:`1px solid ${t.navActiveBorder}`,
-                  borderRadius:RADIUS.md, padding:'12px 20px', fontSize:FONT.size.md, fontWeight:FONT.weight.semibold,
-                  cursor:'pointer', fontFamily:'Inter,sans-serif',
-                  display:'flex', alignItems:'center', gap:7,
-                  boxShadow:`0 4px 14px -4px ${t.navActiveText}40`
-                }}>
-                <IconSparkle size={13} /> {label}
-              </button>
-            ))}
+            {!saving && AIService.isConfigured() && notes.trim().length >= 40 && (
+              <SaveAiMenu t={t} color={color} onSave={choice => save(choice)} />
+            )}
 
             {!saving && (
               <button className="mb-ae-btn" onClick={()=>{
