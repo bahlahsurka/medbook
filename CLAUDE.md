@@ -13,3 +13,10 @@ Reserve a scheduled safety-net check-in for:
 - A case where the user has asked to be watched/babysat more closely.
 
 Don't react to routine Vercel bot build-status comments (Building → Ready) — they need no action and no reply.
+
+## Which design skill to use
+
+- **unslop + impeccable**: redesigning existing app screens.
+- **emil-design-eng**: animations, transitions and interaction polish.
+- **design-taste-frontend** (not installed in this repo; install it first if needed): only for new pages such as the landing page. Never use it to redesign existing screens.
+- **ponytail**: bug fixes and plumbing.
