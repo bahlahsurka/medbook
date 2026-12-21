@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspens
 import { supabase } from './lib/supabase';
 import { fetchAllEntries } from './lib/entriesApi';
 import { loadSystems, saveSystems, cachedSystems, DEFAULT_SYSTEMS } from './lib/systems';
+import { pendingNames, classifyNames, applyIcons } from './lib/systemIcons/classifySystems';
 import { SYS_COLOR } from './lib/constants';
 import { useScrollRestore } from './lib/useScrollRestore';
 import { useDebouncedValue } from './lib/useDebouncedValue';
@@ -726,6 +727,34 @@ export default function App() {
     }
   }, [session, systemsSynced, activeSystem, route.system, routerNavigate]);
 
+  // System header: save an "Edit cover" change on one system.
+  const userSystemsRef = useRef(userSystems);
+  userSystemsRef.current = userSystems;
+  const saveSystemCover = useCallback(async (name, patch) => {
+    const list = userSystemsRef.current.map(s => {
+      if (s.name !== name) return s;
+      const next = { ...s, ...patch };
+      Object.keys(next).forEach(k => next[k] === undefined && delete next[k]);
+      return next;
+    });
+    await persistSystems(list);
+  }, [persistSystems]);
+
+  // System icons the keyword map can't place: ask the AI once per name, in
+  // the background (create, rename, and the first run on existing systems).
+  const iconPending = systemsSynced ? pendingNames(userSystems).join('\n') : '';
+  const iconRunning = useRef(false);
+  useEffect(() => {
+    if (!iconPending || iconRunning.current) return;
+    iconRunning.current = true;
+    classifyNames(iconPending.split('\n')).then(answers => {
+      if (!Object.keys(answers).length) return;
+      const list = applyIcons(userSystemsRef.current, answers);
+      return persistSystems(list);
+    }).catch(() => { /* stays on the generic icon; retried later */ })
+      .finally(() => { iconRunning.current = false; });
+  }, [iconPending, persistSystems]);
+
   // Export / Import
   const exportJSON = () => {
     const blob = new Blob([JSON.stringify(Object.values(entries).flat(),null,2)],{type:'application/json'});
@@ -1257,6 +1286,7 @@ export default function App() {
                     onAdd={()=>{ go(paths.addEntry(activeSystem)); closeNavAfterNavigate(); }}
                     onReview={()=>setSysReview(true)}
                     userSystems={userSystems} bulkPin={bulkPin} bulkMove={bulkMove} bulkDelete={bulkDelete}
+                    userId={session.user.id} onSaveSystemCover={saveSystemCover}
                     isMobile={isMobile}
                   />
 

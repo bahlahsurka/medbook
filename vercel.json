@@ -15,6 +15,9 @@
     },
     "api/visualize-recommend.mjs": {
       "maxDuration": 60
+    },
+    "api/classify-system-icon.mjs": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

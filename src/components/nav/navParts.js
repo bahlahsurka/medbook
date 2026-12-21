@@ -8,7 +8,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RADIUS, FONT, MOTION, Z } from '../../lib/theme';
-import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout } from '../../lib/icons';
+import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout, IconPause } from '../../lib/icons';
+import { useReduceAnimations, setReduceAnimations } from '../../lib/motionPrefs';
 import { softBarFill } from '../../lib/colorContrast';
 
 export const NAV_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
@@ -188,6 +189,7 @@ export function Avatar({ t, user, size = 32 }) {
 export function AccountMenu({ t, open, anchor, placement = 'right', user, entryCount, onClose,
   onManageSystems, onExport, onImport, onLogout, themeItem }) {
   const ref = useRef(null);
+  const reduceAnim = useReduceAnimations();
   useEffect(() => {
     if (!open) return undefined;
     const first = ref.current?.querySelector('[role="menuitem"]');
@@ -197,7 +199,7 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(true); return; }
       if (e.key === 'Tab') { onClose(false); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
-      const items = Array.from(ref.current?.querySelectorAll('[role="menuitem"]') || []);
+      const items = Array.from(ref.current?.querySelectorAll('[role="menuitem"],[role="menuitemcheckbox"]') || []);
       if (!items.length) return;
       e.preventDefault();
       const i = items.indexOf(document.activeElement);
@@ -244,6 +246,19 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
       {item(IconDownload, 'Export data', onExport)}
       {item(IconUpload, 'Import data', onImport)}
       {themeItem && item(themeItem.isDark ? IconSun : IconMoon, themeItem.isDark ? 'Light mode' : 'Dark mode', themeItem.onToggle)}
+      <button type="button" role="menuitemcheckbox" aria-checked={reduceAnim} className="mb-nav-menuitem"
+        onClick={() => setReduceAnimations(!reduceAnim)}
+        style={{ display: 'flex', alignItems: 'center', gap: 11, width: '100%', minHeight: 40, padding: '0 12px', border: 'none',
+          background: 'none', borderRadius: 14, cursor: 'pointer', fontFamily: 'Inter,sans-serif', fontSize: FONT.size.base,
+          fontWeight: FONT.weight.medium, color: t.text2, textAlign: 'left' }}>
+        <IconPause size={16} style={{ flexShrink: 0, opacity: 0.85 }} />
+        <span style={{ flex: 1 }}>Reduce animations</span>
+        <span aria-hidden style={{ width: 32, height: 20, borderRadius: 10, position: 'relative', flexShrink: 0,
+          background: reduceAnim ? t.accent : t.surface3, transition: `background ${MOTION.fast} ${MOTION.ease}` }}>
+          <span style={{ position: 'absolute', top: 2, left: reduceAnim ? 14 : 2, width: 16, height: 16, borderRadius: '50%',
+            background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.25)', transition: 'left 160ms cubic-bezier(0.23, 1, 0.32, 1)' }} />
+        </span>
+      </button>
       <div style={{ height: 1, background: t.border, margin: '4px 6px' }} />
       {item(IconLogout, 'Sign out', onLogout, true)}
     </div>
