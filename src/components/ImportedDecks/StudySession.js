@@ -59,7 +59,7 @@
 // decrement — no undo work, no added latency.
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useTheme, fs, Z } from '../../lib/theme';
+import { useTheme, fs, Z, RADIUS, FONT } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
 import * as favoritesApi from '../../lib/importedDecks/favorites';
 import * as ownCardsApi from '../../lib/ownCards/api';
@@ -202,7 +202,8 @@ export default function StudySession({ deck, userId, onExit }) {
   // reused and the size just picked ignored.
   const [resumeChoice, setResumeChoice] = useState(() => {
     const hasProgress = pendingResume && pendingResume.idx > 0 && Array.isArray(pendingResume.cardIds) && pendingResume.cardIds.length;
-    if (hasProgress) return null;
+    // "Continue" on the Flashcards screen already chose to resume.
+    if (hasProgress) return deck.autoResume ? 'resume' : null;
     if (pendingResume && deck.limit && pendingResume.cardIds?.length !== deck.limit) {
       clearSession(userId, deckKey);
       return 'new';
@@ -306,7 +307,7 @@ export default function StudySession({ deck, userId, onExit }) {
             restoredIdx += 1;
           }
           setIdx(restoredIdx);
-          setPaused(!!pendingResume.paused);
+          setPaused(!!pendingResume.paused && !deck.autoResume); // "Continue" means carry on, not land paused
           setActions(pendingResume.actions || {});
         } else {
           sessionIdRef.current = newSessionId();
@@ -753,21 +754,49 @@ export default function StudySession({ deck, userId, onExit }) {
   // either always resuming (which would be surprising if they genuinely
   // wanted a fresh pass) or always restarting (the bug this whole batch
   // exists to fix).
-  if (resumeChoice === null) return (
-    <div style={{ maxWidth: 420, margin: '80px auto 0', textAlign: 'center', fontFamily: 'Inter,sans-serif' }}>
-      <div style={{ fontSize: fs(34), marginBottom: 14 }}>↩️</div>
-      <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text, marginBottom: 6 }}>Resume Study?</div>
-      <div style={{ fontSize: fs(13), color: t.text3, marginBottom: 22 }}>
-        {deck.display_name}: card {pendingResume.idx + 1} of {pendingResume.cardIds.length}
-      </div>
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-        <button onClick={() => setResumeChoice('resume')} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlay size={14} /> Resume</button>
-        <button onClick={() => { clearSession(userId, deckKey); setResumeChoice('new'); }} style={B(t.surface3, t.text2)}>
-          Start New Session
-        </button>
+  // The paused screen and the "Resume study?" prompt share one card: the
+  // deck, where you are, a thin progress bar, and two actions.
+  const sessionCard = ({ label, at, total, primary, secondary }) => (
+    <div style={{ maxWidth: 440, margin: '72px auto 0', padding: '0 16px', fontFamily: 'Inter,sans-serif' }}>
+      <div role="group" aria-label={label} style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.lg,
+        padding: '24px 24px 20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: FONT.size.sm, color: t.text3 }}>
+          <IconPause size={14} /> {label}
+        </div>
+        <div style={{ fontSize: FONT.size.xl, fontWeight: FONT.weight.semibold, color: t.text, marginTop: 8,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{deck.display_name || 'Study session'}</div>
+        <div style={{ fontSize: FONT.size.base, color: t.text3, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+          Card {at} of {total} · your place is saved
+        </div>
+        <div aria-hidden="true" style={{ height: 4, borderRadius: 2, background: t.surface3, overflow: 'hidden', marginTop: 16 }}>
+          <div style={{ width: `${Math.round(((at - 1) / Math.max(total, 1)) * 100)}%`, height: '100%', background: t.accent, borderRadius: 2 }} />
+        </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
+          <button type="button" onClick={primary.onClick} className="mb-keep-shape"
+            style={{ flex: 1, minHeight: 44, border: 'none', borderRadius: RADIUS.md, background: t.accent, color: '#fff',
+              fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, cursor: 'pointer', fontFamily: 'inherit',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <IconPlay size={13} /> {primary.label}
+          </button>
+          <button type="button" onClick={secondary.onClick} className="mb-keep-shape"
+            style={{ flex: 1, minHeight: 44, border: `1px solid ${t.border}`, borderRadius: RADIUS.md, background: 'transparent',
+              color: t.text2, fontSize: FONT.size.md, fontWeight: FONT.weight.medium, cursor: 'pointer', fontFamily: 'inherit' }}>
+            {secondary.label}
+          </button>
+        </div>
       </div>
     </div>
   );
+
+  // Explicit "Resume study?" choice — shown only when there's real
+  // progress worth asking about (see resumeChoice's own init above). The
+  // user picks, every time, rather than either always resuming or always
+  // restarting.
+  if (resumeChoice === null) return sessionCard({
+    label: 'Unfinished session', at: pendingResume.idx + 1, total: pendingResume.cardIds.length,
+    primary: { label: 'Resume', onClick: () => setResumeChoice('resume') },
+    secondary: { label: 'Start over', onClick: () => { clearSession(userId, deckKey); setResumeChoice('new'); } },
+  });
 
   if (queue === null) return (
     <div style={{ textAlign: 'center', paddingTop: 60, color: t.text4, fontFamily: 'Inter,sans-serif' }}>
@@ -775,19 +804,11 @@ export default function StudySession({ deck, userId, onExit }) {
     </div>
   );
 
-  if (paused) return (
-    <div style={{ maxWidth: 420, margin: '80px auto 0', textAlign: 'center', fontFamily: 'Inter,sans-serif' }}>
-      <div style={{ fontSize: fs(34), marginBottom: 14 }}>⏸</div>
-      <div style={{ fontSize: fs(16), fontWeight: 700, color: t.text, marginBottom: 6 }}>Session Paused</div>
-      <div style={{ fontSize: fs(13), color: t.text3, marginBottom: 22 }}>
-        Card {idx + 1} of {queue.length}. Your place is saved.
-      </div>
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-        <button onClick={() => setPaused(false)} style={{ ...B(t.accent), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconPlay size={14} /> Resume</button>
-        <button onClick={exit} style={B(t.surface3, t.text2)}>Exit Session</button>
-      </div>
-    </div>
-  );
+  if (paused) return sessionCard({
+    label: 'Paused', at: idx + 1, total: queue.length,
+    primary: { label: 'Resume', onClick: () => setPaused(false) },
+    secondary: { label: 'Exit session', onClick: exit },
+  });
 
   if (!queue.length) return (
     <div style={{ maxWidth: 420, margin: '60px auto 0', textAlign: 'center', fontFamily: 'Inter,sans-serif' }}>

@@ -12,6 +12,7 @@ import BrowseDeck from './ImportedDecks/BrowseDeck';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
 import ImportedStats from './ImportedDecks/ImportedStats';
 import FavoritesScreen from './ImportedDecks/FavoritesScreen';
+import ContinueStudyCard from './ContinueStudyCard';
 import { loadActiveStudy, saveActiveStudy, clearActiveStudy } from '../lib/importedDecks/studySessionStore';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { parseAppPath, paths, pathForStudyPointer } from '../lib/appRoutes';
@@ -216,25 +217,28 @@ export default function FlashCards({ userId, userSystems }) {
     if (cardsRoute.screen === 'stats') return { mode: 'stats' };
     const pointerName = restoredStudy?.deckId === cardsRoute.deckId ? restoredStudy.displayName : '';
     const deck = { id: cardsRoute.deckId, display_name: location.state?.deckName || pointerName || '',
-      ...(location.state?.limit ? { limit: location.state.limit } : {}) };
+      ...(location.state?.limit ? { limit: location.state.limit } : {}),
+      ...(location.state?.resume ? { autoResume: true } : {}) };
     return { mode: cardsRoute.screen, deck };
-  }, [area, cardsRoute, location.state?.deckName, location.state?.limit, restoredStudy]);
+  }, [area, cardsRoute, location.state?.deckName, location.state?.limit, location.state?.resume, restoredStudy]);
   const onlyCardId = new URLSearchParams(location.search).get('card');
   const favoritesStudyDeck = useMemo(() => (
     area === 'favorites' && cardsRoute.screen === 'study'
       ? { ...FAVORITES_DECK, ...(onlyCardId ? { onlyCardId } : {}),
-          ...(!onlyCardId && location.state?.limit ? { limit: location.state.limit } : {}) }
+          ...(!onlyCardId && location.state?.limit ? { limit: location.state.limit } : {}),
+          ...(location.state?.resume ? { autoResume: true } : {}) }
       : null
-  ), [area, cardsRoute.screen, onlyCardId, location.state?.limit]);
+  ), [area, cardsRoute.screen, onlyCardId, location.state?.limit, location.state?.resume]);
   // Study-by-time limits ride along in the history entry, so a refresh
   // mid-session keeps the same budget.
   const studyLimit = location.state?.limit;
   const studyTimed = !!location.state?.timed;
+  const studyResume = !!location.state?.resume;
   const ownStudyDeck = useMemo(() => (
     area === 'own' && cardsRoute.screen === 'study'
-      ? ownCardsDeck(cardsRoute.scope, { limit: studyLimit, timed: studyTimed })
+      ? { ...ownCardsDeck(cardsRoute.scope, { limit: studyLimit, timed: studyTimed }), ...(studyResume ? { autoResume: true } : {}) }
       : null
-  ), [area, cardsRoute, studyLimit, studyTimed]);
+  ), [area, cardsRoute, studyLimit, studyTimed, studyResume]);
   const showOwnStats = area === 'own' && cardsRoute.screen === 'stats';
 
   // "Resume study after reload": opening Flashcards with a study session
@@ -252,6 +256,15 @@ export default function FlashCards({ userId, userSystems }) {
     if (areaPath !== location.pathname) nav(areaPath, { replace: true, state: location.state });
     nav(to, { state: { from: areaPath, deckName: restoredStudy.displayName } });
   }, []);
+  // "Continue" on the unfinished-session card: straight back into that
+  // session at its saved place (autoResume skips the Resume prompt).
+  const continueStudy = (pointer, name) => {
+    const to = pathForStudyPointer(pointer);
+    if (!to) return;
+    saveActiveStudy(userId, pointer);
+    openScreen(to, { deckName: name, resume: true });
+  };
+  const continueCard = <ContinueStudyCard key={location.key} t={t} userId={userId} onContinue={continueStudy} />;
   const [favoritesKey, setFavoritesKey] = useState(0); // bump to refresh FavoritesScreen after a Study Favorites round trip
   // Stage 3 item 7 — Study by time picker. { scope: {kind, system}, label } or null.
   const [studyByTimeTarget, setStudyByTimeTarget] = useState(null);
@@ -662,6 +675,7 @@ export default function FlashCards({ userId, userSystems }) {
         )}
         <div style={{ display: subOpen ? 'none' : 'block', maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
           <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
+          {!subOpen && continueCard}
           <DeckBrowser key={deckBrowserKey} refreshSignal={deckRefreshSignal} userId={userId}
             onStudy={(deck) => requestStudy({
               title: 'Study', scopeLabel: deck.display_name,
@@ -709,6 +723,7 @@ export default function FlashCards({ userId, userSystems }) {
         )}
         <div style={{ display: favoritesStudyDeck ? 'none' : 'block', maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
           <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
+          {!favoritesStudyDeck && continueCard}
           <FavoritesScreen key={favoritesKey} userId={userId}
             onStudy={(count) => requestStudy({
               title: 'Study Favorites', scopeLabel: 'Favorite cards',
@@ -922,6 +937,7 @@ export default function FlashCards({ userId, userSystems }) {
           scopeLabel={studyByTimeTarget.label} onStart={startStudyByTimeBudget} onClose={() => setStudyByTimeTarget(null)} />
       )}
       <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
+      {continueCard}
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
         marginBottom:SPACE.xl, flexWrap:'wrap', gap:10 }}>
         <div>
