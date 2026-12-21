@@ -1216,7 +1216,7 @@ export default function App() {
                   onPrev={()=>navigateEntry(-1)} onNext={()=>navigateEntry(1)}
                   hasPrev={detailIndex > 0}
                   hasNext={detailIndex !== -1 && detailIndex < sysEntries.length - 1}
-                  onDirtyChange={setHasUnsavedEdit} />
+                  onDirtyChange={setHasUnsavedEdit} onNotify={showToast} />
               )}
 
               {view==='list' && (

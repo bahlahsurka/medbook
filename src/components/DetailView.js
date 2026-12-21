@@ -16,7 +16,7 @@ import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
 import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
-import { useContentHash } from '../lib/contentHash';
+import { useContentHash, contentHashHex } from '../lib/contentHash';
 import { isKeyPointsStale, keyPointsRecord } from '../lib/keyPoints';
 import VisualLearningPanel from './visualization/VisualLearningPanel';
 import VisualizationService from '../services/visualization';
@@ -376,7 +376,7 @@ const ANALYSIS_KEYS = ['keyLearningPoints', 'highYield', 'clinicalPearls', 'redF
 const asAiObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId, color: colorProp,
-  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated, onMoved, systemNames = [] }) {
+  onPrev, onNext, hasPrev, hasNext, onDirtyChange, onCopiesUpdated, onMoved, onNotify, systemNames = [] }) {
   const { t, isDark } = useTheme();
 
   const inp={display:'block',width:'100%',marginTop:8,background:t.surface2,
@@ -498,9 +498,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const kpIsStale = isKeyPointsStale(kp, entry.notes, notesHash);
 
   const runKeyPoints = async () => {
-    if (kpInFlight.current) return;
+    if (kpInFlight.current) return undefined;
     kpInFlight.current = true;
     setKpErr(''); setKpBusy(true);
+    let ok = false;
     try {
       const result = await AIService.generateKeyPoints(entry.id);
       const nextKp = keyPointsRecord(result);
@@ -508,6 +509,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // kept exactly as stored (never this screen's unsaved edits).
       await writeAiSections(current => ({ ...current, keyPoints: nextKp }), {}, ['keyPoints']);
       setKp(nextKp);
+      ok = true;
     } catch (e) {
       // Entry is untouched on any failure — same discipline as runAnalyze.
       setKpErr(e.message || 'Key Points generation failed.');
@@ -515,6 +517,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       setKpBusy(false);
       kpInFlight.current = false;
     }
+    return ok; // undefined above = a run was already in progress
   };
 
   // Fallback dedup check: `deckAdded` is plain in-memory state, so it's
@@ -721,9 +724,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // the new cards to go straight into the deck.
   const runAnalyze = async (opts = {}) => {
     if (fcCollapsed) setFcCollapsed(false);
-    if (analyzeInFlight.current) return;   // ignore clicks while one is running
+    if (analyzeInFlight.current) return undefined;   // ignore clicks while one is running
     analyzeInFlight.current = true;
     setAiErr(''); setAiNote(''); setAiBusy(true);
+    let result = null; // { made, added } on success
     try {
       // Only the Review text is sent — no question, images, system or metadata.
       const sections = await AIService.analyzeReview(opts.notes ?? entry.notes, opts.highlights ?? entry.highlights);
@@ -744,8 +748,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // Only flashcards come back now; the old analysis lists stay as saved.
       setAi(prev => ({ ...prev, ...sections }));
       setAiDirty(false);
-      if (opts.autoAdd && (sections.flashcards || []).length) {
-        await addAllCardsToDeck(sections.flashcards.map((c, i) => ({ i, c })));
+      result = { made: (sections.flashcards || []).length, added: 0 };
+      if (opts.autoAdd && result.made) {
+        result.added = await addAllCardsToDeck(sections.flashcards.map((c, i) => ({ i, c })));
       } else {
         syncDeckAddedFromDB(sections.flashcards); // a freshly-generated card may already be in the deck
       }
@@ -760,6 +765,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       setAiBusy(false);
       analyzeInFlight.current = false;
     }
+    return result;
   };
 
   const saveAiEdits = async () => {
@@ -823,7 +829,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const addAllCardsToDeck = async (cardsWithIndex) => {
     const pending = cardsWithIndex.filter(({ i, c }) =>
       !deckAdded[`${i}:${c.front}`] && c.front?.trim() && c.back?.trim());
-    if (pending.length === 0) return;
+    if (pending.length === 0) return 0;
 
     setAiErr('');
 
@@ -835,7 +841,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     const { data: existingRows, error: checkErr } = await supabase.from('flashcards')
       .select('question').eq('user_id', userId).eq('system', entry.system)
       .in('question', fronts);
-    if (checkErr) { setAiErr(`Couldn't add cards to deck: ${checkErr.message}`); return; }
+    if (checkErr) { setAiErr(`Couldn't add cards to deck: ${checkErr.message}`); return null; }
     const existingSet = new Set((existingRows || []).map(r => r.question));
 
     const toInsert = pending.filter(({ c }) => !existingSet.has(c.front.trim()));
@@ -851,7 +857,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           source_entry_id: entry.id,
         }))
       );
-      if (error) { setAiErr(`Couldn't add cards to deck: ${error.message}`); return; }
+      if (error) { setAiErr(`Couldn't add cards to deck: ${error.message}`); return null; }
     }
 
     setDeckAdded(p => {
@@ -859,6 +865,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       [...toInsert, ...alreadyThere].forEach(({ i, c }) => { next[`${i}:${c.front}`] = true; });
       return next;
     });
+    return toInsert.length;
   };
 
   // View-mode changes (highlights, bold/underline) show instantly and save in
@@ -1211,14 +1218,40 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     return saved;
   };
 
-  // Save + Flashcards: the edit closes as soon as the entry is saved; Key
-  // Points and flashcards then generate in the background (their sections
-  // show progress), and the new cards are added to the deck automatically.
+  // Save + Flashcards: the edit closes as soon as the entry is saved; then,
+  // in the background, only what's missing is made — Key Points if there
+  // are none or the Review changed since, flashcards if there are none (an
+  // entry that already has cards just gets any not yet in the deck added).
+  // A toast reports the outcome wherever the user is by then.
   const saveAndGenerate = async () => {
     const saved = await saveEdit();
     if (!saved || !saved.notes) return;
-    runKeyPoints();
-    runAnalyze({ notes: saved.notes, highlights: saved.highlights, autoAdd: true });
+    const cards = (ai.flashcards || []).filter(c => c.front?.trim() && c.back?.trim());
+    let needKp = !kp;
+    if (kp) {
+      try { needKp = isKeyPointsStale(kp, saved.notes, await contentHashHex(saved.notes, '')); }
+      catch { needKp = false; }
+    }
+    const [kpOk, cardRes] = await Promise.all([
+      needKp ? runKeyPoints() : undefined,
+      cards.length
+        ? addAllCardsToDeck((ai.flashcards || []).map((c, i) => ({ i, c }))).then(added => (added == null ? null : { made: 0, added }))
+        : runAnalyze({ notes: saved.notes, highlights: saved.highlights, autoAdd: true }),
+    ]);
+    if (!onNotify) return;
+    const done = [], failed = [];
+    if (kpOk === true) done.push('Key Points ready');
+    else if (kpOk === false) failed.push('Key Points');
+    if (cardRes === null) failed.push('flashcards');
+    else if (cardRes?.added) done.push(`${cardRes.added} flashcard${cardRes.added === 1 ? '' : 's'} added to your deck`);
+    else if (cardRes && !cards.length && cardRes.made === 0) done.push('No flashcards could be made from this Review');
+    if (failed.length) {
+      onNotify(`${done.length ? `${done.join(' · ')}. ` : ''}Couldn't make ${failed.join(' or ')} — open the entry to try again`, 'warn');
+    } else if (done.length) {
+      onNotify(`${done.join(' · ')} ✓`);
+    } else if (kpOk === undefined && cardRes !== undefined) {
+      onNotify('Key Points and flashcards are already up to date ✓');
+    }
   };
 
   const cancelEdit = () => {

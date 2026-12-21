@@ -6,6 +6,7 @@
 // an Imported Deck's own Deck Options limit wins for that deck. Saved to
 // the account (lib/cardStudySettings.js).
 import { useState } from 'react';
+import PillSlider from './PillSlider';
 import { fs, RADIUS } from '../lib/theme';
 import { useCardStudy, updateCardStudy, normalizeCardStudy, timingsProblem, DEFAULT_CARD_STUDY,
   SESSION_SIZE_CHOICES, SESSION_SIZE_ALL, ALL_CARDS_CAP } from '../lib/cardStudySettings';
@@ -75,8 +76,8 @@ export default function StudySettingsSheet({ t, onClose }) {
     return (
       <button key={label} type="button" aria-pressed={on} onClick={() => set({ sizeChoice: value })} style={{
         minHeight: 40, padding: '0 12px', borderRadius: 12, cursor: 'pointer', fontFamily: 'Inter,sans-serif',
-        fontSize: fs(13.5), fontWeight: on ? 700 : 600, background: on ? t.navActiveBg : t.surface2,
-        color: on ? t.navActiveText : t.text2, border: `1.5px solid ${on ? t.navActiveBorder : t.border}` }}>
+        fontSize: fs(13.5), fontWeight: on ? 700 : 600, background: 'transparent',
+        color: on ? t.navActiveText : t.text2, border: '1.5px solid transparent' }}>
         {label}
       </button>
     );
@@ -130,7 +131,9 @@ export default function StudySettingsSheet({ t, onClose }) {
           <div style={section}>
             <div style={h}>Session</div>
             <div style={lbl}>Cards per session</div>
-            <div role="group" aria-label="Cards per session" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+            <div role="group" aria-label="Cards per session" className="mb-pill-track" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4, marginTop: 8,
+              padding: 4, background: t.surface2, border: `1px solid ${t.border}`, borderRadius: 16 }}>
+              <PillSlider style={{ background: t.navActiveBg, border: `1.5px solid ${t.navActiveBorder}`, borderRadius: 12 }} />
               {SESSION_SIZE_CHOICES.map(n => sizeChip(n, String(n)))}
               {sizeChip(SESSION_SIZE_ALL, 'All')}
               {sizeChip('custom', 'Custom')}
