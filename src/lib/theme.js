@@ -183,6 +183,7 @@ function readInitial() {
 function applyBodyTheme(pal) {
   try {
     document.body.style.background = pal.appBg;
+    document.documentElement.style.background = pal.appBg; // what any overscroll gap would show
     document.body.style.color = pal.text;
     if (pal.name === 'dark') document.body.classList.add('medbook-dark');
     else document.body.classList.remove('medbook-dark');

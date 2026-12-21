@@ -12,7 +12,9 @@ import { useTheme, SPACE, RADIUS, FONT, MOTION, Z } from '../lib/theme';
 import { IconNetwork, IconX, IconChevronRight } from '../lib/icons';
 import VisualizationService from '../services/visualization';
 import useSavedVisualizationTypes from './visualization/useSavedVisualizationTypes';
+import { DiagramScrollContext } from './visualization/diagramContext';
 
+const DRAWER_SCROLL = { pageScroll: false };
 const VisualLearningPanel = lazy(() => import('./visualization/VisualLearningPanel'));
 const ReviewCardDiagramLazy = lazy(() => import('./visualization/ReviewCardDiagram'));
 
@@ -131,7 +133,10 @@ export function ReviewVisualLearningDrawer({ entryId, entryTitle, entryNotes, on
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: `${SPACE.lg}px ${SPACE.lg}px ${SPACE.xl}px` }}>
           <Suspense fallback={null}>
-            <VisualLearningPanel key={entryId} entryId={entryId} mode="review" notes={entryNotes} onGenerated={onClose} />
+            {/* A dedicated viewer: one finger pans the diagram here. */}
+            <DiagramScrollContext.Provider value={DRAWER_SCROLL}>
+              <VisualLearningPanel key={entryId} entryId={entryId} mode="review" notes={entryNotes} onGenerated={onClose} />
+            </DiagramScrollContext.Provider>
           </Suspense>
         </div>
       </div>

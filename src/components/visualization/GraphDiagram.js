@@ -13,7 +13,7 @@
 // pans/zooms themselves — after that their view is left alone. Fit/Reset
 // hand control back to automatic fitting. In edit mode a changed draft
 // never moves the viewport.
-import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useContext } from 'react';
 import {
   ReactFlow, ReactFlowProvider, Background, BackgroundVariant, MiniMap,
   ConnectionMode, useReactFlow, useNodesState, useEdgesState,
@@ -33,6 +33,7 @@ import { addNode, updateNode, deleteNode, addEdge as addDiagramEdge, updateEdge,
 import { CATEGORY_OPTIONS_BY_TYPE, DEFAULT_CATEGORY_BY_TYPE } from './graphCategories';
 import { useBackClose } from '../../lib/backStack';
 import useMediaQuery from '../../lib/useMediaQuery';
+import { DiagramScrollContext } from './diagramContext';
 
 const NODE_TYPES = { graphNode: GraphNode, mindMapNode: GraphNode };
 
@@ -190,7 +191,8 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
   // the diagram instead of getting caught panning it. Exploring (drag and
   // pinch) happens in full screen; +/−, Fit and taps on nodes still work here.
   const coarse = useMediaQuery('(any-pointer: coarse)');
-  const touchScroll = coarse && !isFullscreen && !editable;
+  const { pageScroll } = useContext(DiagramScrollContext);
+  const touchScroll = coarse && !isFullscreen && !editable && pageScroll;
   // The graph builders mark nodes draggable; a draggable node would still
   // catch the finger, so inline on touch they're fixed in place.
   const viewNodes = view?.flowNodes;
@@ -224,7 +226,11 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
         elementsSelectable
         // Inline, the mouse wheel keeps scrolling the page; zoom is pinch,
         // Ctrl/⌘+wheel, or the toolbar. Fullscreen has no page to scroll.
-        zoomOnScroll={isFullscreen}
+        // Full screen: two-finger trackpad swipe / wheel pans, pinch (or
+        // Ctrl/⌘+wheel) zooms — a swipe used to zoom in and out, which
+        // read as jitter. Inline, the wheel keeps scrolling the page.
+        zoomOnScroll={false}
+        panOnScroll={isFullscreen}
         preventScrolling={isFullscreen}
         zoomOnPinch={!touchScroll}
         panOnDrag={!touchScroll}

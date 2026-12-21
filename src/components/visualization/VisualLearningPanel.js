@@ -608,8 +608,27 @@ function FormatGlyph({ type }) {
 // readers hear which format is on.
 function TypeSelect({ t, value, onChange, options, isSaved }) {
   const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
   const ref = useRef(null);
   const current = options.find(o => o.key === value) || options[0];
+  // Open upward when the list wouldn't fit below the button (it ran off the
+  // bottom of phone screens); otherwise downward as before.
+  const toggle = () => {
+    if (!open) {
+      const el = ref.current;
+      const r = el?.getBoundingClientRect();
+      // Measure against the scroll area it lives in (that clips it), else the window.
+      let box = { top: 0, bottom: window.innerHeight };
+      for (let n = el?.parentElement; n; n = n.parentElement) {
+        if (/(auto|scroll|hidden)/.test(getComputedStyle(n).overflowY)) { box = n.getBoundingClientRect(); break; }
+      }
+      const need = options.length * 44 + 24;
+      const below = r ? box.bottom - r.bottom : Infinity;
+      const above = r ? r.top - box.top : 0;
+      setUp(below < need && above > below);
+    }
+    setOpen(o => !o);
+  };
   useEffect(() => {
     if (!open) return undefined;
     const onDown = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
@@ -628,7 +647,10 @@ function TypeSelect({ t, value, onChange, options, isSaved }) {
     document.addEventListener('keydown', onKey);
     // Start keyboard users on the current option.
     ref.current?.querySelector('.mb-vl-opt[aria-pressed="true"]')?.focus({ preventScroll: true });
+    // If it fits neither above nor below, nudge the page just enough to show all of it.
+    const raf = requestAnimationFrame(() => ref.current?.querySelector('[role="menu"]')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
     return () => {
+      cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('touchstart', onDown);
       document.removeEventListener('keydown', onKey);
@@ -636,7 +658,7 @@ function TypeSelect({ t, value, onChange, options, isSaved }) {
   }, [open]);
   return (
     <div ref={ref} role="group" aria-label="Diagram format" style={{ position: 'relative', display: 'inline-flex', minWidth: 0, maxWidth: '100%' }}>
-      <button type="button" className="mb-vl-tab" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(o => !o)}
+      <button type="button" className="mb-vl-tab" aria-haspopup="true" aria-expanded={open} onClick={toggle}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px 0 14px', minWidth: 0, maxWidth: '100%',
           background: t.surface2, border: `1px solid ${t.border}`, borderRadius: RADIUS.md, color: t.text, cursor: 'pointer',
           fontFamily: 'Inter,sans-serif', fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, whiteSpace: 'nowrap' }}>
@@ -645,7 +667,7 @@ function TypeSelect({ t, value, onChange, options, isSaved }) {
         <IconChevronDown size={15} style={{ color: t.text3, flexShrink: 0, marginLeft: 2,
           transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 160ms ease' }} />
       </button>
-      <div role="menu" hidden={!open} style={{ position: 'absolute', left: 0, top: 'calc(100% + 6px)', zIndex: 40,
+      <div role="menu" hidden={!open} style={{ position: 'absolute', left: 0, ...(up ? { bottom: 'calc(100% + 6px)' } : { top: 'calc(100% + 6px)' }), zIndex: 40,
         minWidth: 260, maxWidth: 'calc(100vw - 32px)', background: t.surface, border: `1px solid ${t.border}`,
         borderRadius: RADIUS.lg, boxShadow: elevation(t, 'lg'), padding: 6,
         display: open ? 'flex' : 'none', flexDirection: 'column', gap: 2, animation: 'medbook-fade-in 140ms ease' }}>

@@ -89,6 +89,17 @@
          browsers that don't support dvh (the second declaration simply
          never parses there, leaving the first one in effect). */
       .mb-app-shell { height: 100vh; height: 100dvh; }
+      /* While the signed-in app is open (App.js sets the class), the page
+         itself is pinned: on iPhones, especially the home-screen app,
+         pulling past the end of a list used to drag the WHOLE app away and
+         show the empty background behind it (overscroll-behavior isn't
+         honoured there). Only the app's own scroll areas move now, like a
+         native app. The public landing page keeps normal page scrolling. */
+      html.mb-app-locked, html.mb-app-locked body {
+        position: fixed; inset: 0; width: 100%; height: 100%;
+        overflow: hidden; overscroll-behavior: none;
+      }
+      html.mb-app-locked #root { height: 100%; }
 
       /* Keyboard-focus ring. Most interactive elements in the app set inline
          outline:none with no replacement (an accessibility gap flagged in the

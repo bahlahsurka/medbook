@@ -24,6 +24,10 @@ export function diagramCss(t, isDark) {
   .mb-viz-node--dim { opacity: .28; }
   @keyframes mb-viz-node-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
   .mb-viz-flow { transition: opacity 200ms ease; }
+  /* While a drag/pinch is in progress the moving layer is kept on the GPU
+     instead of being repainted every frame (choppy on phones); afterwards
+     it is redrawn crisp at the new zoom. */
+  .mb-viz .react-flow__pane.dragging .react-flow__viewport { will-change: transform; }
   .mb-viz-touchscroll .react-flow__pane, .mb-viz-touchscroll .react-flow__node, .mb-viz-touchscroll .react-flow__edge { touch-action: pan-y !important; }
   .mb-viz-edge-label { animation: mb-viz-fade 200ms ease backwards; }
   .mb-viz-fade { animation: mb-viz-fade 180ms ease backwards; }
