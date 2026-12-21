@@ -134,9 +134,75 @@ export function loadActiveStudy(userId) {
 export function saveActiveStudy(userId, pointer) {
   if (!userId) return;
   try { localStorage.setItem(activeKey(userId), JSON.stringify(pointer)); } catch {}
+  saveLastStudy(userId, pointer);
 }
 
 export function clearActiveStudy(userId) {
   if (!userId) return;
   try { localStorage.removeItem(activeKey(userId)); } catch {}
+}
+
+/* ------------------------------------------------------------------ */
+/* "Continue session" on the Flashcards screens. The active pointer     */
+/* above is cleared when a session is exited, but the deck's own saved */
+/* session (its place) stays for 24h. This remembers the LAST thing    */
+/* studied — kept on exit — so Flashcards can offer to continue it      */
+/* while that saved place still exists.                                */
+/* ------------------------------------------------------------------ */
+
+function lastKey(userId) {
+  return `medbook_last_study_${VERSION}_${userId}`;
+}
+
+/** The saved-session key a study pointer resolves to (mirrors how each
+ *  study screen builds its deck: deckKeyFor + FlashCards' ownCardsDeck). */
+export function deckKeyForPointer(p) {
+  if (!p) return null;
+  if (p.area === 'imported') return p.deckId || null;
+  if (p.area === 'favorites') return p.onlyCardId ? `__favorites__:${p.onlyCardId}` : '__favorites__';
+  if (p.area === 'own') {
+    const kind = p.scopeKind || 'all';
+    if (kind === 'uncat') return '__owncards__:uncat';
+    if (kind === 'system' && p.system) return `__owncards__:sys:${p.system}`;
+    return '__owncards__:all';
+  }
+  return null;
+}
+
+export function pointerDisplayName(p) {
+  if (!p) return '';
+  if (p.area === 'imported') return p.displayName || 'Imported deck';
+  if (p.area === 'favorites') return p.onlyCardId ? 'Favorite card' : 'Favorite cards';
+  if ((p.scopeKind || 'all') === 'uncat') return 'Uncategorized';
+  return p.scopeKind === 'system' && p.system ? p.system : 'My Cards';
+}
+
+export function saveLastStudy(userId, pointer) {
+  if (!userId || !pointer) return;
+  try { localStorage.setItem(lastKey(userId), JSON.stringify(pointer)); } catch {}
+}
+
+/** The last studied target, if its saved place still exists and is part
+ *  way through: { pointer, name, idx, total, lastActiveAt }, else null. */
+export function loadResumableStudy(userId) {
+  if (!userId) return null;
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(lastKey(userId)) || 'null'); } catch { return null; }
+  const key = deckKeyForPointer(p);
+  if (!key) return null;
+  const s = loadSession(userId, key);
+  const total = Array.isArray(s?.cardIds) ? s.cardIds.length : 0;
+  if (!s || !total || !(s.idx > 0) || s.idx >= total) return null;
+  return { pointer: p, name: pointerDisplayName(p), idx: s.idx, total, lastActiveAt: s.lastActiveAt };
+}
+
+/** Forget the last session: its saved place and the Continue offer. */
+export function dismissResumableStudy(userId) {
+  if (!userId) return;
+  try {
+    const p = JSON.parse(localStorage.getItem(lastKey(userId)) || 'null');
+    const key = deckKeyForPointer(p);
+    if (key) clearSession(userId, key);
+    localStorage.removeItem(lastKey(userId));
+  } catch {}
 }
