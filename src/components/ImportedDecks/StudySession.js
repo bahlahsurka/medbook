@@ -59,7 +59,7 @@
 // decrement — no undo work, no added latency.
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useTheme, fs } from '../../lib/theme';
+import { useTheme, fs, Z } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
 import * as favoritesApi from '../../lib/importedDecks/favorites';
 import * as ownCardsApi from '../../lib/ownCards/api';
@@ -78,6 +78,8 @@ import CardRenderer, { cardMediaFilenames, cardSideImages } from './CardRenderer
 import { deckKeyFor, newSessionId, loadSession, saveSession, clearSession } from '../../lib/importedDecks/studySessionStore';
 import { enqueueRating, newRatingId, flushNow, getPendingRating, dropPendingRating, subscribeSynced, mergeOutboxIntoRows } from '../../lib/ratingOutbox';
 import { useBackClose } from '../../lib/backStack';
+import { useStudyFullscreen, FS_NOTICE_LIFT_PX } from '../../lib/useStudyFullscreen';
+import ZoomControl from '../ZoomControl';
 
 // Rating strip — name first, interval (t.tokenKey) secondary. Theme tokens,
 // not hardcoded hex: identical to the old hardcoded values in light mode
@@ -143,12 +145,6 @@ export default function StudySession({ deck, userId, onExit }) {
     });
   }, [userId, deck.isOwnCards]);
 
-  // Batch 2 — Focus Mode: hides everything but the minimum needed to get
-  // back out (plus the image-expand affordance, if the card has one), so
-  // the card itself gets nearly the whole viewport for studying and
-  // screenshotting. It only ever hides/shrinks chrome that's already on
-  // this screen — no new navigation system, no separate route/screen.
-  const [focusMode, setFocusMode] = useState(false);
   // Image lightbox — the enlarged-image URL currently showing, or null.
   const [lightboxSrc, setLightboxSrc] = useState(null);
 
@@ -253,7 +249,6 @@ export default function StudySession({ deck, userId, onExit }) {
   const [missPause, setMissPause] = useState(null);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   // Back leaves focus mode and closes the lightbox / source entry first.
-  useBackClose(focusMode, () => setFocusMode(false));
   useBackClose(!!lightboxSrc, () => setLightboxSrc(null));
   useBackClose(sourceModalOpen, () => setSourceModalOpen(false));
 
@@ -674,13 +669,16 @@ export default function StudySession({ deck, userId, onExit }) {
   // below, per the rules of hooks — `enabled` covers every state where
   // acting on a keypress wouldn't make sense (still loading, paused, no
   // cards, or the session's already finished). Deliberately NOT gated on
-  // focusMode — Focus Mode only hides/shrinks buttons, it doesn't change
-  // what the screen can do, so keyboard-driven studying keeps working
-  // exactly as before while it's on. It IS gated on the lightbox, per this
+  // full screen — it only changes the layout, not what the screen can do,
+  // so keyboard-driven studying keeps working exactly as before in it. It IS gated on the lightbox, per this
   // hook's own doc comment ("disabled while a modal like the image
   // lightbox is open on top of it") — otherwise "a" while just looking at
   // an enlarged image would silently rate the card underneath it.
   const activeCard = queue && idx < queue.length ? queue[idx] : null;
+  // Full screen, the same way the Review Queue does it (replaces the old
+  // Focus Mode, which only hid a few buttons inside the normal app). Leaves
+  // by itself when the session pauses or ends.
+  const { fullscreen, enter: enterFullscreen, exit: exitFullscreen, noticeLift } = useStudyFullscreen(!!activeCard && !paused);
   useReviewKeyboard(!!activeCard && !paused && !lightboxSrc && !missPause, {
     flipped: revealed,
     onFlip: () => setRevealed(true),
@@ -706,20 +704,16 @@ export default function StudySession({ deck, userId, onExit }) {
   // this needs to keep working even while the lightbox has that hook
   // disabled.
   useEffect(() => {
-    if (!lightboxSrc && !focusMode && !flagPickerOpen) return;
+    if (!lightboxSrc && !fullscreen && !flagPickerOpen) return;
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       if (lightboxSrc) setLightboxSrc(null);
       else if (flagPickerOpen) setFlagPickerOpen(false);
-      else setFocusMode(false);
+      else exitFullscreen();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxSrc, focusMode, flagPickerOpen]);
-
-  // Focus Mode hides the flag button entirely, so an open flag picker
-  // would otherwise be stranded on screen with no way to see what opened it.
-  useEffect(() => { if (focusMode) setFlagPickerOpen(false); }, [focusMode]);
+  }, [lightboxSrc, fullscreen, flagPickerOpen, exitFullscreen]);
 
   // How much real vertical room this screen actually has — measured, not
   // guessed. height:'100%' looked like it should work (App.js's own shell
@@ -846,9 +840,14 @@ export default function StudySession({ deck, userId, onExit }) {
     // vh cap either clipped a long card early or, on a short one, left a
     // dead gap below the rating buttons — both symptoms of the card's size
     // not actually being tied to the space it had to work with.
-    <div ref={setRootRef} className="mb-ss-root" style={{ marginLeft: 'auto', marginRight: 'auto', fontFamily: 'Inter,sans-serif',
-      height: availHeight != null ? availHeight : undefined, display: 'flex', flexDirection: 'column',
-      paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+    <div ref={setRootRef} className={`mb-ss-root${fullscreen ? ' mb-ss-fsroot' : ''}`} style={fullscreen
+      // Full screen: one layer over the whole app, like the Review Queue's.
+      ? { position: 'fixed', inset: 0, zIndex: Z.overlay, background: t.bg, fontFamily: 'Inter,sans-serif',
+          display: 'flex', flexDirection: 'column', padding: '0 20px', paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)' }
+      : { marginLeft: 'auto', marginRight: 'auto', fontFamily: 'Inter,sans-serif',
+          height: availHeight != null ? availHeight : undefined, display: 'flex', flexDirection: 'column',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
       <style>{`
         .mb-ss-root { max-width: 1100px; }
         /* Pull the screen up flush against the app header, cancelling the
@@ -870,6 +869,18 @@ export default function StudySession({ deck, userId, onExit }) {
            the wide viewport instead of capping at the same width as portrait. */
         @media (min-width: 900px) and (orientation: landscape) {
           .mb-ss-root { max-width: 1500px; }
+        }
+        /* Full screen: the layer fills the window (the normal-mode width cap
+           and the pull-up under the app header don't apply). Narrow screens
+           get an icon-only exit and no zoom percentage, as in the Review Queue. */
+        .mb-ss-root.mb-ss-fsroot { max-width: none; margin: 0; }
+        .mb-ss-fsexit { display: inline-flex; align-items: center; }
+        @media (max-width: 600px) { .mb-ss-fs-exitlabel { display: none; } .mb-ss-fsexit { padding: 0 !important; width: 34px !important; justify-content: center; } }
+        @media (max-width: 480px) {
+          .mb-ss-root.mb-ss-fsroot { padding-left: 12px !important; padding-right: 12px !important; }
+          .mb-ss-fsprog { left: -12px !important; right: -12px !important; }
+          .mb-ss-fsbar .mb-zoom-pct { display: none; }
+          .mb-ss-fsbar .mb-zoom-btn { padding: 0 8px !important; }
         }
         .mb-ss-iconbtn { width: 34px; height: 34px; transition: filter .12s ease, transform .12s ease, background-color .12s ease; }
         .mb-ss-iconbtn:hover:not(:disabled) { filter: brightness(0.97); }
@@ -936,45 +947,15 @@ export default function StudySession({ deck, userId, onExit }) {
         }
       `}</style>
 
-      {/* Quiet toolbar — icon-only, consistent 34px tiles, restrained
-          background/border rather than large standalone buttons. Progress
-          stays plainly readable text; Exit stays visually distinct (an X,
-          not just another tile) so it's never mistaken for a study action.
-          In Focus Mode this row collapses to just the handful of controls
-          that still make sense with the chrome minimized — everything else
-          (Previous/Pause/Flag/progress/session-exit) is one tap away behind
-          the un-focus button, not gone.
-          Portaled into App.js's own header bar (#mb-study-toolbar-slot)
-          instead of taking a row of its own here — that row is already on
-          screen for every view, "Flashcards" just leaves most of it empty,
-          so a study session reuses it rather than adding a second one. */}
-      {headerSlot && createPortal(
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1, minWidth: 0 }}>
-        {focusMode ? (
-          <>
-            <div />
-            <div className="mb-ss-icongroup">
-              {!deck.isOwnCards && (
-                <button className="mb-ss-iconbtn" onClick={toggleCardFavorite}
-                  title={favoriteIds.has(card.id) ? 'Remove favorite' : 'Favorite this card'}
-                  aria-label={favoriteIds.has(card.id) ? 'Remove favorite' : 'Favorite this card'}
-                  style={iconBtnStyle({ color: favoriteIds.has(card.id) ? '#eab308' : t.text3 })}>
-                  <IconStar size={14} filled={favoriteIds.has(card.id)} />
-                </button>
-              )}
-              {sideImages.length > 0 && (
-                <button className="mb-ss-iconbtn" onClick={() => setLightboxSrc(sideImages[0])}
-                  title="Expand image" aria-label="Expand image" style={iconBtnStyle()}>
-                  <IconSearch size={14} />
-                </button>
-              )}
-              <button className="mb-ss-iconbtn" onClick={() => setFocusMode(false)}
-                title="Exit Focus Mode (Esc)" aria-label="Exit Focus Mode" style={iconBtnStyle()}>
-                <IconMinimize size={14} />
-              </button>
-            </div>
-          </>
-        ) : (
+      {/* Quiet toolbar — icon-only, consistent 34px tiles. Normally it is
+          portaled into App.js's own header bar (#mb-study-toolbar-slot), so
+          a study session reuses that row instead of adding a second one. In
+          full screen the same controls sit in a slim strip at the top of the
+          full-screen layer (like the Review Queue's), with text zoom, an
+          "Exit fullscreen" button and the progress line along its bottom. */}
+      {(() => {
+        const toolbar = (inFs) => (
+          <div className={inFs ? 'mb-ss-fsctl' : undefined} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1, minWidth: 0, gap: 8 }}>
           <>
             <div className="mb-ss-icongroup">
               <button className="mb-ss-iconbtn" onClick={goPrev} disabled={idx === 0}
@@ -1058,25 +1039,44 @@ export default function StudySession({ deck, userId, onExit }) {
                   <IconSearch size={14} />
                 </button>
               )}
-              <button className="mb-ss-iconbtn" onClick={() => setFocusMode(true)}
-                title="Focus Mode" aria-label="Enter Focus Mode" style={iconBtnStyle()}>
-                <IconMaximize size={14} />
-              </button>
+              {inFs ? (
+                <>
+                  <ZoomControl />
+                  <button className="mb-ss-iconbtn mb-ss-fsexit" onClick={exitFullscreen}
+                    title="Exit fullscreen (Esc)" aria-label="Exit fullscreen"
+                    style={iconBtnStyle({ width: 'auto', padding: '0 12px', gap: 6, fontSize: fs(13), fontWeight: 600, color: t.text2 })}>
+                    <IconMinimize size={14} /> <span className="mb-ss-fs-exitlabel">Exit fullscreen</span>
+                  </button>
+                </>
+              ) : (
+                <button className="mb-ss-iconbtn" onClick={enterFullscreen}
+                  title="Fullscreen" aria-label="Enter fullscreen" style={iconBtnStyle()}>
+                  <IconMaximize size={14} />
+                </button>
+              )}
               <button className="mb-ss-iconbtn" onClick={exit} title="Exit session" aria-label="Exit session" style={iconBtnStyle()}>
                 <IconX size={15} />
               </button>
             </div>
           </>
-        )}
-        </div>,
-        headerSlot
-      )}
+          </div>
+        );
+        if (fullscreen) {
+          return (
+            <div className="mb-ss-fsbar" style={{ position: 'relative', display: 'flex', alignItems: 'center', height: 60, flexShrink: 0,
+              borderBottom: `1px solid ${t.border}`, marginBottom: 12 }}>
+              {toolbar(true)}
+              <div className="mb-ss-fsprog" style={{ position: 'absolute', left: -20, right: -20, bottom: -1, height: 3, background: t.surface3 }}>
+                <div style={{ height: '100%', background: t.accent, width: `${(idx / queue.length) * 100}%`, transition: 'width .25s ease' }} />
+              </div>
+            </div>
+          );
+        }
+        return headerSlot ? createPortal(toolbar(false), headerSlot) : null;
+      })()}
 
-      {/* Reclaimed (collapsed to 0) in Focus Mode, animated via
-          .mb-ss-progress-wrap rather than just conditionally rendering it,
-          so the card growing to fill the space reads as one smooth motion
-          instead of a jump cut. */}
-      <div className="mb-ss-progress-wrap" style={{ maxHeight: focusMode ? 0 : 13, opacity: focusMode ? 0 : 1, marginBottom: focusMode ? 0 : 10, flexShrink: 0 }}>
+      {/* In full screen the progress line runs along the strip instead. */}
+      <div className="mb-ss-progress-wrap" style={{ maxHeight: fullscreen ? 0 : 13, opacity: fullscreen ? 0 : 1, marginBottom: fullscreen ? 0 : 10, flexShrink: 0 }}>
         <div style={{ height: 3, background: t.surface3, borderRadius: 3 }}>
           <div style={{ height: '100%', background: t.accent, borderRadius: 3,
             width: `${(idx / queue.length) * 100}%`, transition: 'width .25s ease' }} />
@@ -1126,7 +1126,8 @@ export default function StudySession({ deck, userId, onExit }) {
         </div>
       )}
 
-      <div style={{ marginTop: 10, flexShrink: 0 }}>
+      <div style={{ marginTop: 10, flexShrink: 0,
+        ...(fullscreen ? { paddingBottom: noticeLift ? FS_NOTICE_LIFT_PX : 14, transition: 'padding-bottom .3s ease' } : {}) }}>
         {missPause ? (
           // Stage 3 item 8 — paused on a miss. Replaces the rating strip
           // (that grading already happened) with exactly two choices:

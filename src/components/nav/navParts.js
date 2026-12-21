@@ -6,6 +6,7 @@
 // one stylesheet for hover/focus/active states (inline styles can't
 // express those).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RADIUS, FONT, MOTION, Z } from '../../lib/theme';
 import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout } from '../../lib/icons';
 import { softBarFill } from '../../lib/colorContrast';
@@ -105,9 +106,15 @@ export function useRailTooltip() {
   return { tip, bind, hide };
 }
 
+// Floating nav layers (tooltips, the account menu) are rendered at the end
+// of <body>, outside the rail. Inside it they shared the rail's own layer
+// (z-index 50), so the expanded side panel (51) and the Systems Explorer
+// (53) painted over them.
+const toBody = (node) => (typeof document !== 'undefined' ? createPortal(node, document.body) : node);
+
 export function RailTooltip({ tip, t }) {
   if (!tip) return null;
-  return (
+  return toBody(
     <div role="tooltip" style={{ position: 'fixed', top: tip.top, left: tip.left, transform: 'translateY(-50%)',
       zIndex: Z.dropdown + 5, pointerEvents: 'none', background: t.text, color: t.surface, fontFamily: 'Inter,sans-serif',
       fontSize: 12.5, fontWeight: 600, padding: '6px 10px', borderRadius: 14, whiteSpace: 'nowrap',
@@ -219,7 +226,7 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
       <Icon size={16} style={{ flexShrink: 0, opacity: danger ? 1 : 0.85 }} />{label}
     </button>
   );
-  return (
+  return toBody(
     <div ref={ref} role="menu" aria-label="Account and data" style={{ position: 'fixed', ...pos, width, zIndex: Z.dropdown + 2,
       background: t.surface, border: `1px solid ${t.border}`, borderRadius: 20, padding: 6,
       boxShadow: `0 18px 48px -12px ${t.shadowStrong}, 0 2px 6px ${t.shadow}`,

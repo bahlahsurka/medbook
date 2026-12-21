@@ -848,6 +848,14 @@ export default function App() {
   // navigation drawer/overlay panel (not the docked one), select mode on a
   // system page, and the app-level modals (lib/backStack.js).
   useBackClose(!!session && sidebarOpen && !navLayout.push, () => setSB(false));
+
+  // Pin the page while the app is open (see .mb-app-locked in index.html).
+  const appOpen = !!session && !isRecovery;
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('mb-app-locked', appOpen);
+    return () => root.classList.remove('mb-app-locked');
+  }, [appOpen]);
   useBackClose(bulkMode && view === 'list', () => { setBulkMode(false); setSelected2(new Set()); });
   useBackClose(showQuickAdd, () => setQuickAdd(false));
   useBackClose(showManage, () => setManage(false));

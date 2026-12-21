@@ -216,9 +216,11 @@ export function computeTimeSpentSeconds(sortedMsTimestamps) {
   // card would otherwise read as free.
   const SESSION_BASELINE_SEC = 20;
 
+  // Sorted defensively: an out-of-order timestamp must never subtract time.
+  const ts = [...sortedMsTimestamps].sort((a, b) => a - b);
   let total = SESSION_BASELINE_SEC;
-  for (let i = 1; i < sortedMsTimestamps.length; i++) {
-    const gapSec = (sortedMsTimestamps[i] - sortedMsTimestamps[i - 1]) / 1000;
+  for (let i = 1; i < ts.length; i++) {
+    const gapSec = (ts[i] - ts[i - 1]) / 1000;
     total += gapSec > SESSION_GAP_SEC ? SESSION_BASELINE_SEC : Math.min(gapSec, PER_REVIEW_CAP_SEC);
   }
   return Math.round(total);

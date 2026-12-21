@@ -184,10 +184,8 @@ export default function CardRenderer({ card, note, model, resolvedMedia, reveale
   // every flip: revealing the answer already has its own "Show Answer"
   // press feedback, and fading there would just delay the answer becoming
   // clearly legible. This is a plain opacity transition on a WRAPPER div —
-  // the iframe below is never given a `key` and is never remounted, so its
-  // srcDoc still updates in place exactly as it always did. Nothing about
-  // this can cause an extra image reload: the fade is paint-only, it
-  // doesn't touch how or when srcDoc changes.
+  // the fade is paint-only and doesn't touch how or when the frame's
+  // content changes (see the iframe's own key comment below).
   const [visible, setVisible] = useState(true);
   const prevCardId = useRef(card?.id);
   useEffect(() => {
@@ -208,7 +206,14 @@ export default function CardRenderer({ card, note, model, resolvedMedia, reveale
         .mb-card-fade { transition: opacity .18s ease; }
         @media (prefers-reduced-motion: reduce) { .mb-card-fade { transition: none; } }
       `}</style>
+      {/* Keyed by its content: changing srcDoc on a live iframe is a
+          navigation, and every one (flipping to the answer, images
+          resolving) added a browser-history entry, so the phone's Back
+          button stepped through invisible card states instead of acting.
+          A fresh iframe's first load adds none. The cost is the same — a
+          srcDoc change reloads the frame anyway. */}
       <iframe
+        key={html}
         title="card"
         srcDoc={html}
         sandbox=""
