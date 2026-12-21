@@ -3,12 +3,13 @@
 // "Source" on a flashcard: a read-only reading sheet for the entry the card
 // came from, opened over the study session (closing it returns to the same
 // card, since the session never unmounts underneath). It shows what helps
-// while studying — the title, the Review notes with their highlights and
-// images beside Key Points, then the latest Visual Learning diagram — and
+// while studying — the title, the Review notes with their highlights beside
+// Key Points, the images full width, then the latest Visual Learning
+// diagram — and
 // nothing for editing. Sections with nothing saved are left out; this
 // sheet never calls the AI.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { SYS_COLOR } from '../lib/constants';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
@@ -20,6 +21,55 @@ import { RenderedNotes } from './DetailView';
 import ReviewKeyPoints, { hasKeyPoints } from './ReviewKeyPoints';
 import { ReviewCardDiagram } from './ReviewVisualLearning';
 import { Lightbox } from './ReviewQueue';
+import useImageDims from '../lib/useImageDims';
+import { arrangeGallery, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
+
+// The entry's images, sized the way the Review Queue shows them: each at
+// its real shape and size (never cropped or enlarged), wide images on a row
+// of their own, portrait/square ones paired at a shared height, using the
+// sheet's full width (lib/reviewImageLayout.js). Tap one to zoom.
+function SourceImages({ images, onImage }) {
+  const { t } = useTheme();
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const read = () => setWidth(Math.floor(el.clientWidth));
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const dims = useImageDims(images);
+  const maxH = Math.round((typeof window !== 'undefined' ? window.innerHeight : 800) * 0.7);
+  const { rows } = useMemo(() => arrangeGallery(images.map((_, i) => (dims[i] && dims[i].w > 0 ? dims[i] : { w: 4, h: 3 })),
+    Math.max(width, 1), maxH), [images, dims, width, maxH]);
+
+  return (
+    <section aria-label="Images" ref={ref} style={{ marginTop: SPACE.xl2 }}>
+      <div style={{ fontSize: FONT.size.sm, fontWeight: FONT.weight.medium, color: t.text3, marginBottom: SPACE.sm }}>
+        Images{images.length > 1 ? ` · ${images.length}` : ''}
+      </div>
+      {width > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: IMG_LAYOUT.imgGap }}>
+          {rows.map((row, r) => (
+            <div key={r} style={{ display: 'flex', gap: IMG_LAYOUT.imgGap, alignItems: 'flex-start', justifyContent: 'center' }}>
+              {row.items.map(it => (
+                <img key={it.index} src={images[it.index]} alt={`Entry image ${it.index + 1}`} className="mb-se-gimg"
+                  onClick={() => onImage(it.index)} width={it.width} height={it.height} decoding="async"
+                  style={{ width: it.width, height: 'auto', aspectRatio: `${it.width} / ${it.height}`, maxWidth: '100%',
+                    objectFit: 'contain', display: 'block', background: '#ffffff', cursor: 'zoom-in', flexShrink: 0,
+                    border: `1px solid ${t.border}`, borderRadius: RADIUS.md, boxShadow: `0 6px 18px -12px ${t.shadowStrong}` }} />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function Body({ entry, onImage }) {
   const { t } = useTheme();
@@ -48,19 +98,6 @@ function Body({ entry, onImage }) {
           ) : (
             <div style={{ fontSize: FONT.size.base, color: t.text4 }}>No notes for this entry</div>
           )}
-          {images.length > 0 && (
-            <div style={{ marginTop: SPACE.xl2 }}>
-              <div style={label}>Images{images.length > 1 ? ` · ${images.length}` : ''}</div>
-              <div className="mb-se-imgs">
-                {images.map((src, i) => (
-                  <button type="button" key={i} className="mb-se-img mb-keep-shape" onClick={() => onImage(i)}
-                    aria-label={`Open image ${i + 1}`} style={{ background: t.surface2, border: `1px solid ${t.border}` }}>
-                    <img src={src} alt="" loading="lazy" />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </section>
 
         {showKp && (
@@ -69,6 +106,8 @@ function Body({ entry, onImage }) {
           </aside>
         )}
       </div>
+
+      {images.length > 0 && <SourceImages images={images} onImage={onImage} />}
 
       {/* The diagram sizes itself to most of the screen, so it follows the
           notes and Key Points instead of pushing them out of view. */}
@@ -123,19 +162,13 @@ export default function SourceEntryModal({ entryId, onClose }) {
           .mb-se-side { position:sticky; top:0; } }
         .mb-se-panel { background:${t.surface}; border:1px solid ${t.border}; border-radius:${RADIUS.lg}px; padding:20px 24px 24px; min-width:0; }
         .mb-se-notes { font-size:${fs(16)}; line-height:1.7; max-width:68ch; overflow-wrap:anywhere; }
-        .mb-se-imgs { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:${SPACE.md}px; }
-        .mb-se-img { padding:0; border-radius:${RADIUS.sm}px; overflow:hidden; cursor:zoom-in; height:180px; display:flex;
-          align-items:center; justify-content:center; transition:border-color ${MOTION.fast} ${MOTION.ease}; }
-        .mb-se-img img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
-        .mb-se-img:focus-visible { outline:2px solid ${t.accent}; outline-offset:2px; }
-        @media (hover:hover) { .mb-se-img:hover { border-color:${t.borderStrong} !important; } }
+        .mb-se-gimg { transition:border-color ${MOTION.fast} ${MOTION.ease}; }
+        @media (hover:hover) { .mb-se-gimg:hover { border-color:${t.borderStrong} !important; } }
         @media (max-width:640px) {
           .mb-se-dialog { height:100%; max-height:none; border-radius:${RADIUS.lg}px; }
           .mb-se-body { padding:${SPACE.lg}px ${SPACE.lg}px ${SPACE.xl2}px; }
           .mb-se-panel { padding:16px 16px 20px; }
           .mb-se-title { font-size:${fs(20)}; }
-          .mb-se-imgs { grid-template-columns:repeat(2, minmax(0,1fr)); }
-          .mb-se-img { height:140px; }
         }
       `}</style>
       <div className="mb-dialog mb-se-dialog" role="dialog" aria-modal="true" aria-label="Source entry" onClick={e => e.stopPropagation()}
