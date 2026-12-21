@@ -1,5 +1,12 @@
 {
   "skills": {
+    "emil-design-eng": {
+      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "computedHash": "04a0079d8c7ffa2223872da7ec4422608ceefa5e07b714355ed9b7000c028b3d",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
     "ponytail": {
       "commit": "4b36f09c2754e7663f93afe1ee8b79b684e59356",
       "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
