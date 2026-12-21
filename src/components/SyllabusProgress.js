@@ -19,6 +19,7 @@
 // white overlays used only in dark mode (unfilled-track fill, hairlines,
 // hover sweep) — never a new hue or a decorative background wash.
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
+import PillSlider from './PillSlider';
 import { formatCoveragePct } from '../lib/syllabusProgress';
 import { ensureDarkContrastFloor, barFillGradient, softBarFill } from '../lib/colorContrast';
 
@@ -99,7 +100,8 @@ function FilterPills({ colors: c, counts, active, onChange }) {
     { key:'completed', label:'Completed', count:counts.completed },
   ];
   return (
-    <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+    <div className="mb-pill-track" style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+      <PillSlider style={{ background:c.accentBg, border:`1px solid ${c.accentBorder}`, borderRadius:RADIUS.pill }} />
       {pills.map(p => {
         const isActive = active === p.key;
         return (

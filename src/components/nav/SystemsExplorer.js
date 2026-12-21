@@ -7,6 +7,7 @@
 // monogram inside a ring that fills with review progress. Opens beside the rail on wider
 // windows and full screen on phones. Choosing a system opens its notes.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import PillSlider from '../PillSlider';
 import { FONT, MOTION } from '../../lib/theme';
 import { timeAgo } from '../../lib/timeAgo';
 import { IconSearch, IconX, IconChevronLeft, IconChevronDown, IconSettings } from '../../lib/icons';
@@ -143,7 +144,8 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
           </label>
         </div>
 
-        <div role="group" aria-label="Filter systems" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
+        <div role="group" aria-label="Filter systems" className="mb-pill-track" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
+          <PillSlider style={{ background: t.navActiveBg, border: `1px solid ${t.navActiveBorder}`, borderRadius: 999 }} />
           {EXPLORER_FILTERS.filter(f => f.key === 'all' || counts[f.key] > 0 || filter === f.key).map(f => {
             const on = filter === f.key;
             return (

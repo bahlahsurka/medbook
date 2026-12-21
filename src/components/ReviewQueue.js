@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect, memo } from 'react';
+import PillSlider from './PillSlider';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { SYS_COLOR, DIFF_COLOR } from '../lib/constants';
@@ -1229,6 +1230,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-seg button:hover:not([aria-pressed="true"]) { color:${rt.text}; }
     .mb-rq-seg button[aria-pressed="true"] { background:${rt.surfaceRaised}; color:${rt.text}; font-weight:${FONT.weight.semibold};
       box-shadow:0 1px 2px ${rt.shadow}, 0 0 0 1px ${rt.border}; }
+    .mb-rq-segpill { background:${rt.surfaceRaised}; border-radius:999px; box-shadow:0 1px 2px ${rt.shadow}, 0 0 0 1px ${rt.border}; }
     .mb-rq-num { width:96px; height:42px; box-sizing:border-box; padding:0 ${SPACE.lg}px; border:1px solid ${rt.border}; border-radius:999px;
       background:transparent; color:${rt.text}; font-family:${SANS}; font-size:${FONT.size.sm}; outline:none; }
 
@@ -1356,7 +1358,8 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     const fmtDate = (d, withYear) => d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', ...(withYear ? { year:'numeric' } : {}) });
 
     const segmented = (options, value, onChange, label) => (
-      <div role="group" aria-label={label} className="mb-rq-seg">
+      <div role="group" aria-label={label} className="mb-rq-seg mb-pill-track">
+        <PillSlider className="mb-rq-segpill" />
         {options.map(o => (
           <button key={String(o.key)} type="button" aria-pressed={value === o.key} onClick={() => onChange(o.key)}>
             {o.label}

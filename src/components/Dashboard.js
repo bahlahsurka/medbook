@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import PillSlider from './PillSlider';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
 import { computeOverallProgress, fetchDailyActivity, formatTimeSpent, formatCoveragePct } from '../lib/syllabusProgress';
 import { buildForecast, oldestDueDays, buildSystemRows, filterSystemRows, sortSystemRows, countByFilter,
@@ -217,7 +218,8 @@ function SystemsTable({ t, isDark, rows, onNavigateSystem, onReviewSystem }) {
     <section className="mb-db-card mb-db-systems" aria-label="Systems">
       <div className="mb-db-systems-head">
         <h2 className="mb-db-h2">Systems <span style={{ color: t.text4, fontWeight: FONT.weight.regular }}>{rows.length}</span></h2>
-        <div className="mb-db-seg" role="group" aria-label="Filter systems">
+        <div className="mb-db-seg mb-pill-track" role="group" aria-label="Filter systems">
+          <PillSlider className="mb-db-segpill" />
           {SYSTEM_FILTERS.map(f => (
             <button key={f.key} type="button" className="mb-db-segbtn" aria-pressed={filter === f.key}
               onClick={() => { setFilter(f.key); setExpanded(false); }} disabled={f.key !== 'all' && counts[f.key] === 0}>
@@ -463,6 +465,8 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-db-segbtn::before { content: ''; position: absolute; inset: -6px 0; }
         .mb-db-segbtn:hover:not(:disabled) { color: ${t.text}; }
         .mb-db-segbtn[aria-pressed="true"] { background: ${t.surface}; color: ${t.text};
+          box-shadow: ${isDark ? `0 0 0 1px ${t.borderStrong}` : `0 1px 2px rgba(0,0,0,.08), 0 0 0 1px ${t.border}`}; }
+        .mb-db-segpill { background: ${t.surface}; border-radius: 999px;
           box-shadow: ${isDark ? `0 0 0 1px ${t.borderStrong}` : `0 1px 2px rgba(0,0,0,.08), 0 0 0 1px ${t.border}`}; }
         .mb-db-segbtn:disabled { opacity: .45; cursor: default; }
         .mb-db-segcount { color: ${t.text4}; font-variant-numeric: tabular-nums; }

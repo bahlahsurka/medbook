@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import PillSlider from './PillSlider';
 import { supabase } from '../lib/supabase';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
@@ -1267,7 +1268,7 @@ function AreaTabs({ t, area, setArea, onSettings }) {
   // 375px+ fits without scrolling either way.
   return (
     <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:18, flexWrap:'wrap' }}>
-    <div className="mb-area-tabs" style={{ display:'flex', gap:4, background:t.surface2,
+    <div className="mb-area-tabs mb-pill-track" style={{ display:'flex', gap:4, background:t.surface2,
       border:`1px solid ${t.border}`, borderRadius:RADIUS.md, padding:3, width:'fit-content', maxWidth:'100%',
       overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
       <style>{`
@@ -1275,8 +1276,9 @@ function AreaTabs({ t, area, setArea, onSettings }) {
           .mb-area-tabs button { padding: 7px 11px !important; font-size: 12.5px !important; white-space: nowrap; }
         }
       `}</style>
+      <PillSlider memoryKey="flashcards-area" style={{ background:t.surface, borderRadius:RADIUS.sm, boxShadow:elevation(t,'sm') }} />
       {AREA_TABS.map(tab => (
-        <button key={tab.id} onClick={()=>setArea(tab.id)} style={{
+        <button key={tab.id} type="button" aria-pressed={area===tab.id} onClick={()=>setArea(tab.id)} style={{
           background: area===tab.id ? t.surface : 'transparent',
           color: area===tab.id ? t.text : t.text3,
           border:'none', borderRadius:RADIUS.sm, padding:'7px 16px', fontSize:fs(13),
