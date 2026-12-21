@@ -115,7 +115,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
   const uploadImg = img => uploadEntryImage(userId, img);
 
-  // withAi: Save + Flashcards — the entry saves and the screen closes at
+  // withAi: 'keyPoints' (Save + Key Points) or 'flashcards' (Save +
+  // Flashcards: Key Points too) — the entry saves and the screen closes at
   // once; Key Points and flashcards are made in the background (see
   // lib/newEntryAi.js) and the cards are added to the deck.
   const save = async (withAi = false) => {
@@ -165,7 +166,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
       onSaved(data);
       if (withAi) {
         generateForNewEntry({ rows: data, notes: cleanNotes, highlights: adjustedHighlights, userId,
-          onPatched: onAiPatched, notify: onNotify }).catch(() => onNotify?.("Couldn't make Key Points or flashcards. Open the entry to try again", 'warn'));
+          onPatched: onAiPatched, notify: onNotify, flashcards: withAi === 'flashcards' }).catch(() => onNotify?.("Couldn't make Key Points or flashcards. Open the entry to try again", 'warn'));
       }
     } catch(e) { setErr(e.message); setSaving(false); setSS(''); }
     finally { saveInFlight.current = false; }
@@ -468,8 +469,11 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
             {/* Save + Flashcards — only offered when AI is configured and there's
                 actually a Review to work from. AI never runs on its own. */}
-            {!saving && AIService.isConfigured() && notes.trim().length >= 40 && (
-              <button className="mb-ae-btn" onClick={()=>save(true)} title="Save, then make Key Points and flashcards in the background. New cards go straight into your deck."
+            {!saving && AIService.isConfigured() && notes.trim().length >= 40 && [
+              ['keyPoints', 'Save + Key Points', 'Save, then make Key Points in the background'],
+              ['flashcards', 'Save + Flashcards', 'Save, then make Key Points and flashcards in the background. New cards go straight into your deck.'],
+            ].map(([mode, label, tip]) => (
+              <button key={mode} className="mb-ae-btn" onClick={()=>save(mode)} title={tip}
                 style={{
                   background:t.navActiveBg, color:t.navActiveText,
                   border:`1px solid ${t.navActiveBorder}`,
@@ -478,9 +482,9 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   display:'flex', alignItems:'center', gap:7,
                   boxShadow:`0 4px 14px -4px ${t.navActiveText}40`
                 }}>
-                <IconSparkle size={13} /> Save + Flashcards
+                <IconSparkle size={13} /> {label}
               </button>
-            )}
+            ))}
 
             {!saving && (
               <button className="mb-ae-btn" onClick={()=>{

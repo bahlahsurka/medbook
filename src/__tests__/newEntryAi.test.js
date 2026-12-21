@@ -47,3 +47,15 @@ test('a failed generation keeps the other result and warns', async () => {
   expect(calls.insert).toHaveLength(1);
   expect(notify).toHaveBeenCalledWith("“HF”: 1 flashcard added to your deck. Couldn't make Key Points. Open the entry to try again", 'warn');
 });
+
+test('Key Points only (Save + Key Points) never calls the flashcard AI or the deck', async () => {
+  fakeDb();
+  AIService.analyzeReview.mockClear();
+  AIService.generateKeyPoints.mockResolvedValue(kpResult);
+  const notify = jest.fn();
+  await generateForNewEntry({ rows, notes: 'n', highlights: [], userId: 'u', notify, flashcards: false });
+  expect(AIService.analyzeReview).not.toHaveBeenCalled();
+  expect(calls.insert).toHaveLength(0);
+  expect(Object.keys(calls.update[0].f.ai_sections)).toEqual(['keyPoints']);
+  expect(notify).toHaveBeenCalledWith('“HF”: Key Points ready ✓');
+});

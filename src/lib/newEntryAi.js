@@ -12,18 +12,19 @@ import { keyPointsRecord } from './keyPoints';
 //      question already there.
 //   4. One toast says how it went.
 // Never touches `notes`: a failure leaves the saved entry exactly as it is.
-export async function generateForNewEntry({ rows, notes, highlights, userId, onPatched, notify }) {
+// `flashcards: false` (Save + Key Points) makes Key Points only.
+export async function generateForNewEntry({ rows, notes, highlights, userId, onPatched, notify, flashcards = true }) {
   if (!rows?.length) return;
   const [kpRes, fcRes] = await Promise.allSettled([
     AIService.generateKeyPoints(rows[0].id),
-    AIService.analyzeReview(notes, highlights),
+    flashcards ? AIService.analyzeReview(notes, highlights) : Promise.resolve(null),
   ]);
 
   const ai_sections = {};
   const extra = {};
   if (kpRes.status === 'fulfilled') ai_sections.keyPoints = keyPointsRecord(kpRes.value);
   const cards = fcRes.status === 'fulfilled' ? (fcRes.value?.flashcards || []) : [];
-  if (fcRes.status === 'fulfilled') {
+  if (flashcards && fcRes.status === 'fulfilled') {
     Object.assign(ai_sections, fcRes.value);
     extra.ai_generated_at = new Date().toISOString();
     extra.ai_model = AIService.activeModel();
@@ -76,7 +77,8 @@ export async function generateForNewEntry({ rows, notes, highlights, userId, onP
   const done = [], failed = [];
   if (kpRes.status === 'fulfilled' && !saveFailed) done.push('Key Points ready');
   else failed.push('Key Points');
-  if (fcRes.status === 'rejected' || deckFailed || saveFailed) failed.push('flashcards');
+  if (!flashcards) { /* Key Points only */ }
+  else if (fcRes.status === 'rejected' || deckFailed || saveFailed) failed.push('flashcards');
   else if (added) done.push(`${added} flashcard${added === 1 ? '' : 's'} added to your deck`);
   else if (!good.length) done.push('No flashcards could be made from this Review');
   const title = rows[0].title ? `“${rows[0].title}”: ` : '';
