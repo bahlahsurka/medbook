@@ -444,6 +444,22 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const [kpErr, setKpErr]   = useState('');
   const kpInFlight = useRef(false);
 
+  // AI results written elsewhere while this entry is open (e.g. a
+  // background Save + Flashcards from the New Entry screen) show up here
+  // without reopening — unless this screen is generating or editing its own.
+  const seenAiSections = useRef(entry.ai_sections);
+  useEffect(() => {
+    const s = entry.ai_sections;
+    if (s === seenAiSections.current) return;
+    seenAiSections.current = s;
+    if (!s || typeof s !== 'object') return;
+    if (s.keyPoints && !kpInFlight.current) setKp(s.keyPoints);
+    if (!aiDirty && !analyzeInFlight.current && Array.isArray(s.flashcards)) {
+      setAi(normalizeSections(s));
+      syncDeckAddedFromDB(s.flashcards);
+    }
+  }, [entry.ai_sections]);
+
   // The latest entry, for async handlers that finish after re-renders.
   const entryRef = useRef(entry);
   entryRef.current = entry;

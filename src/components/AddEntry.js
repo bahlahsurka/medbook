@@ -10,7 +10,7 @@ import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconSparkle, IconLi
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
-import { keyPointsRecord } from '../lib/keyPoints';
+import { generateForNewEntry } from '../lib/newEntryAi';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
@@ -35,7 +35,7 @@ function F({ label, children }) {
   );
 }
 
-export default function AddEntry({ activeSystem, color, userId, onSaved, onCancel, userSystems }) {
+export default function AddEntry({ activeSystem, color, userId, onSaved, onCancel, userSystems, onNotify, onAiPatched }) {
   const { t, isDark } = useTheme();
   const draft = loadDraft(activeSystem);
   const [title,     setTitle]   = useState(draft?.title     || '');
@@ -115,7 +115,10 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
   const uploadImg = img => uploadEntryImage(userId, img);
 
-  const save = async (alsoKeyPoints = false) => {
+  // withAi: Save + Flashcards — the entry saves and the screen closes at
+  // once; Key Points and flashcards are made in the background (see
+  // lib/newEntryAi.js) and the cards are added to the deck.
+  const save = async (withAi = false) => {
     if (saveInFlight.current) return;   // ignore repeat clicks while saving
     setErr('');
     // Validate BEFORE claiming the lock, so a validation bail-out can't leave
@@ -156,32 +159,14 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
       const {data,error} = await supabase.from('entries').insert(rows).select();
       if (error) throw new Error(`Save failed: ${error.message}`);
 
-      let saved = data;
-      if (alsoKeyPoints) {
-        // Entry is already safely saved. If Key Points fail we keep the entry
-        // and simply report it — notes are never at risk. Generated once (the
-        // server reads the saved notes) and stored on every system's copy.
-        setSS('Generating Key Points…');
-        try {
-          const result = await AIService.generateKeyPoints(data[0].id);
-          const payload = { ai_sections: { keyPoints: keyPointsRecord(result) } };
-          const ids = data.map(d => d.id);
-          const { error: kpErr } = await supabase.from('entries').update(payload).in('id', ids);
-          if (kpErr) throw new Error(kpErr.message);
-          saved = data.map(d => ({ ...d, ...payload }));
-        } catch (e) {
-          setSS('');
-          setErr(`Entry saved, but Key Points failed: ${e.message}`);
-          setSaving(false);
-          setTimeout(() => onSaved(data), 1200);   // still hand back the saved entry
-          return;
-        }
-      }
-
       setSS('Saved ✓');
       clearDraft(activeSystem);
       clearDraftImages(activeSystem);
-      onSaved(saved);
+      onSaved(data);
+      if (withAi) {
+        generateForNewEntry({ rows: data, notes: cleanNotes, highlights: adjustedHighlights, userId,
+          onPatched: onAiPatched, notify: onNotify }).catch(() => onNotify?.("Couldn't make Key Points or flashcards. Open the entry to try again", 'warn'));
+      }
     } catch(e) { setErr(e.message); setSaving(false); setSS(''); }
     finally { saveInFlight.current = false; }
   };
@@ -481,10 +466,10 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               </> : <><IconCheck size={13} /> Save to {systems.length} system{systems.length!==1?'s':''}</>}
             </button>
 
-            {/* Save + Key Points — only offered when AI is configured and there's
-                actually a Review to summarise. AI never runs on its own. */}
+            {/* Save + Flashcards — only offered when AI is configured and there's
+                actually a Review to work from. AI never runs on its own. */}
             {!saving && AIService.isConfigured() && notes.trim().length >= 40 && (
-              <button className="mb-ae-btn" onClick={()=>save(true)} title="Save, then generate Key Points from your Review"
+              <button className="mb-ae-btn" onClick={()=>save(true)} title="Save, then make Key Points and flashcards in the background. New cards go straight into your deck."
                 style={{
                   background:t.navActiveBg, color:t.navActiveText,
                   border:`1px solid ${t.navActiveBorder}`,
@@ -493,7 +478,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   display:'flex', alignItems:'center', gap:7,
                   boxShadow:`0 4px 14px -4px ${t.navActiveText}40`
                 }}>
-                <IconSparkle size={13} /> Save + Key Points
+                <IconSparkle size={13} /> Save + Flashcards
               </button>
             )}
 
