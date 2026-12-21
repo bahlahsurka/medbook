@@ -9,7 +9,7 @@ import { useStudySession } from './lib/useStudySession';
 import { useRatingOutboxSync, mergeOutboxIntoRows } from './lib/ratingOutbox';
 import { useServiceWorkerUpdate } from './lib/useServiceWorkerUpdate';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, Z, elevation, BREAKPOINT, fs } from './lib/theme';
-import { IconMenu, IconX, IconChevronLeft, IconPlus, IconInbox, IconSearch } from './lib/icons';
+import { IconMenu, IconX, IconChevronLeft, IconPlus, IconInbox, IconSearch, IconCheck } from './lib/icons';
 import { useLocation, useNavigate, useBlocker } from 'react-router-dom';
 import { parseAppPath, paths, pathForView, rememberReturnTo, takeReturnTo } from './lib/appRoutes';
 import { useBackClose } from './lib/backStack';
@@ -388,9 +388,12 @@ export default function App() {
     // even if one fires again before the previous one's timeout clears —
     // without it, React would just update the same DOM node in place and
     // the mount-triggered animation wouldn't re-fire.
-    setToast({ msg, type, id: Date.now() });
+    // The pill shows its own check/warning icon, so a trailing ✓ in the
+    // message is dropped. Warnings stay up a little longer to be read.
+    const ms = type === 'ok' ? 3500 : 5500;
+    setToast({ msg: String(msg).replace(/\s*✓\s*$/, ''), type, id: Date.now(), ms });
     clearTimeout(toastRef.current);
-    toastRef.current = setTimeout(() => setToast(null), 3500);
+    toastRef.current = setTimeout(() => setToast(null), ms);
   }, []);
 
   // ── Moving between screens ────────────────────────────────────────────
@@ -939,14 +942,26 @@ export default function App() {
       )}
 
       {/* Toast */}
+      {/* A quiet neutral pill, bottom centre: theme surface, hairline border,
+          a small icon carrying the meaning. Fades in, holds, fades out. */}
       {toast && (
-        <div key={toast.id} onClick={()=>setToast(null)} style={{position:'fixed',bottom:SPACE.xl,right:SPACE.xl,zIndex:Z.toast,
-          background:toast.type==='err'?t.danger:toast.type==='warn'?t.warn:t.ok,
-          color:'#fff',borderRadius:RADIUS.md,padding:'11px 18px',fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,
-          boxShadow:elevation(t,'lg'),cursor:'pointer',
-          animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}`,
-          maxWidth:'calc(100vw - 40px)'}}>
-          {toast.msg}
+        <div style={{position:'fixed',left:0,right:0,zIndex:Z.toast,
+          // On phones it sits above the round add button instead of over it.
+          bottom:`calc(env(safe-area-inset-bottom, 0px) + ${isMobile ? 92 : 20}px)`,
+          display:'flex',justifyContent:'center',padding:'0 16px',pointerEvents:'none'}}>
+          <div key={toast.id} role="status" aria-live="polite" className="mb-toast" onClick={()=>setToast(null)}
+            style={{pointerEvents:'auto',cursor:'pointer',display:'inline-flex',alignItems:'center',gap:8,maxWidth:520,
+              background:t.surface,color:t.text,border:`1px solid ${t.border}`,borderRadius:18,
+              padding:'9px 16px 9px 12px',fontSize:FONT.size.sm,fontWeight:FONT.weight.medium,lineHeight:1.35,
+              boxShadow:elevation(t,'md'),animationDuration:`${toast.ms}ms`}}>
+            {toast.type === 'ok'
+              ? <IconCheck size={15} style={{color:t.ok,flexShrink:0}} />
+              : <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden style={{color:toast.type==='err'?t.danger:t.warn,flexShrink:0}}>
+                  <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M8 4.75v3.75M8 11h.01" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>}
+            <span>{toast.msg}</span>
+          </div>
         </div>
       )}
 

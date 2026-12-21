@@ -34,7 +34,7 @@ test('saves Key Points + cards on every copy, adds new cards to the first system
   expect(calls.update[0].f.ai_sections.flashcards).toHaveLength(3);
   expect(calls.insert).toEqual([[{ user_id: 'u', question: 'Q2?', answer: 'A2', system: 'Cardio', source_entry_id: 'a' }]]);
   expect(onPatched.mock.calls[0][0].map(p => p.id)).toEqual(['a', 'b']);
-  expect(notify).toHaveBeenCalledWith('“HF”: Key Points ready · 1 flashcard added to your deck ✓');
+  expect(notify).toHaveBeenCalledWith('“HF”: Key Points ready · 1 flashcard added to your deck');
 });
 
 test('a failed generation keeps the other result and warns', async () => {
@@ -57,5 +57,28 @@ test('Key Points only (Save + Key Points) never calls the flashcard AI or the de
   expect(AIService.analyzeReview).not.toHaveBeenCalled();
   expect(calls.insert).toHaveLength(0);
   expect(Object.keys(calls.update[0].f.ai_sections)).toEqual(['keyPoints']);
-  expect(notify).toHaveBeenCalledWith('“HF”: Key Points ready ✓');
+  expect(notify).toHaveBeenCalledWith('“HF”: Key Points ready');
+});
+
+test('Flashcards only never requests Key Points', async () => {
+  fakeDb();
+  AIService.generateKeyPoints.mockClear();
+  AIService.analyzeReview.mockResolvedValue({ flashcards: [{ front: 'Q?', back: 'A' }] });
+  const notify = jest.fn();
+  await generateForNewEntry({ rows, notes: 'n', highlights: [], userId: 'u', notify, keyPoints: false, flashcards: true });
+  expect(AIService.generateKeyPoints).not.toHaveBeenCalled();
+  expect(calls.update[0].f.ai_sections.keyPoints).toBeUndefined();
+  expect(calls.insert).toHaveLength(1);
+  expect(notify).toHaveBeenCalledWith('“HF”: 1 flashcard added to your deck');
+});
+
+test('nothing ticked does nothing', async () => {
+  fakeDb();
+  AIService.generateKeyPoints.mockClear(); AIService.analyzeReview.mockClear();
+  const notify = jest.fn();
+  await generateForNewEntry({ rows, notes: 'n', highlights: [], userId: 'u', notify, keyPoints: false, flashcards: false });
+  expect(AIService.generateKeyPoints).not.toHaveBeenCalled();
+  expect(AIService.analyzeReview).not.toHaveBeenCalled();
+  expect(calls.update).toHaveLength(0);
+  expect(notify).not.toHaveBeenCalled();
 });
