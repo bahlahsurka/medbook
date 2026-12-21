@@ -1,18 +1,12 @@
 // components/SystemHome.js
 //
-// The System page. Third pass at the hero — the first attempt was an
-// artificial full-bleed colour wash plus a blurred, borrowed landing-page
-// image; the second replaced that with a small curated mosaic of the
-// system's own entry photos sitting beside the title. This version keeps
-// "always the system's real content, never stock/generated" but changes
-// how that imagery is used: instead of a few clickable foreground tiles,
-// the real photos now tile across the FULL hero as a low-opacity
-// background collage/texture, faded into the page's flat background via a
-// left-to-right and bottom-to-top gradient so it reads as rich texture
-// behind the text rather than a distraction competing with it. See
-// pickHeroImages()/HeroCollageBackground() below. A system with no
-// photographed entries yet still gets a typography-only header — nothing
-// is ever generated or substituted to fill the collage.
+// The System page. The header's backdrop is generative: contour lines drawn
+// from the system's own name and tinted with its colour, plus one line icon
+// for the subject (components/systemHeader). It used to be a collage of the
+// system's entry photos, but those are question-bank screenshots: the
+// collage was noisy, washed out in light mode, put readable question text
+// behind the title, and left systems without photos bare. Photos are still
+// available as a cover ("Edit cover"), but only blurred and tinted.
 //
 // All data/behaviour here is exactly what App.js already computed and
 // owned before this component existed (sysEntries, activeSystemProgress,
@@ -22,7 +16,14 @@
 // mode that doesn't touch persistence.
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
-import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash } from '../lib/icons';
+import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash, IconImages } from '../lib/icons';
+import { readableTint } from '../lib/backdropColor';
+import { resolveSystemIcon } from '../lib/systemIcons/keywords';
+import { useStillBackdrops } from '../lib/motionPrefs';
+import PatternBackdrop from './systemHeader/PatternBackdrop';
+import SystemIcon, { SYSTEM_ICON_CSS } from './systemHeader/SystemIcon';
+import useAmbientRunning, { useScrolling } from './systemHeader/useAmbientRunning';
+import EditCoverSheet, { coverModeOf } from './systemHeader/EditCoverSheet';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
 import RichRuns from '../lib/RichRuns';
 import FilterChips from './FilterChips';
@@ -31,7 +32,8 @@ import ClearInputButton from './ClearInputButton';
 // One comfortable reading column: wide enough for a thumbnail, a title and a
 // line of notes side by side, narrow enough that the eye never travels far.
 const CONTENT_MAX_WIDTH = 1040;
-const COLLAGE_MAX_IMAGES = 10;
+// Phone: the icon's distance from the column's right edge (clear of Edit cover).
+const PHONE_ICON_RIGHT = 52;
 
 // ── Continue Studying — derived, not fabricated: the entry that's overdue
 // soonest, or (nothing due) the most recent entry that's never been
@@ -50,90 +52,91 @@ function pickContinueEntry(allEntries) {
   return null;
 }
 
-// ── Real imagery, pulled straight from the system's own entries — never
-// generated, never stock, never blurred into abstraction. One image per
-// entry (most recent entries first) so the mosaic reads as several
-// different cases rather than one entry's photos repeated. A system with
-// no photographed entries returns an empty array and the hero simply runs
-// typography-only across the full width — nothing stands in for a missing
-// image.
-function pickHeroImages(allEntries, max) {
-  return allEntries
-    .filter(e => e.images?.length > 0)
-    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-    .slice(0, max)
-    .map(e => ({ src: e.images[0], entry: e }));
+// The "My photos" cover: the most recent entry photo. Entry photos are
+// question-bank screenshots, so it is only ever shown heavily blurred and
+// tinted (see CoverPhoto), never as readable content.
+function latestEntryImage(allEntries) {
+  let best = null;
+  for (const e of allEntries) {
+    if (e.images?.length && (!best || new Date(e.created_at) > new Date(best.created_at))) best = e;
+  }
+  return best?.images[0] || null;
 }
 
-// The real-photo background texture. Non-interactive (it's a backdrop, not
-// a set of featured cases) and deliberately low-opacity — a CSS grid tiles
-// as many of the system's own recent entry photos as exist (auto-fit, so
-// one image simply fills the whole strip rather than the grid looking
-// sparse), then two gradients on top fade it into the flat page colour:
-// left-to-right so the text side stays fully legible while the far side
-// shows more texture, and bottom-to-top so the collage doesn't end in a
-// hard seam where the notes section begins. Absent entirely (not even a
-// faded rectangle) when the system has no photographed entries.
-function HeroCollageBackground({ t, isDark, images, isMobile }) {
-  if (!images.length) return null;
-  const tileMin = isMobile ? 110 : 170;
-  const imgOpacity = isDark ? 0.18 : 0.1;
-
+// A photo cover: blurred well past legibility (a static filter, drawn once),
+// tinted with the system colour, and faded out under the title the same way
+// the pattern is, so the text sits on calm, flat colour.
+function CoverPhoto({ t, src, tint, isDark, isMobile }) {
   return (
-    <div aria-hidden="true" className="mb-fade" style={{ position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none', animationDuration:'900ms' }}>
-      <div style={{ position:'absolute', inset:0, display:'grid',
-        gridTemplateColumns:`repeat(auto-fit, minmax(${tileMin}px, 1fr))` }}>
-        {images.map(img => (
-          <div key={img.entry.id} style={{ overflow:'hidden' }}>
-            <img src={img.src} alt="" loading="lazy" decoding="async" style={{
-              width:'100%', height:'100%', objectFit:'cover', display:'block', opacity:imgOpacity }} />
-          </div>
-        ))}
-      </div>
-      <div style={{ position:'absolute', inset:0, background:
-        `linear-gradient(90deg, ${t.bg} 0%, ${t.bg}cc 40%, ${t.bg}66 66%, transparent 100%),` +
-        `linear-gradient(0deg, ${t.bg} 0%, ${t.bg}00 46%)` }} />
+    <div aria-hidden="true" className="mb-bd-fade" style={{ position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none' }}>
+      <img src={src} alt="" decoding="async" style={{ position:'absolute', inset:'-10%', width:'120%', height:'120%', objectFit:'cover',
+        filter:'blur(28px) saturate(0.85)', opacity: isDark ? 0.5 : 0.55 }} />
+      <div style={{ position:'absolute', inset:0, background:tint, opacity: isDark ? 0.22 : 0.16, mixBlendMode: isDark ? 'normal' : 'multiply' }} />
+      <div style={{ position:'absolute', inset:0, background: isMobile
+        ? `linear-gradient(180deg, ${t.bg}d9 0%, ${t.bg}f2 45%, ${t.bg} 100%)`
+        : `linear-gradient(90deg, ${t.bg} 0%, ${t.bg}f5 38%, ${t.bg}99 62%, ${t.bg}33 100%), linear-gradient(0deg, ${t.bg} 0%, ${t.bg}00 55%)` }} />
     </div>
   );
 }
 
-// The header itself. Deliberately not one enclosing card/panel — the real-
-// photo collage (if any) is a background layer filling this whole block,
-// faded low so it reads as texture; the text sits on top of it like the
-// opening of a chapter: a small label, the system name, a one-line
-// description, the review-state line, then actions.
-function SystemHero({ t, system, color, total, progress, onAdd, onReview, continueInfo, onOpen, heroImages, isDark, isMobile }) {
+// The header. Not an enclosing card: the backdrop (generative contour
+// pattern, or a blurred photo if the user chose one) fills the block and the
+// text sits on top of it like the opening of a chapter: a small label, the
+// system name, a one-line description, the review-state line, then actions.
+// The icon sits to the right, never behind the text.
+function SystemHero({ t, system, systemObj, color, total, progress, onAdd, onReview, continueInfo, onOpen, allEntries, isDark, isMobile, onEditCover }) {
   const blurb = SYSTEM_BLURBS[system];
-  const hasCollage = heroImages.length > 0;
+  const heroRef = useRef(null);
+  const still = useStillBackdrops();
+  const running = useAmbientRunning(heroRef, still);
+  const scrolling = useScrolling();
+  const mode = coverModeOf(systemObj);
+  const photo = mode === 'photos' ? latestEntryImage(allEntries) : mode === 'upload' ? systemObj?.coverImage : null;
+  const showIcon = mode === 'animated';
+  const icon = resolveSystemIcon(systemObj || { name: system });
+  const tint = readableTint(color, t.bg, isDark, 3);
+  // Secondary text on the backdrop: the page's muted grey is ~3.9:1 on the
+  // light background, so the header uses a darker step there (≥4.5:1).
+  const muted = isDark ? t.text3 : '#545b66';
+  const iconSize = isMobile ? 52 : 128;
 
   return (
-    <div style={{ position:'relative', minHeight: hasCollage ? (isMobile?240:300) : 'auto' }}>
-      <HeroCollageBackground t={t} isDark={isDark} images={heroImages} isMobile={isMobile} />
-      <div className="mb-stagger" style={{ position:'relative', maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto',
+    <div ref={heroRef} className="mb-sh-hero" style={{ position:'relative', minHeight: isMobile ? 240 : 300, overflow:'hidden' }}>
+      {photo
+        ? <CoverPhoto t={t} src={photo} tint={tint} isDark={isDark} isMobile={isMobile} />
+        : <div className="mb-bd-fade" style={{ position:'absolute', inset:0 }}>
+            <PatternBackdrop name={system} tint={tint} isDark={isDark} running={running && !scrolling} heroRef={heroRef} />
+          </div>}
+      <div className="mb-stagger" style={{ position:'relative', maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto', boxSizing:'border-box',
         padding: isMobile ? `${SPACE.xl2}px ${SPACE.lg}px 0` : `${SPACE.xl4}px ${SPACE.xl3}px 0` }}>
-        <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm, marginBottom:SPACE.md }}>
-          <span style={{ width:8, height:8, borderRadius:RADIUS.circle, background:color, flexShrink:0 }} />
-          <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, color:t.text3 }}>System</span>
+        <div style={{ display:'flex', alignItems:'center', gap:SPACE.sm, marginBottom:SPACE.md, minHeight:20 }}>
+          <span data-bd-text="" style={{ display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
+            <span style={{ width:8, height:8, borderRadius:RADIUS.circle, background:color, flexShrink:0 }} />
+            <span style={{ fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, color:muted }}>System</span>
+          </span>
         </div>
 
         <h1 style={{ margin:0, fontSize: isMobile?fs(28):fs(40), fontWeight:FONT.weight.semibold,
-          color:t.text, letterSpacing:'-0.02em', lineHeight:1.1 }}>
-          {system}
+          color:t.text, letterSpacing:'-0.02em', lineHeight:1.1,
+          paddingRight: showIcon ? (isMobile ? PHONE_ICON_RIGHT + iconSize - SPACE.lg + SPACE.sm : iconSize + SPACE.xl3) : 0 }}>
+          <span data-bd-text="">{system}</span>
         </h1>
 
         {blurb && (
-          <p style={{ margin:`${SPACE.md}px 0 0`, fontSize:FONT.size.md, color:t.text3,
+          <p data-bd-text="" style={{ margin:`${SPACE.md}px 0 0`, fontSize:FONT.size.md, color:muted,
             lineHeight:FONT.leading.relaxed, maxWidth:480 }}>
             {blurb}
           </p>
         )}
 
-        <div style={{ marginTop:SPACE.lg, fontSize:FONT.size.sm, color:t.text3, fontVariantNumeric:'tabular-nums' }}>
-          {total} {total===1?'entry':'entries'}
-          {total > 0 && (<>
-            {progress.due > 0 && <span style={{ color:t.text, fontWeight:FONT.weight.medium }}> · {progress.due} due</span>}
-            {' · '}{progress.reviewed} of {total} reviewed
-          </>)}
+        <div style={{ marginTop:SPACE.lg, fontSize:FONT.size.sm, color:muted, fontVariantNumeric:'tabular-nums' }}>
+          <span data-bd-text="">
+            {total} {total===1?'entry':'entries'}
+            {total > 0 && (<>
+              {progress.due > 0 && <span style={{ color:t.text, fontWeight:FONT.weight.medium }}> · {progress.due} due</span>}
+              {' · '}{progress.reviewed} of {total} reviewed
+            </>)}
+          </span>
         </div>
         {total > 0 && (
           <div aria-hidden style={{ marginTop:SPACE.sm, maxWidth:360, height:6, borderRadius:3, background:t.surface3, overflow:'hidden' }}>
@@ -142,14 +145,14 @@ function SystemHero({ t, system, color, total, progress, onAdd, onReview, contin
         )}
 
         <div style={{ marginTop: isMobile ? SPACE.lg : SPACE.xl, display:'flex', alignItems:'center', gap:SPACE.sm, flexWrap:'wrap' }}>
-          <button className="mb-sh-primary" onClick={onAdd} style={{
+          <button data-bd-text="" className="mb-sh-primary" onClick={onAdd} style={{
             height:40, padding:'0 16px', background:color, color:'#fff', border:'none', borderRadius:RADIUS.lg,
             fontSize:FONT.size.base, fontWeight:FONT.weight.semibold, cursor:'pointer',
             display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
             <IconPlus size={16} /> Add entry
           </button>
           {total > 0 && (
-            <button className="mb-sh-btn" onClick={onReview} style={{
+            <button data-bd-text="" className="mb-sh-btn" onClick={onReview} style={{
               height:40, padding:'0 16px', background:t.surface, color:t.text2, border:`1px solid ${t.border}`,
               borderRadius:RADIUS.lg, fontSize:FONT.size.base, fontWeight:FONT.weight.medium, cursor:'pointer',
               display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
@@ -157,9 +160,9 @@ function SystemHero({ t, system, color, total, progress, onAdd, onReview, contin
             </button>
           )}
           {continueInfo && (
-            <button className="mb-sh-continue" onClick={()=>onOpen(continueInfo.entry)} style={{
+            <button data-bd-text="" className="mb-sh-continue" onClick={()=>onOpen(continueInfo.entry)} style={{
               height:40, background:'none', border:'none', padding:'0 4px', cursor:'pointer', minWidth:0,
-              display:'inline-flex', alignItems:'center', gap:6, fontSize:FONT.size.base, color:t.text3 }}>
+              display:'inline-flex', alignItems:'center', gap:6, fontSize:FONT.size.base, color:muted }}>
               <span style={{ flexShrink:0 }}>{continueInfo.reason==='due' ? 'Continue' : 'Pick up next'}</span>
               <span className="mb-sh-continue-title" style={{ color:t.text, fontWeight:FONT.weight.medium,
                 maxWidth: isMobile ? 200 : 240, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
@@ -169,6 +172,22 @@ function SystemHero({ t, system, color, total, progress, onAdd, onReview, contin
             </button>
           )}
         </div>
+
+        {showIcon && (
+          // Phone: up on the label row, left of the Edit cover button, so it
+          // sits beside the title only (never beside the description).
+          <div style={{ position:'absolute', right: isMobile ? PHONE_ICON_RIGHT : SPACE.xl3,
+            top: isMobile ? SPACE.lg : '50%', transform: isMobile ? 'none' : 'translateY(-38%)' }}>
+            <SystemIcon id={icon.id} color={tint} size={iconSize} still={still} running={running} label="" />
+          </div>
+        )}
+
+        <button type="button" className="mb-sh-cover" onClick={onEditCover} aria-label="Edit cover" title="Edit cover"
+          style={{ position:'absolute', top: isMobile ? SPACE.lg : SPACE.xl2, right: isMobile ? SPACE.sm : SPACE.lg,
+            width:36, height:36, borderRadius:RADIUS.circle, border:'none', background:'transparent', color:t.text4,
+            cursor:'pointer', display:'grid', placeItems:'center' }}>
+          <IconImages size={16} />
+        </button>
       </div>
     </div>
   );
@@ -325,14 +344,15 @@ export default function SystemHome({
   t, isDark, system, color, allEntries, sysEntries, progress,
   search, setSearch, difficultyFilter, setDifficultyFilter, pinnedOnly, setPinnedOnly,
   bulkMode, setBulkMode, selected2, toggleSelect, onOpen, onStartBulk,
-  onAdd, onReview, userSystems, bulkPin, bulkMove, bulkDelete, isMobile,
+  onAdd, onReview, userSystems, bulkPin, bulkMove, bulkDelete, isMobile, userId, onSaveSystemCover,
 }) {
   const [sortMode, setSortMode] = useState('recent');
   const total = allEntries.length;
 
   const continueInfo = useMemo(() => (total > 0 ? pickContinueEntry(allEntries) : null), [allEntries, total]);
   const shown = useMemo(() => sortEntries(sysEntries, sortMode), [sysEntries, sortMode]);
-  const heroImages = useMemo(() => pickHeroImages(allEntries, COLLAGE_MAX_IMAGES), [allEntries]);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const systemObj = useMemo(() => userSystems?.find(s => s.name === system) || { name: system, color }, [userSystems, system, color]);
   const filtered = shown.length !== total;
   const pad = isMobile ? SPACE.lg : SPACE.xl3;
 
@@ -352,6 +372,15 @@ export default function SystemHome({
         .mb-sh-btn:hover { background: ${t.surface2} !important; border-color: ${t.borderStrong} !important; color: ${t.text} !important; }
         .mb-sh-btn[aria-pressed="true"] { background: ${t.navActiveBg} !important; border-color: ${t.navActiveBorder} !important; color: ${t.navActiveText} !important; }
         .mb-sh-continue:hover .mb-sh-continue-title { text-decoration: underline; text-underline-offset: 3px; }
+        /* Header backdrop: arrives with a plain fade (no movement), then the
+           pattern drifts on its own. Opacity only, so it also runs in still mode. */
+        @keyframes mb-bd-in { from { opacity: 0; } }
+        .mb-bd-fade { animation: mb-bd-in 700ms cubic-bezier(0.23, 1, 0.32, 1) backwards; }
+        ${SYSTEM_ICON_CSS}
+        .mb-sh-cover { transition: background ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+        .mb-sh-cover:active { transform: scale(0.94); }
+        @media (hover: hover) and (pointer: fine) { .mb-sh-cover:hover { background: ${t.surface2}; color: ${t.text2}; } }
+        .mb-sh-cover:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 2px; color: ${t.text2}; }
         .mb-sh-primary:focus-visible, .mb-sh-btn:focus-visible, .mb-sh-continue:focus-visible, .mb-sh-field:focus-visible {
           outline: 2px solid ${t.accent}; outline-offset: 2px; }
         .mb-sh-search { transition: border-color ${MOTION.fast} ${MOTION.ease}; }
@@ -387,6 +416,7 @@ export default function SystemHome({
         .mb-sh-card:focus-visible { box-shadow: 0 0 0 2px ${t.bg}, 0 0 0 4px ${t.accent}; }
         @media (pointer: coarse) {
           .mb-sh-root button:not(.mb-sh-card), .mb-sh-root select { min-height: 44px; }
+          .mb-sh-root .mb-sh-cover { min-width: 44px; }
         }
         @media (prefers-reduced-motion: reduce) {
           .mb-sh-card { animation: none; transition: none; }
@@ -396,7 +426,11 @@ export default function SystemHome({
 
       <SystemHero t={t} isDark={isDark} system={system} color={color} total={total} progress={progress}
         onAdd={onAdd} onReview={onReview} continueInfo={continueInfo} onOpen={onOpen}
-        heroImages={heroImages} isMobile={isMobile} />
+        allEntries={allEntries} systemObj={systemObj} isMobile={isMobile} onEditCover={() => setCoverOpen(true)} />
+      {coverOpen && (
+        <EditCoverSheet t={t} system={systemObj} color={color} userId={userId}
+          onSave={(patch) => onSaveSystemCover(system, patch)} onClose={() => setCoverOpen(false)} />
+      )}
 
       <div style={{ maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto', boxSizing:'border-box',
         padding:`0 ${pad}px ${SPACE.xl3}px` }}>
