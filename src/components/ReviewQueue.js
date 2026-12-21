@@ -155,7 +155,7 @@ function LbBtn({ onClick, title, style, children }) {
 // deliberately NOT wired up here (unlike DetailView.js's): in review mode
 // people routinely zoom into an image and pan around it. Prev/Next stay
 // available via the on-screen buttons.
-function Lightbox({ images, start, onClose }) {
+export function Lightbox({ images, start, onClose }) {
   const [idx, setIdx] = useState(start);
   const prev = () => setIdx(i => (i - 1 + images.length) % images.length);
   const next = () => setIdx(i => (i + 1) % images.length);
