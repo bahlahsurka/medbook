@@ -9,6 +9,7 @@ import { SYS_COLOR } from '../lib/constants';
 import { IconPlus, IconChart, IconChevronDown, IconChevronRight } from '../lib/icons';
 import { CountUp } from '../lib/motion';
 import Greeting from './profile/Greeting';
+import NearImage from './NearImage';
 
 // ─── Dashboard ───────────────────────────────────────────────────────────
 //
@@ -295,7 +296,7 @@ function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
             <button key={e.id} type="button" className="mb-db-entry" onClick={() => onOpenEntry(e)}>
               <span className="mb-db-thumb" style={{ background: img ? '#fff' : t.surface2 }}>
                 {img
-                  ? <img src={img} alt="" loading="lazy" decoding="async" />
+                  ? <NearImage src={img} />
                   : <span className="mb-db-dot" style={{ background: color }} />}
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>

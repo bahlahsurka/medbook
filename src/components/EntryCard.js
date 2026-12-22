@@ -3,6 +3,7 @@ import { SYS_COLOR } from '../lib/constants';
 import { useTheme, RADIUS, FONT, fs } from '../lib/theme';
 import { splitRich } from '../lib/highlights';
 import { IconPin, IconImages } from '../lib/icons';
+import NearImage from './NearImage';
 
 // Global Search result: one row of a list panel (see App.js). The words you
 // searched for are marked the way you'd mark them on paper — a highlighter
@@ -48,7 +49,7 @@ function EntryCard({ entry, color, onClick, showSystem, query }) {
       {entry.images?.length > 0 && (
         <div style={{ width:72, height:54, borderRadius:RADIUS.sm, flexShrink:0,
           background:t.surface3, overflow:'hidden', border:`1px solid ${t.border}` }}>
-          <img src={entry.images[0]} alt="" loading="lazy" decoding="async"
+          <NearImage src={entry.images[0]}
             style={{ width:'100%', height:'100%', objectFit:'cover' }} />
         </div>
       )}

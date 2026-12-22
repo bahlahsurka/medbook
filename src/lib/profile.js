@@ -147,7 +147,7 @@ export async function saveAvatar(userId, file) {
   const old = state.profile?.avatar_path;
   const photo = await squarePhoto(file);
   const path = `${userId}/${Date.now()}.jpg`;
-  const { error } = await supabase.storage.from('avatars').upload(path, photo, { contentType: 'image/jpeg' });
+  const { error } = await supabase.storage.from('avatars').upload(path, photo, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw new Error("Couldn't upload the photo. Check your connection and try again.");
   await saveProfile(userId, { avatar_path: path });
   dropAvatar();

@@ -49,7 +49,7 @@ test('rejects another user\'s folder and non-images', async () => {
 
 test('stores the decoded bytes with the service client and returns the public URL', async () => {
   const res = await call(good);
-  expect(upload).toHaveBeenCalledWith('u1/1_abc.jpg', Buffer.from('abc'), { contentType: 'image/jpeg', upsert: false });
+  expect(upload).toHaveBeenCalledWith('u1/1_abc.jpg', Buffer.from('abc'), { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
   expect(res.status).toHaveBeenCalledWith(200);
   expect(res.json).toHaveBeenCalledWith({ publicUrl: 'https://cdn.example/u1/1_abc.jpg' });
 });

@@ -93,6 +93,7 @@ export function EditProfile({ user, onClose, onSaved }) {
 async function forgetThisDevice(userId) {
   await clearPendingImport(userId).catch(() => {});
   try { localStorage.clear(); sessionStorage.clear(); } catch { /* storage blocked */ }
+  try { window.caches?.delete('medbook-entry-images').catch(() => {}); } catch { /* storage blocked */ } // images saved by public/sw.js
 }
 
 export function DeleteAccount({ user, entryCount, onExport, exporting, onClose }) {

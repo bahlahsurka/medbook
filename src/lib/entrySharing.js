@@ -172,7 +172,7 @@ async function copyImage(url, userId) {
   const blob = await res.blob();
   const type = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
   const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${extensionOf(url, type)}`;
-  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: type });
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: type, cacheControl: '31536000' });
   if (error) throw new Error(error.message);
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
