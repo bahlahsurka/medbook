@@ -117,7 +117,7 @@ function Forecast({ t, isDark, forecast }) {
       </div>
       <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: SPACE.sm, marginTop: SPACE.sm }}>
         {forecast.days.map((d, i) => (
-          <div key={i} style={{ textAlign: 'center', fontSize: FONT.size.sm, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+          <div key={i} style={{ textAlign: 'center', fontSize: FONT.size.sm, whiteSpace: 'nowrap', display: 'flex', justifyContent: 'center',
             color: d.isToday ? t.text : t.text3, fontWeight: d.isToday ? FONT.weight.medium : FONT.weight.regular }}>
             {d.isToday ? 'Today' : <>{d.date.toLocaleDateString('en-GB', { weekday: 'short' })}<span className="mb-db-daynum"> {d.date.getDate()}</span></>}
           </div>
@@ -461,12 +461,13 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-db-systems-head { display: flex; align-items: center; justify-content: space-between; gap: ${SPACE.md}px;
           flex-wrap: wrap; margin-bottom: ${SPACE.lg}px; }
         .mb-db-seg { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: ${isDark ? 'rgba(255,255,255,0.05)' : t.surface3};
-          overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+          overflow-x: auto; overflow-y: hidden; max-width: 100%; scrollbar-width: none; }
+        .mb-db-seg::-webkit-scrollbar { display: none; }
         .mb-db-segbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
           height: 32px; padding: 0 14px; border-radius: 999px; border: none; flex-shrink: 0; justify-content: center; background: transparent; cursor: pointer;
           font-size: ${FONT.size.sm}; font-weight: ${FONT.weight.medium}; color: ${t.text3};
           transition: background-color ${MOTION.fast} ${MOTION.ease}, color ${MOTION.fast} ${MOTION.ease}; }
-        .mb-db-segbtn::before { content: ''; position: absolute; inset: -6px 0; }
+        .mb-db-segbtn::before { content: ''; position: absolute; inset: -4px 0; } /* the track's padding: any more would make the row scroll vertically */
         .mb-db-segbtn:hover:not(:disabled) { color: ${t.text}; }
         .mb-db-segbtn[aria-pressed="true"] { background: ${t.surface}; color: ${t.text};
           box-shadow: ${isDark ? `0 0 0 1px ${t.borderStrong}` : `0 1px 2px rgba(0,0,0,.08), 0 0 0 1px ${t.border}`}; }

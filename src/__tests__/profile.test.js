@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { list as listBlobs, del as delBlobs } from '@vercel/blob';
 import handler, { TABLES } from '../../api/delete-account.mjs';
 import { cleanProfile, countdownText, daysUntilExam, displayName, examLabel, initials, goalLabel, EXAMS, parseDay } from '../lib/profile';
-import { activityTotals, buildMilestones, buildRoad, longestStreak, PAST_WEEKS } from '../lib/profileStats';
+import { activityTotals, activityFromRows, buildMilestones, buildRoad, longestStreak, PAST_WEEKS } from '../lib/profileStats';
 import { bestAndWorst, retentionBySystem, retentionPct } from '../lib/retention';
 import { suggestedSystems, createFirstSystems } from '../lib/starterSystems';
 import { EXPORT_TABLES } from '../lib/exportData';
@@ -57,6 +57,13 @@ describe('progress figures', () => {
   });
   test('card ratings add to entry reviews instead of hiding behind them', () => {
     expect(activityTotals([day(0, 10, 0, 4)], { A: [{ id: 1, review_count: 4 }] }, NOW).reviews).toBe(10);
+  });
+  test('without the database function, the same days are summed from raw rows', () => {
+    const at = (d, h) => new Date(2026, 11, d, h).toISOString();
+    expect(activityFromRows([{ started_at: at(22, 23), duration_seconds: 60 }, { started_at: at(22, 1), duration_seconds: 30 }],
+      [{ reviewed_at: at(21, 9) }], [{ reviewed_at: at(22, 9) }, { reviewed_at: at(21, 10) }])).toEqual([
+      { date: new Date(2026, 11, 21), studySeconds: 0, ratings: 2, entryRatings: 1 },
+      { date: new Date(2026, 11, 22), studySeconds: 90, ratings: 1, entryRatings: 0 }]);
   });
   test('streaks survive a clock change', () => {
     expect(longestStreak(new Set([new Date(2026, 9, 24), new Date(2026, 9, 25), new Date(2026, 9, 26)].map(Number)))).toBe(3);

@@ -85,7 +85,7 @@ export default function ProfilePage({ user, entries, userSystems, onInsights, on
 
   useEffect(() => {
     let gone = false;
-    fetchActivity().then(a => { if (!gone) setActivity(a); }).catch(() => { if (!gone) setActivity(null); });
+    fetchActivity(user.id).then(a => { if (!gone) setActivity(a); }).catch(() => { if (!gone) setActivity(null); });
     fetchRatings(user.id, 7).then(({ data }) => { if (!gone) setRatings(data || null); }).catch(() => { if (!gone) setRatings(null); });
     return () => { gone = true; };
   }, [user.id]);
@@ -149,7 +149,7 @@ export default function ProfilePage({ user, entries, userSystems, onInsights, on
         {profile?.end_goal && <p style={{ margin: '20px 0 0', fontSize: fs(18), lineHeight: 1.45, maxWidth: '34em', overflowWrap: 'anywhere' }}>{profile.end_goal}</p>}
         {(status === 'unavailable' || status === 'error') && (
           <p role="status" style={{ margin: '16px 0 0', color: muted }}>
-            {status === 'unavailable' ? 'Profile details aren’t available yet. Your progress is below.' : 'Your profile couldn’t be loaded. '}
+            {status === 'unavailable' ? 'Your exam, photo and goals can be added here soon. Your progress is below.' : 'Your profile couldn’t be loaded. '}
             {status === 'error' && <button type="button" className="mb-pf-link" onClick={() => loadProfile(user.id)}>Try again</button>}
           </p>
         )}
@@ -171,7 +171,7 @@ export default function ProfilePage({ user, entries, userSystems, onInsights, on
           <span style={{ fontSize: FONT.size.base, color: muted }}>Study time each week</span>
         </div>
         {road ? <Road t={t} isDark={isDark} road={road} examDate={days !== null && days >= 0 ? examDate : null} />
-          : <div style={{ height: 148, color: muted }}>{activity === null ? 'Your study weeks couldn’t be loaded.' : ''}</div>}
+          : <div style={{ height: activity === null ? undefined : 148, color: muted }}>{activity === null ? 'Your study weeks couldn’t be loaded.' : ''}</div>}
         {fresh && <p style={{ margin: '12px 0 0', color: muted }}>Your first week starts now. Time you spend studying here fills in as you go.</p>}
       </section>
 

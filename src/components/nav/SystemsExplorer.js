@@ -6,7 +6,8 @@
 // counts, due numbers and review progress. Each tile carries the system's
 // monogram inside a ring that fills with review progress. Opens beside the rail on wider
 // windows and full screen on phones. Choosing a system opens its notes.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import PillSlider from '../PillSlider';
 import { FONT, MOTION } from '../../lib/theme';
 import { timeAgo } from '../../lib/timeAgo';
@@ -19,6 +20,38 @@ import ClearInputButton from '../ClearInputButton';
 
 const SORT_KEY = 'mb.nav.explorerSort';
 
+// The search, sort and filters slide away under the title while scrolling
+// down and come back on scrolling up (or at the top). They keep their
+// place in the list and only slide (a transform), so collapsing never moves
+// the content under the finger. Needs a little travel in one direction, so
+// a wobble doesn't toggle it, and ignores iOS's bounce past either end.
+const TRAVEL_DOWN = 24, TRAVEL_UP = 32;
+function useCollapsingControls(scrollRef, controlsRef) {
+  const [collapsed, setCollapsed] = useState(false);
+  const mark = useRef({ last: 0, turn: 0, down: false });
+  const onScroll = () => {
+    const el = scrollRef.current;
+    const y = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight));
+    const m = mark.current;
+    if (y === m.last) return;
+    const down = y > m.last;
+    if (down !== m.down) { m.down = down; m.turn = m.last; }
+    m.last = y;
+    if (y < 16) setCollapsed(false);
+    else if (down && y - m.turn > TRAVEL_DOWN) {
+      // Scrolling the results also puts the phone's keyboard away.
+      if (!collapsed && controlsRef.current?.contains(document.activeElement)) document.activeElement.blur();
+      setCollapsed(true);
+    } else if (!down && m.turn - y > TRAVEL_UP) setCollapsed(false);
+  };
+  const reset = () => { // a new search, filter or sort starts from the top
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    mark.current = { last: 0, turn: 0, down: false };
+    setCollapsed(false);
+  };
+  return { collapsed, onScroll, reset, expand: () => { mark.current.turn = mark.current.last; mark.current.down = false; setCollapsed(false); } };
+}
+
 export default function SystemsExplorer({ t, isDark, full, width, initialQuery = '', stats, activeSystem, inSystem,
   onOpenSystem, onClose, onManage, autoFocusSearch, sheetRef }) {
   const [query, setQuery] = useState(initialQuery);
@@ -29,6 +62,29 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* unavailable */ } };
   const searchRef = useRef(null);
   const gridRef = useRef(null);
+  const scrollRef = useRef(null);
+  const controlsRef = useRef(null);
+  const [controlsH, setControlsH] = useState(0);
+  const { collapsed, onScroll, reset, expand } = useCollapsingControls(scrollRef, controlsRef);
+  useLayoutEffect(() => {
+    const el = controlsRef.current;
+    const read = () => setControlsH(el.offsetHeight);
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Any change to what's listed: back to the top with the controls open.
+  const listed = useRef(null);
+  useEffect(() => {
+    const key = `${query}|${filter}|${sort}`;
+    if (listed.current !== null && listed.current !== key) reset();
+    listed.current = key;
+  });
+  // Flushed, because the field can't take focus while its block is still inert,
+  // and a phone only opens the keyboard for a focus inside the tap itself.
+  const openSearch = () => { flushSync(expand); searchRef.current?.focus({ preventScroll: true }); };
 
   useEffect(() => {
     if (autoFocusSearch) searchRef.current?.focus({ preventScroll: true });
@@ -80,10 +136,21 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
       {/* Touch screens: filters, sort and header buttons are 44px targets. */}
       <style>{`@media (pointer: coarse) { .mb-sx .mb-nav-chip, .mb-sx .mb-nav-select, .mb-sx .mb-nav-btn { min-height: 44px; min-width: 44px; } }
         .mb-sx-ring circle:last-child { transition: stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1); }
-        @media (prefers-reduced-motion: reduce) { .mb-sx-ring circle:last-child { transition: none; } }`}</style>
-      {/* Header */}
-      <div style={{ padding: `${full ? 14 : 24}px ${pad}px 14px`, flexShrink: 0, background: t.bg }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+        /* Leaves quickly, returns a touch slower. Transform only, so the list never re-lays out. */
+        .mb-sx-controls { transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1); }
+        .mb-sx-controls--away { transform: translateY(calc(-100% - 1px)); transition-duration: 240ms; }
+        .mb-sx-find, .mb-sx-now { opacity: 0; transition: opacity 160ms ease, transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+        .mb-sx-find { transform: scale(0.9); pointer-events: none; }
+        .mb-sx-find--on, .mb-sx-now--on { opacity: 1; transform: none; pointer-events: auto; }
+        @media (prefers-reduced-motion: reduce) {
+          .mb-sx-ring circle:last-child, .mb-sx-controls { transition: none; }
+          .mb-sx-find, .mb-sx-now { transition: opacity 160ms ease; transform: none; }
+        }`}</style>
+      {/* Title bar: always visible. When the controls are away it also says
+          what's being listed and offers the search back. */}
+      <div style={{ padding: `${full ? 10 : 20}px ${pad}px 6px`, flexShrink: 0, background: t.bg, position: 'relative', zIndex: 2,
+        boxShadow: `0 1px 0 ${collapsed ? t.border : 'transparent'}`, transition: 'box-shadow 200ms ease' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
           {full && (
             <button type="button" className="mb-nav-btn" onClick={onClose} aria-label="Back"
               style={{ width: 38, height: 38, borderRadius: 16, border: 'none', background: 'transparent', color: t.text2,
@@ -91,13 +158,22 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
               <IconChevronLeft size={20} />
             </button>
           )}
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 8 }}>
             <h2 id="mb-explorer-title" style={{ margin: 0, fontSize: full ? FONT.size.xl : FONT.size.xl2, fontWeight: FONT.weight.bold,
               color: t.text, letterSpacing: -0.3, lineHeight: 1.2 }}>Systems</h2>
-            <div style={{ fontSize: FONT.size.sm, color: t.text4, marginTop: 3 }}>
-              {stats.length} systems · {entries.toLocaleString()} entries{due > 0 ? ` · ${due.toLocaleString()} due` : ''}
-            </div>
+            {!browsing && (
+              <span className={`mb-sx-now${collapsed ? ' mb-sx-now--on' : ''}`} aria-hidden={!collapsed} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap', fontSize: FONT.size.sm, color: t.text3 }}>
+                {[query.trim() && `“${query.trim()}”`, filter !== 'all' && EXPLORER_FILTERS.find(f => f.key === filter)?.label].filter(Boolean).join(' · ')}
+              </span>
+            )}
           </div>
+          <button type="button" className={`mb-nav-btn mb-sx-find${collapsed ? ' mb-sx-find--on' : ''}`} onClick={openSearch} aria-label="Search and filter systems"
+            aria-hidden={!collapsed} tabIndex={collapsed ? 0 : -1}
+            style={{ width: 40, height: 40, borderRadius: 16, border: 'none', background: 'transparent', color: t.text2, cursor: 'pointer', flexShrink: 0,
+              display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <IconSearch size={18} />
+          </button>
           {onManage && (
             <button type="button" className="mb-nav-btn" onClick={onManage} title="Add, rename, recolour, reorder or remove systems"
               style={{ minHeight: 40, padding: '0 14px', border: `1px solid ${t.borderStrong}`, background: t.surface, color: t.text2,
@@ -114,7 +190,16 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
             </button>
           )}
         </div>
+      </div>
 
+      <div ref={scrollRef} onScroll={onScroll} className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
+        padding: `0 ${pad}px ${pad}px`, scrollPaddingTop: controlsH + 6 }}>
+      {/* Sticky inside the list, so a swipe that starts here scrolls it too. */}
+      <div ref={controlsRef} className={`mb-sx-controls${collapsed ? ' mb-sx-controls--away' : ''}`} inert={collapsed ? '' : undefined}
+        style={{ position: 'sticky', top: 0, zIndex: 1, background: t.bg, margin: `0 -${pad}px 6px`, padding: `0 ${pad}px 14px` }}>
+        <div style={{ fontSize: FONT.size.sm, color: t.text3, marginBottom: 12, paddingLeft: full ? 40 : 0 }}>
+          {stats.length} systems · {entries.toLocaleString()} entries{due > 0 ? ` · ${due.toLocaleString()} due` : ''}
+        </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <label style={{ position: 'relative', flex: '1 1 240px', minWidth: 0 }}>
             <span className="mb-sr-only">Search systems</span>
@@ -163,7 +248,6 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
       </div>
 
       {/* Results */}
-      <div className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', padding: `6px ${pad}px ${pad}px` }}>
         <div ref={gridRef} onKeyDown={onGridKey}>
           {browsing && recent.length > 0 && (
             <section aria-label="Recently studied" style={{ marginBottom: 22 }}>

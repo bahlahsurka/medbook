@@ -1221,7 +1221,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     @media (max-width:520px) { .mb-rq-setrow { grid-template-columns:minmax(0,1fr); gap:${SPACE.sm}px; } }
 
     /* Segmented control: one sunken track, the chosen option a raised step. */
-    .mb-rq-seg { display:inline-flex; max-width:100%; overflow-x:auto; scrollbar-width:none; background:${rt.surfaceSunken};
+    .mb-rq-seg { display:inline-flex; max-width:100%; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; background:${rt.surfaceSunken};
       border-radius:999px; padding:3px; gap:2px; }
     .mb-rq-seg::-webkit-scrollbar { display:none; }
     .mb-rq-seg button { flex-shrink:0; height:36px; padding:0 ${SPACE.lg}px; border:none; border-radius:999px; background:transparent;

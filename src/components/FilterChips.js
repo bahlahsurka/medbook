@@ -30,7 +30,7 @@ export default function FilterChips({ t, difficultyFilter, setDifficultyFilter, 
   });
   return (
     <div role="group" aria-label="Filter entries" className="mb-fchips mb-pill-track" style={{display:'flex',gap:6,alignItems:'center',
-        flexWrap:'nowrap', overflowX:'auto', paddingBlock:6, marginBlock:-6,
+        flexWrap:'nowrap', overflowX:'auto', overflowY:'hidden', paddingBlock:6, marginBlock:-6,
         opacity:disabled?0.45:1, pointerEvents:disabled?'none':'auto',
         transition:`opacity ${MOTION.fast} ${MOTION.ease}`}}>
       <style>{`

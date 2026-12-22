@@ -20,6 +20,7 @@ export default function PillSlider({ style, className = '', memoryKey }) {
     const track = el && el.parentElement;
     if (!track) return undefined;
     let first = true;
+    let last = null;
     const place = () => {
       const on = track.querySelector(ACTIVE);
       if (!on || !on.offsetWidth) { el.style.opacity = '0'; return; }
@@ -38,6 +39,14 @@ export default function PillSlider({ style, className = '', memoryKey }) {
         first = false;
       }
       set(next);
+      // In a row that scrolls sideways, bring a newly chosen option fully into view.
+      if (last && last !== on && track.scrollWidth > track.clientWidth) {
+        const gap = 24, left = next.x - gap, right = next.x + next.w + gap;
+        const to = left < track.scrollLeft ? left : right > track.scrollLeft + track.clientWidth ? right - track.clientWidth : null;
+        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (to !== null) track.scrollTo?.({ left: to, behavior: still ? 'auto' : 'smooth' });
+      }
+      last = on;
       if (memoryKey) LAST.set(memoryKey, next);
     };
     place();
