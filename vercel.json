@@ -18,6 +18,9 @@
     },
     "api/classify-system-icon.mjs": {
       "maxDuration": 30
+    },
+    "api/delete-account.mjs": {
+      "maxDuration": 300
     }
   },
   "rewrites": [

@@ -3,7 +3,7 @@
 // The collapsed navigation: a slim, always-present rail (windows 640px and
 // wider). Not a squeezed copy of the expanded panel. It holds:
 //   - the menu button (opens the full navigation),
-//   - the five main destinations, each an icon with a short label,
+//   - the main destinations, each an icon with a short label,
 //   - Systems (opens the Systems Explorer) and the up-to-three recently
 //     studied systems as colour monograms, one tap from their notes,
 //   - theme and account controls at the foot.
@@ -159,7 +159,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
       <AccountMenu t={t} open={!!account} anchor={account} placement="right" user={user} entryCount={entryCount}
         themeItem={tiny ? { isDark, onToggle: toggleTheme } : null}
         onClose={(refocus) => { setAccount(null); if (refocus) accountBtn.current?.focus(); }}
-        onManageSystems={onManageSystems} onExport={onExport} onImport={onImport} onLogout={onLogout} />
+        onProfile={() => onNavigate('profile')} onManageSystems={onManageSystems} onExport={onExport} onImport={onImport} onLogout={onLogout} />
     </div>
   );
 }

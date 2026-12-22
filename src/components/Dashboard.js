@@ -8,6 +8,7 @@ import { ensureDarkContrastFloor, softBarFill } from '../lib/colorContrast';
 import { SYS_COLOR } from '../lib/constants';
 import { IconPlus, IconChart, IconChevronDown, IconChevronRight } from '../lib/icons';
 import { CountUp } from '../lib/motion';
+import Greeting from './profile/Greeting';
 
 // ─── Dashboard ───────────────────────────────────────────────────────────
 //
@@ -316,7 +317,7 @@ function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
 }
 
 export default function Dashboard({ entries, userSystems, userId, onOpenEntry, onNavigateSystem,
-  onReviewSystem, onStartReview, onAddEntry }) {
+  onReviewSystem, onStartReview, onAddEntry, user, onCompleteProfile }) {
   const { t, isDark } = useTheme();
 
   // Today's reviews and study time, from review_log (lib/syllabusProgress.js
@@ -366,7 +367,9 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
   // Brand-new account: nothing to summarise yet.
   if (model.overall.total === 0) {
     return (
-      <div style={{ maxWidth: 520, margin: '0 auto', textAlign: 'center', paddingTop: '12vh' }}>
+      <>
+      <div style={{ maxWidth: 1200, margin: '0 auto', display: 'grid', gap: SPACE.lg }}><Greeting user={user} onCompleteProfile={onCompleteProfile} /></div>
+      <div style={{ maxWidth: 520, margin: '0 auto', textAlign: 'center', paddingTop: '10vh' }}>
         <style>{`
           .mb-dash-cta { transition: filter ${MOTION.fast} ${MOTION.ease}, transform ${MOTION.fast} ${MOTION.ease}; }
           .mb-dash-cta:hover { filter: brightness(1.06); }
@@ -389,6 +392,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           <IconPlus size={16} /> Add your first entry
         </button>
       </div>
+      </>
     );
   }
 
@@ -536,6 +540,8 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           ${isDark ? 'filter: brightness(0.9) contrast(0.95);' : ''} }
       `}</style>
 
+      <Greeting user={user} onCompleteProfile={onCompleteProfile} />
+
       {/* 1. Today */}
       <section className="mb-db-card mb-db-today mb-rise" aria-label="Today">
         <DueNow t={t} forecast={forecast} dueSystems={model.dueSystems} oldestDays={model.oldestDays}
@@ -559,9 +565,9 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
             note={loading ? 'Loading' : dailyActivity.reviewedActionsToday === 1 ? 'rating recorded' : 'ratings recorded'} />
         )}
         {showToday && (
-          <Figure t={t} label="Study time today"
+          <Figure t={t} label="Review time today"
             value={loading ? '–' : formatTimeSpent(dailyActivity.timeSpentTodaySeconds)}
-            note="active review time" />
+            note="rating entries" />
         )}
         <Figure t={t} label="Added this week" value={<CountUp value={model.added} delay={260} />}
           note={model.added === 1 ? 'new entry' : 'new entries'} />

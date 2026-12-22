@@ -8,7 +8,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RADIUS, FONT, MOTION, Z } from '../../lib/theme';
-import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout, IconPause } from '../../lib/icons';
+import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout, IconPause, IconUser } from '../../lib/icons';
+import { useProfile, displayName, initials } from '../../lib/profile';
 import { useReduceAnimations, setReduceAnimations } from '../../lib/motionPrefs';
 import { softBarFill } from '../../lib/colorContrast';
 
@@ -171,13 +172,16 @@ export function ThemeGlyph({ isDark, size = 17 }) {
   );
 }
 
-export function Avatar({ t, user, size = 32 }) {
-  const name = user?.email?.split('@')[0] || '';
+// The user's photo, or their initials.
+export function Avatar({ t, user, size = 32, tinted = false }) {
+  const { profile, avatarUrl } = useProfile();
+  const box = { width: size, height: size, borderRadius: size, flexShrink: 0 };
+  if (avatarUrl) return <img src={avatarUrl} alt="" aria-hidden style={{ ...box, objectFit: 'cover', display: 'inline-block' }} />;
   return (
-    <span aria-hidden style={{ width: size, height: size, borderRadius: size, flexShrink: 0, display: 'inline-flex',
-      alignItems: 'center', justifyContent: 'center', background: t.surface3, color: t.text2,
-      fontSize: Math.round(size * 0.42), fontWeight: 700, fontFamily: 'Inter,sans-serif', textTransform: 'uppercase' }}>
-      {name.charAt(0) || '·'}
+    <span aria-hidden style={{ ...box, display: 'inline-flex',
+      alignItems: 'center', justifyContent: 'center', background: tinted ? t.navActiveBg : t.surface3, color: tinted ? t.navActiveText : t.text2,
+      fontSize: Math.round(size * 0.38), fontWeight: 600, fontFamily: 'Inter,sans-serif' }}>
+      {initials(displayName(profile, user), user?.email)}
     </span>
   );
 }
@@ -187,9 +191,10 @@ export function Avatar({ t, user, size = 32 }) {
 // `anchor` is the trigger's DOMRect; placement 'right' (from the rail) or
 // 'up' (from the panel's footer).
 export function AccountMenu({ t, open, anchor, placement = 'right', user, entryCount, onClose,
-  onManageSystems, onExport, onImport, onLogout, themeItem }) {
+  onProfile, onManageSystems, onExport, onImport, onLogout, themeItem }) {
   const ref = useRef(null);
   const reduceAnim = useReduceAnimations();
+  const { profile } = useProfile();
   useEffect(() => {
     if (!open) return undefined;
     const first = ref.current?.querySelector('[role="menuitem"]');
@@ -218,7 +223,7 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
   const pos = placement === 'right'
     ? { left: Math.min(anchor.right + 10, vw - width - 8), bottom: Math.max(8, vh - anchor.bottom) }
     : { left: Math.max(8, Math.min(anchor.left, vw - width - 8)), bottom: Math.max(8, vh - anchor.top + 8) };
-  const name = user?.email?.split('@')[0] || 'Account';
+  const name = displayName(profile, user) || user?.email?.split('@')[0] || 'Account';
   const run = (fn) => () => { onClose(false); fn?.(); };
   const item = (Icon, label, fn, danger) => (
     <button type="button" role="menuitem" className={`mb-nav-menuitem${danger ? ' mb-nav-menuitem--danger' : ''}`} onClick={run(fn)}
@@ -242,6 +247,7 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
         </div>
       </div>
       <div style={{ height: 1, background: t.border, margin: '0 6px 4px' }} />
+      {item(IconUser, 'Profile', onProfile)}
       {item(IconSettings, 'Manage systems', onManageSystems)}
       {item(IconDownload, 'Export data', onExport)}
       {item(IconUpload, 'Import data', onImport)}

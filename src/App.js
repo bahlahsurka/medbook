@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspens
 import { supabase } from './lib/supabase';
 import { fetchAllEntries } from './lib/entriesApi';
 import { loadSystems, saveSystems, cachedSystems, DEFAULT_SYSTEMS } from './lib/systems';
+import { useProfile, loadProfile } from './lib/profile';
 import { pendingNames, classifyNames, applyIcons } from './lib/systemIcons/classifySystems';
 import { SYS_COLOR } from './lib/constants';
 import { useScrollRestore } from './lib/useScrollRestore';
@@ -25,6 +26,8 @@ import AddEntry from './components/AddEntry';
 import DetailView from './components/DetailView';
 import Dashboard from './components/Dashboard';
 import Insights from './components/Insights';
+import ProfilePage from './components/profile/ProfilePage';
+import ProfileOnboarding from './components/profile/ProfileOnboarding';
 import ManageSystems from './components/ManageSystems';
 import ReviewQueue from './components/ReviewQueue';
 import FlashCards from './components/FlashCards';
@@ -167,6 +170,11 @@ export default function App() {
   const [systemsSynced, setSysSynced] = useState(false);
   const [showManage, setManage]       = useState(false);
   const [showOnboard, setOnboard]     = useState(false);
+  // Profile onboarding: 'new' (first run, with suggested systems) or 'existing'.
+  const [profileSetup, setProfileSetup] = useState('');
+  const [entriesLoaded, setEntriesLoaded] = useState(false);
+  const [noSavedSystems, setNoSavedSystems] = useState(false);
+  const { status: profileStatus, profile } = useProfile();
   const [showQuickAdd, setQuickAdd]   = useState(false);
   const [showSysReview, setSysReview] = useState(false);
   const [selected2, setSelected2]     = useState(new Set());
@@ -339,6 +347,7 @@ export default function App() {
       loadSystems(userId).then(sys => {
         if (cancelled) return;
         setUS(sys); setSysLoaded(true); setSysSynced(true);
+        setNoSavedSystems(sys === DEFAULT_SYSTEMS); // no row yet: nothing of the user's own to protect
         window.removeEventListener('online', attempt);
         if (!localStorage.getItem(ONBOARD_KEY)) setOnboard(true);
       }).catch(() => {
@@ -375,7 +384,7 @@ export default function App() {
         if (!g[e.system]) g[e.system] = [];
         g[e.system].push(e);
       });
-      setEntries(g);
+      setEntries(g); setEntriesLoaded(true);
     } catch(e) { setFetchErr(e.message || 'Could not load entries'); }
     setFetching(false);
   }, []);
@@ -383,6 +392,19 @@ export default function App() {
   useEffect(() => {
     if (userId && systemsLoaded) loadEntries(userId, userSystems);
   }, [userId, systemsLoaded]);
+
+  // Profile (private, lib/profile.js) and first-run questions. A NEW user is
+  // one we're sure about: the account is days old, everything loaded, and
+  // there's no profile, no saved systems and no entries. Anyone else is asked
+  // by the Dashboard's dismissible card instead.
+  useEffect(() => { loadProfile(userId || null); setEntriesLoaded(false); }, [userId]);
+  const userSince = session?.user?.created_at;
+  useEffect(() => {
+    if (profileStatus !== 'ready' || profile || !systemsSynced || !noSavedSystems || !entriesLoaded || route.view === 'share') return;
+    if (Date.now() - new Date(userSince).getTime() > 7 * 86400000) return;
+    if (Object.values(entries).some(l => l.length)) return;
+    setProfileSetup(s => s || 'new');
+  }, [profileStatus, profile, systemsSynced, noSavedSystems, entriesLoaded, entries, userSince, route.view]);
 
   const showToast = useCallback((msg, type = 'ok') => {
     // `id` gives each toast a distinct key so the enter animation replays
@@ -1007,7 +1029,12 @@ export default function App() {
         </div>
       )}
 
-      {showOnboard && <Onboarding onDone={()=>{localStorage.setItem(ONBOARD_KEY,'1');setOnboard(false);}} />}
+      {profileSetup && (
+        <ProfileOnboarding user={session.user} isNew={profileSetup === 'new'} onDone={() => { localStorage.setItem(ONBOARD_KEY, '1'); setProfileSetup(''); }}
+          onSystems={list => { if (!list) return; setUS(list); setNoSavedSystems(false); setLastSystem(list[0].name); }} />
+      )}
+      {/* The older tour only runs where profiles aren't set up. */}
+      {showOnboard && profileStatus === 'unavailable' && <Onboarding onDone={()=>{localStorage.setItem(ONBOARD_KEY,'1');setOnboard(false);}} />}
       {showManage  && <ManageSystems systems={userSystems} synced={systemsSynced} onPersist={persistSystems} onClose={()=>setManage(false)} userId={session.user.id} />}
       {showQuickAdd && <QuickAdd userId={session.user.id} activeSystem={activeSystem} userSystems={userSystems} color={color} onSaved={onSaved} onClose={()=>setQuickAdd(false)} />}
       {shareToken && <SharedEntryModal token={shareToken} userId={session.user.id} userSystems={userSystems}
@@ -1093,6 +1120,7 @@ export default function App() {
           {view==='review' && <span className="mb-portal-header-label" style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Review Queue</span>}
           {view==='cards'  && <span className="mb-portal-header-label" style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Flashcards</span>}
           {view==='insights' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Insights</span>}
+          {view==='profile' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Profile</span>}
           {['list','add','detail'].includes(view) && (
             <>
               <div style={{width:7,height:7,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
@@ -1239,6 +1267,7 @@ export default function App() {
               {view==='cards'  && <FlashCards userId={session.user.id} userSystems={userSystems} />}
               {view==='stats'  && (
                 <Dashboard entries={entries} userSystems={userSystems} userId={session.user.id}
+                  user={session.user} onCompleteProfile={()=>setProfileSetup('existing')}
                   onOpenEntry={openEntry}
                   onNavigateSystem={sys=>navigate(sys,'list')}
                   onReviewSystem={reviewSystem}
@@ -1251,6 +1280,12 @@ export default function App() {
                 <Insights entries={entries} userSystems={userSystems} userId={session.user.id}
                   onNavigateSystem={sys=>navigate(sys,'list')}
                   onReviewSystem={reviewSystem} />
+              )}
+
+              {view==='profile' && (
+                <ProfilePage user={session.user} entries={entries} userSystems={userSystems}
+                  onInsights={()=>switchView('insights')} onOpenSystem={sys=>navigate(sys,'list')}
+                  onAddEntry={()=>switchView('add')} onNotify={showToast} />
               )}
 
               {view==='add' && (

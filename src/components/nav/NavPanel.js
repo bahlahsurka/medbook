@@ -10,6 +10,7 @@ import { FONT, MOTION } from '../../lib/theme';
 import { timeAgo } from '../../lib/timeAgo';
 import { IconPulse, IconX, IconPin, IconSearch, IconLayers, IconSettings, IconChevronDown, IconMoreVertical } from '../../lib/icons';
 import { systemMatches, systemStatus, progressPct, recentSystems } from '../../lib/navSystems';
+import { useProfile, displayName } from '../../lib/profile';
 import { NAV_ITEMS } from './navItems';
 import { DuePill, ProgressBar, CompletedMark, ThemeGlyph, Avatar, AccountMenu } from './navParts';
 import ClearInputButton from '../ClearInputButton';
@@ -28,7 +29,8 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
   const recent = useMemo(() => recentSystems(stats, 3), [stats]);
   const matches = useMemo(() => (query.trim() ? stats.filter(s => systemMatches(s.name, query)) : null), [stats, query]);
   const collapseEmpty = withEntries.length > 0 && empty.length > 2;
-  const username = user?.email?.split('@')[0] || 'Account';
+  const { profile } = useProfile();
+  const username = displayName(profile, user) || user?.email?.split('@')[0] || 'Account';
 
   const focusFirstRow = () => listRef.current?.querySelector('.mb-nav-row')?.focus();
   const onSearchKey = (e) => {
@@ -207,7 +209,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
 
       <AccountMenu t={t} open={!!account} anchor={account} placement="up" user={user} entryCount={entryCount}
         onClose={(refocus) => { setAccount(null); if (refocus) accountBtn.current?.focus(); }}
-        onManageSystems={onManageSystems} onExport={onExport} onImport={onImport} onLogout={onLogout} />
+        onProfile={() => onNavigate('profile')} onManageSystems={onManageSystems} onExport={onExport} onImport={onImport} onLogout={onLogout} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useTheme, SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { CountUp } from '../lib/motion';
 import { computeSystemStats } from '../lib/systemStats';
 import { timeAgo } from '../lib/timeAgo';
+import { fetchRatings, retentionPct, retentionBySystem, bestAndWorst } from '../lib/retention';
 import { IconChevronRight } from '../lib/icons';
 
 // ============================================================================
@@ -147,12 +148,7 @@ function useInsightsData(userId) {
         setStudySessions(data || []);
       });
 
-    const sinceReview = new Date(Date.now() - 14 * 86400000).toISOString();
-    fetchAllRows((from, to) =>
-      supabase.from('review_log').select('rating,system,reviewed_at')
-        .eq('user_id', userId).gte('reviewed_at', sinceReview).is('undone_at', null)
-        .order('reviewed_at', { ascending: true }).order('id', { ascending: true }).range(from, to)
-    ).then(({ data, error }) => {
+    fetchRatings(userId, 14).then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
           if (process.env.NODE_ENV !== 'production') {
@@ -398,26 +394,16 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
     const now = new Date();
     const weekAgo = new Date(now.getTime() - 7 * 86400000);
     const twoWeeksAgo = new Date(now.getTime() - 14 * 86400000);
-    const scoreOf = (rows) => {
-      if (rows.length === 0) return null;
-      const good = rows.filter(r => r.rating === 'good' || r.rating === 'easy').length;
-      return Math.round((good / rows.length) * 100);
-    };
     const thisWeek = reviewLogs.filter(r => new Date(r.reviewed_at) >= weekAgo);
     const lastWeek = reviewLogs.filter(r => { const d = new Date(r.reviewed_at); return d >= twoWeeksAgo && d < weekAgo; });
-    const pct = scoreOf(thisWeek);
-    const lastPct = scoreOf(lastWeek);
+    const pct = retentionPct(thisWeek);
+    const lastPct = retentionPct(lastWeek);
     const wowPct = (pct != null && lastPct != null) ? pct - lastPct : null;
 
     // Per-system retention over the same window, real — used by Needs
     // Attention below and for the best/worst caption. A system with no
     // logged ratings in the window shows no number rather than a guess.
-    const bySystem = {};
-    thisWeek.forEach(r => {
-      if (!bySystem[r.system]) bySystem[r.system] = [];
-      bySystem[r.system].push(r);
-    });
-    Object.keys(bySystem).forEach(sys => { bySystem[sys] = scoreOf(bySystem[sys]); });
+    const bySystem = retentionBySystem(thisWeek);
 
     return { real:true, pct, wowPct, bySystem, hasAnyData: thisWeek.length > 0 };
   }, [reviewLogs]);
@@ -431,12 +417,7 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
   // rather than displayed.
   const retentionSpread = useMemo(() => {
     if (!retention.real || !retention.bySystem) return null;
-    const scored = Object.entries(retention.bySystem).filter(([, v]) => v != null);
-    if (scored.length < 2) return null;
-    scored.sort((a, b) => b[1] - a[1]);
-    const best = scored[0], worst = scored[scored.length - 1];
-    if (best[1] === worst[1]) return null;
-    return { best, worst };
+    return bestAndWorst(retention.bySystem);
   }, [retention]);
 
   // ── Review consistency — real, derived from last_reviewed across entries ──
