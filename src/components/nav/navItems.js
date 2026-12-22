@@ -1,4 +1,4 @@
-// components/nav/navItems.js — the app's five main destinations (view ids
+// components/nav/navItems.js — the app's main destinations (view ids
 // are App.js's own; behaviour is unchanged). `short` is the rail label.
 import { IconSearch, IconRepeat, IconCards, IconChart, IconTrendUp } from '../../lib/icons';
 

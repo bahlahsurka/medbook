@@ -6,7 +6,8 @@
 // counts, due numbers and review progress. Each tile carries the system's
 // monogram inside a ring that fills with review progress. Opens beside the rail on wider
 // windows and full screen on phones. Choosing a system opens its notes.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import PillSlider from '../PillSlider';
 import { FONT, MOTION } from '../../lib/theme';
 import { timeAgo } from '../../lib/timeAgo';
@@ -19,6 +20,64 @@ import ClearInputButton from '../ClearInputButton';
 
 const SORT_KEY = 'mb.nav.explorerSort';
 
+// The search, sort and filters are the top of the list, so scrolling down
+// carries them away with the content: attached to the finger, no gap.
+// Further down, scrolling up slides them in over the cards ("shown") and
+// scrolling down slides them out again ("leaving"), after which they're back
+// in their own place ("flow"). They only ever slide where there are cards
+// behind them; closer to the top than their own height, they'd uncover the
+// empty space they came from.
+const TRAVEL_DOWN = 24, TRAVEL_UP = 32;
+function useCollapsingControls(scrollRef, controlsRef) {
+  const [mode, setMode] = useState('flow');
+  const [past, setPast] = useState(false); // scrolled beyond the search field
+  const mark = useRef({ last: 0, turn: 0, down: false });
+  const collapsed = mode === 'leaving' || (mode === 'flow' && past);
+
+  // Transforms are set here, not in render, so a change of direction mid-slide
+  // turns around from wherever the block is.
+  const prev = useRef('flow');
+  useLayoutEffect(() => {
+    const el = controlsRef.current, from = prev.current;
+    prev.current = mode;
+    if (mode === from) return;
+    if (mode === 'leaving') { el.style.transform = 'translateY(-100%)'; return; }
+    if (mode === 'flow' || from === 'flow') {
+      el.style.transition = 'none';
+      el.style.transform = mode === 'flow' ? '' : `translateY(${-Math.min(mark.current.last, el.offsetHeight)}px)`;
+      el.getBoundingClientRect(); // commit the starting point
+      el.style.transition = '';
+    }
+    if (mode === 'shown') el.style.transform = 'translateY(0)';
+  }, [mode, controlsRef]);
+
+  const onScroll = () => {
+    const el = scrollRef.current, h = controlsRef.current.offsetHeight;
+    const y = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight)); // ignores iOS's bounce
+    const m = mark.current;
+    if (y === m.last) return;
+    const down = y > m.last;
+    if (down !== m.down) { m.down = down; m.turn = m.last; } // a wobble shouldn't toggle it
+    m.last = y;
+    setPast(y > h / 2);
+    if (y === 0 || (mode === 'leaving' && y < h)) setMode('flow');
+    else if (y >= h && down && mode === 'shown' && y - m.turn > TRAVEL_DOWN) {
+      setMode(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'flow' : 'leaving');
+    } else if (y >= h && !down && mode !== 'shown' && m.turn - y > TRAVEL_UP) setMode('shown');
+    // Scrolling the results also puts the phone's keyboard away.
+    if (down && y >= h && controlsRef.current.contains(document.activeElement) && y - m.turn > TRAVEL_DOWN) document.activeElement.blur();
+  };
+  const reset = () => { // a new search, filter or sort starts from the top
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    mark.current = { last: 0, turn: 0, down: false };
+    setPast(false);
+    setMode('flow');
+  };
+  const expand = () => { mark.current.turn = mark.current.last; mark.current.down = false; setMode('shown'); };
+  const onTransitionEnd = (e) => { if (e.target === controlsRef.current && mode === 'leaving') setMode('flow'); };
+  return { mode, collapsed, onScroll, onTransitionEnd, reset, expand };
+}
+
 export default function SystemsExplorer({ t, isDark, full, width, initialQuery = '', stats, activeSystem, inSystem,
   onOpenSystem, onClose, onManage, autoFocusSearch, sheetRef }) {
   const [query, setQuery] = useState(initialQuery);
@@ -29,6 +88,29 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
   const setSort = (v) => { setSortState(v); try { localStorage.setItem(SORT_KEY, v); } catch { /* unavailable */ } };
   const searchRef = useRef(null);
   const gridRef = useRef(null);
+  const scrollRef = useRef(null);
+  const controlsRef = useRef(null);
+  const [controlsH, setControlsH] = useState(0);
+  const { mode, collapsed, onScroll, onTransitionEnd, reset, expand } = useCollapsingControls(scrollRef, controlsRef);
+  useLayoutEffect(() => {
+    const el = controlsRef.current;
+    const read = () => setControlsH(el.offsetHeight);
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Any change to what's listed: back to the top with the controls open.
+  const listed = useRef(null);
+  useEffect(() => {
+    const key = `${query}|${filter}|${sort}`;
+    if (listed.current !== null && listed.current !== key) reset();
+    listed.current = key;
+  });
+  // Flushed, so the field is on screen when focused, and focused inside the
+  // tap itself, which is the only time a phone opens its keyboard.
+  const openSearch = () => { flushSync(expand); searchRef.current?.focus({ preventScroll: true }); };
 
   useEffect(() => {
     if (autoFocusSearch) searchRef.current?.focus({ preventScroll: true });
@@ -80,10 +162,20 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
       {/* Touch screens: filters, sort and header buttons are 44px targets. */}
       <style>{`@media (pointer: coarse) { .mb-sx .mb-nav-chip, .mb-sx .mb-nav-select, .mb-sx .mb-nav-btn { min-height: 44px; min-width: 44px; } }
         .mb-sx-ring circle:last-child { transition: stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1); }
-        @media (prefers-reduced-motion: reduce) { .mb-sx-ring circle:last-child { transition: none; } }`}</style>
-      {/* Header */}
-      <div style={{ padding: `${full ? 14 : 24}px ${pad}px 14px`, flexShrink: 0, background: t.bg }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+        /* Transform only, so the list never re-lays out. */
+        .mb-sx-controls { transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }
+        .mb-sx-find, .mb-sx-now { opacity: 0; transition: opacity 160ms ease, transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+        .mb-sx-find { transform: scale(0.9); pointer-events: none; }
+        .mb-sx-find--on, .mb-sx-now--on { opacity: 1; transform: none; pointer-events: auto; }
+        @media (prefers-reduced-motion: reduce) {
+          .mb-sx-ring circle:last-child, .mb-sx-controls { transition: none; }
+          .mb-sx-find, .mb-sx-now { transition: opacity 160ms ease; transform: none; }
+        }`}</style>
+      {/* Title bar: always visible. When the controls are away it also says
+          what's being listed and offers the search back. */}
+      <div style={{ padding: `${full ? 10 : 20}px ${pad}px 6px`, flexShrink: 0, background: t.bg, position: 'relative', zIndex: 2,
+        boxShadow: `0 1px 0 ${collapsed ? t.border : 'transparent'}`, transition: 'box-shadow 200ms ease' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
           {full && (
             <button type="button" className="mb-nav-btn" onClick={onClose} aria-label="Back"
               style={{ width: 38, height: 38, borderRadius: 16, border: 'none', background: 'transparent', color: t.text2,
@@ -91,13 +183,22 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
               <IconChevronLeft size={20} />
             </button>
           )}
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 8 }}>
             <h2 id="mb-explorer-title" style={{ margin: 0, fontSize: full ? FONT.size.xl : FONT.size.xl2, fontWeight: FONT.weight.bold,
               color: t.text, letterSpacing: -0.3, lineHeight: 1.2 }}>Systems</h2>
-            <div style={{ fontSize: FONT.size.sm, color: t.text4, marginTop: 3 }}>
-              {stats.length} systems · {entries.toLocaleString()} entries{due > 0 ? ` · ${due.toLocaleString()} due` : ''}
-            </div>
+            {!browsing && (
+              <span className={`mb-sx-now${collapsed ? ' mb-sx-now--on' : ''}`} aria-hidden={!collapsed} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap', fontSize: FONT.size.sm, color: t.text3 }}>
+                {[query.trim() && `“${query.trim()}”`, filter !== 'all' && EXPLORER_FILTERS.find(f => f.key === filter)?.label].filter(Boolean).join(' · ')}
+              </span>
+            )}
           </div>
+          <button type="button" className={`mb-nav-btn mb-sx-find${collapsed ? ' mb-sx-find--on' : ''}`} onClick={openSearch} aria-label="Search and filter systems"
+            aria-hidden={!collapsed} tabIndex={collapsed ? 0 : -1}
+            style={{ width: 40, height: 40, borderRadius: 16, border: 'none', background: 'transparent', color: t.text2, cursor: 'pointer', flexShrink: 0,
+              display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <IconSearch size={18} />
+          </button>
           {onManage && (
             <button type="button" className="mb-nav-btn" onClick={onManage} title="Add, rename, recolour, reorder or remove systems"
               style={{ minHeight: 40, padding: '0 14px', border: `1px solid ${t.borderStrong}`, background: t.surface, color: t.text2,
@@ -114,7 +215,15 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
             </button>
           )}
         </div>
+      </div>
 
+      <div ref={scrollRef} onScroll={onScroll} className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
+        padding: `0 ${pad}px ${pad}px`, scrollPaddingTop: controlsH + 6 }}>
+      <div ref={controlsRef} className="mb-sx-controls" onTransitionEnd={onTransitionEnd}
+        style={{ position: mode === 'flow' ? 'relative' : 'sticky', top: 0, zIndex: 1, background: t.bg, margin: `0 -${pad}px 6px`, padding: `0 ${pad}px 14px` }}>
+        <div style={{ fontSize: FONT.size.sm, color: t.text3, marginBottom: 12, paddingLeft: full ? 40 : 0 }}>
+          {stats.length} systems · {entries.toLocaleString()} entries{due > 0 ? ` · ${due.toLocaleString()} due` : ''}
+        </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <label style={{ position: 'relative', flex: '1 1 240px', minWidth: 0 }}>
             <span className="mb-sr-only">Search systems</span>
@@ -163,7 +272,6 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
       </div>
 
       {/* Results */}
-      <div className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', padding: `6px ${pad}px ${pad}px` }}>
         <div ref={gridRef} onKeyDown={onGridKey}>
           {browsing && recent.length > 0 && (
             <section aria-label="Recently studied" style={{ marginBottom: 22 }}>

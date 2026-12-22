@@ -43,9 +43,10 @@ create policy "User image upload"
   on storage.objects for insert
   with check (bucket_id = 'entry-images' and auth.uid()::text = (storage.foldername(name))[1]);
 
-create policy "Public image read"
-  on storage.objects for select
-  using (bucket_id = 'entry-images');
+-- Owner-only LISTING. Images still open by exact link (public bucket).
+create policy "Users list own images"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'entry-images' and auth.uid()::text = (storage.foldername(name))[1]);
 
 create policy "User image delete"
   on storage.objects for delete

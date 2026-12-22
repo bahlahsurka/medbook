@@ -1286,7 +1286,7 @@ function AreaTabs({ t, area, setArea, onSettings }) {
     <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:18, flexWrap:'wrap' }}>
     <div className="mb-area-tabs mb-pill-track" style={{ display:'flex', gap:4, background:t.surface2,
       border:`1px solid ${t.border}`, borderRadius:RADIUS.md, padding:3, width:'fit-content', maxWidth:'100%',
-      overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
+      overflowX:'auto', overflowY:'hidden', WebkitOverflowScrolling:'touch' }}>
       <style>{`
         @media (max-width: 480px) {
           .mb-area-tabs button { padding: 7px 11px !important; font-size: 12.5px !important; white-space: nowrap; }

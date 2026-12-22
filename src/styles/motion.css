@@ -158,15 +158,17 @@ html body :is(.mb-nav-card, .mb-db-entry, .mb-fc-folder, .mb-syl-row, .mb-sh-car
 .mb-e-fc           { animation: mb-rise var(--mb-enter) var(--mb-out) 260ms backwards; }
 
 /* Sliding pill: the selected background glides between options
-   (see components/PillSlider.js). */
+   (see components/PillSlider.js). It sits BEHIND the options (z-index -1,
+   contained by the track's isolation), and has no will-change: as a
+   permanent GPU layer in front of the row's own surface, iPhone Safari
+   could paint it over the label of the chosen option. */
 .mb-pill-track { position: relative; isolation: isolate; }
-.mb-pill-track > :not(.mb-pill-slider) { position: relative; z-index: 1; }
+.mb-pill-track > :not(.mb-pill-slider) { position: relative; }
 .mb-pill-track > [aria-pressed="true"]:not([data-pill-skip]) {
   background: transparent !important; box-shadow: none !important; border-color: transparent !important;
 }
 .mb-pill-slider {
-  position: absolute; top: 0; left: 0; z-index: 0; box-sizing: border-box; pointer-events: none;
-  will-change: transform;
+  position: absolute; top: 0; left: 0; z-index: -1; box-sizing: border-box; pointer-events: none;
   transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1), width 340ms cubic-bezier(0.32, 0.72, 0, 1),
     height 340ms cubic-bezier(0.32, 0.72, 0, 1), background-color 340ms ease, opacity 160ms ease;
 }

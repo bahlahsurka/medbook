@@ -98,6 +98,18 @@ export class R2Provider {
       }));
     }
   }
+
+  /** Every object under a prefix (account deletion). */
+  async deletePrefix(prefix) {
+    const client = await this._getClient();
+    const { ListObjectsV2Command } = await import('@aws-sdk/client-s3');
+    let token;
+    do {
+      const page = await client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }));
+      await this.delete((page.Contents || []).map(o => o.Key));
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+  }
 }
 
 /**

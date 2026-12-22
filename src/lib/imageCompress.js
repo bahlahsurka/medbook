@@ -61,6 +61,28 @@ export async function compressImage(file, {
   }
 }
 
+/**
+ * A profile photo: centre-cropped square, at most `size` px, always
+ * re-encoded as JPEG (so no camera or location data survives). Unlike
+ * compressImage this throws when the file can't be read: a photo must never
+ * be uploaded at its original size.
+ */
+export async function squarePhoto(file, size = 384) {
+  let bitmap;
+  try { bitmap = await loadBitmap(file); }
+  catch { throw new Error('That file could not be read as a photo. Try a JPG or PNG.'); }
+  const side = Math.min(bitmap.width, bitmap.height), out = Math.min(size, side);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = out;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out, out); // transparent PNGs
+  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, out, out);
+  closeBitmap(bitmap);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+  if (!blob) throw new Error('That photo could not be processed. Try another one.');
+  return blob;
+}
+
 async function loadBitmap(file) {
   if (typeof createImageBitmap === 'function') return createImageBitmap(file);
   // Safari-era fallback: an <img> + its natural dimensions, close() is a no-op.

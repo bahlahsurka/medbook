@@ -11,6 +11,7 @@
 //   /search                   Global search
 //   /review                   Review Queue
 //   /insights                 Insights
+//   /profile                  Profile
 //   /systems                  Dashboard with the Systems Explorer open
 //   /system/:name             a system's entries
 //   /system/:name/add         Add entry, filed under that system
@@ -47,6 +48,7 @@ export function parseAppPath(pathname) {
     case 'search':     return rest.length ? { view: 'unknown' } : { view: 'search' };
     case 'review':     return rest.length ? { view: 'unknown' } : { view: 'review' };
     case 'insights':   return rest.length ? { view: 'unknown' } : { view: 'insights' };
+    case 'profile':    return rest.length ? { view: 'unknown' } : { view: 'profile' };
     case 'systems':    return rest.length ? { view: 'unknown' } : { view: 'stats', explorer: true };
     case 'system':
       if (rest.length === 1) return { view: 'list', system: rest[0] };
@@ -118,6 +120,7 @@ export const paths = {
   search: () => '/search',
   review: () => '/review',
   insights: () => '/insights',
+  profile: () => '/profile',
   systems: () => '/systems',
   system: (name) => `/system/${enc(name)}`,
   addEntry: (name) => `/system/${enc(name)}/add`,
@@ -146,6 +149,7 @@ export function pathForView(view, { system } = {}) {
     case 'search': return paths.search();
     case 'review': return paths.review();
     case 'insights': return paths.insights();
+    case 'profile': return paths.profile();
     case 'cards': return paths.cards.home();
     case 'list': return system ? paths.system(system) : paths.dashboard();
     case 'add': return system ? paths.addEntry(system) : paths.dashboard();
