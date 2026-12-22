@@ -199,10 +199,18 @@ export default function PatternBackdrop({ name, tint, isDark, running, heroRef }
     hero.querySelectorAll('[data-bd-text],[data-bd-focus]').forEach(el => ro.observe(el));
     relayout();
 
-    const onLost = (e) => { e.preventDefault(); st.lost = true; cancelAnimationFrame(st.raf); st.raf = 0; };
+    const onLost = (e) => { e.preventDefault(); st.lost = true; };
+    // Phones take the GPU back from apps in the background. Everything on the
+    // context is gone by then, so it's built again; the loop just carries on.
+    const onRestored = () => {
+      try { st.ctx = setup(canvas) || st.ctx; } catch { return; }
+      st.lost = false; relayout();
+    };
     canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
     return () => {
       ro.disconnect(); cancelAnimationFrame(st.raf); canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
       st.ctx.gl.getExtension('WEBGL_lose_context')?.loseContext();
       stateRef.current = null;
     };

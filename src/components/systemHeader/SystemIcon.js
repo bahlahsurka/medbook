@@ -10,15 +10,17 @@
 //     filled shape settles in over 450ms as the trace fades;
 //   - breathe: afterwards, an 8s sine loop of scale 1.000 → 1.025 with a 2px
 //     float. Transform only, on its own compositor layer.
-// Both pause (animation-play-state) whenever the header's backdrop is not
-// running, and are skipped entirely in still mode (reduced motion / Reduce
-// animations): the icon is simply there.
+// Breathing pauses whenever the header's backdrop is not running (battery
+// saver, off screen). The draw-in never does: paused at its start, the icon
+// is invisible. Both are skipped entirely in still mode (reduced motion /
+// Reduce animations): the icon is simply there.
 import React, { useEffect, useState } from 'react';
 
 let pathsPromise = null;
 let pathsCache = null;
 export function loadIconPaths() {
-  if (!pathsPromise) pathsPromise = import('../../lib/systemIcons/iconPaths').then(m => { pathsCache = m.default; return pathsCache; });
+  if (!pathsPromise) pathsPromise = import('../../lib/systemIcons/iconPaths').then(m => { pathsCache = m.default; return pathsCache; })
+    .catch(e => { pathsPromise = null; throw e; }); // a failed download is tried again next time
   return pathsPromise;
 }
 
@@ -35,7 +37,7 @@ export const SYSTEM_ICON_CSS = `
                mb-sic-trace-out 450ms cubic-bezier(0.23, 1, 0.32, 1) 1150ms forwards; }
   .mb-sic-fill { fill-opacity: 0; animation: mb-sic-fill 450ms cubic-bezier(0.23, 1, 0.32, 1) 1050ms forwards; }
   .mb-sic-breathe { animation: mb-sic-breathe 8s ease-in-out 1500ms infinite; will-change: transform; }
-  .mb-sic--paused .mb-sic-trace, .mb-sic--paused .mb-sic-fill, .mb-sic--paused .mb-sic-breathe { animation-play-state: paused; }
+  .mb-sic--paused .mb-sic-breathe { animation-play-state: paused; }
   .mb-sic--still .mb-sic-trace { display: none; }
   .mb-sic--still .mb-sic-fill { animation: none; fill-opacity: 1; }
   .mb-sic--still .mb-sic-breathe { animation: none; will-change: auto; }
