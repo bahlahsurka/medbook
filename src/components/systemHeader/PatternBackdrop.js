@@ -23,6 +23,8 @@
 // Readability: the shader is told where the header's text sits (every
 // element marked data-bd-text inside the hero) and keeps the pattern down
 // to a trace under it, so text contrast is the same at every frame.
+// On a phone the text spans the whole header, so that would hide nearly all
+// of the pattern: LOOK lets more through there, as far as 4.5:1 text allows.
 import React, { useEffect, useRef } from 'react';
 import { hexToRgb } from '../../lib/backdropColor';
 
@@ -32,6 +34,12 @@ const FRAME_MS = 1000 / 30;
 // device pixels would cost 2-4x the fill rate for no visible gain.
 const MAX_DPR = 1;
 const WAVES = 6;
+// lines: line, index line, wash opacity. quiet: how much of that is left
+// under the text, and far from the icon.
+const LOOK = {
+  wide:  { dark: { lines: [0.3, 0.5, 0.08], quiet: [0.07, 0.3] }, light: { lines: [0.28, 0.46, 0.05], quiet: [0.07, 0.3] } },
+  phone: { dark: { lines: [0.5, 0.7, 0.1], quiet: [0.4, 0.6] }, light: { lines: [0.42, 0.58, 0.05], quiet: [0.2, 0.6] } },
+};
 
 const VERT = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
 const FRAG = `
@@ -47,6 +55,7 @@ uniform vec2 uWarp;       // warp phases
 uniform vec4 uText;       // text box, css px (x0, y0, x1, y1), y down
 uniform vec2 uFocus;      // icon centre, css px
 uniform vec3 uAlpha;      // line, index line, wash
+uniform vec2 uQuiet;      // share left under the text, far from the icon
 const float TAU = 6.2831853;
 const float SCALE = 150.0; // css px per field unit
 const float LEVELS = 3.2;
@@ -77,10 +86,10 @@ void main() {
 
   // Where the pattern may show.
   vec2 dxy = max(max(uText.xy - css, css - uText.zw), 0.0);
-  float mText = mix(0.07, 1.0, smoothstep(6.0, 64.0, length(dxy)));
+  float mText = mix(uQuiet.x, 1.0, smoothstep(6.0, 64.0, length(dxy)));
   float mBottom = smoothstep(size.y, size.y * 0.5, css.y);
   float r2 = dot(css - uFocus, css - uFocus) / pow(max(size.y, 280.0), 2.0);
-  float mFocus = 0.3 + 0.7 * exp(-r2 * 1.4);
+  float mFocus = mix(uQuiet.y, 1.0, exp(-r2 * 1.4));
   float mask = mText * mBottom * mFocus;
 
   float a = line * mix(uAlpha.x, uAlpha.y, isIdx) * mask + uAlpha.z * exp(-r2 * 2.2) * mText * mBottom;
@@ -131,7 +140,7 @@ function setup(canvas) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const u = (n) => gl.getUniformLocation(prog, n);
   return { gl, u: { res: u('uRes'), dpr: u('uDpr'), phase: u('uPhase'), tint: u('uTint'), w: u('uW'), n: u('uN'),
-    warp: u('uWarp'), text: u('uText'), focus: u('uFocus'), alpha: u('uAlpha') } };
+    warp: u('uWarp'), text: u('uText'), focus: u('uFocus'), alpha: u('uAlpha'), quiet: u('uQuiet') } };
 }
 
 /** Text box and icon centre inside the hero, in css px. */
@@ -149,11 +158,11 @@ function measure(hero) {
   return { w: box.width, h: box.height, text, focus };
 }
 
-export default function PatternBackdrop({ name, tint, isDark, running, heroRef }) {
+export default function PatternBackdrop({ name, tint, isDark, isMobile, running, heroRef }) {
   const canvasRef = useRef(null);
   const stateRef = useRef(null);       // { ctx, layout, elapsed, raf, last, ... }
   const propsRef = useRef({});
-  propsRef.current = { name, tint, isDark, running };
+  propsRef.current = { name, tint, isDark, isMobile, running };
 
   // One GL context for the life of the hero.
   useEffect(() => {
@@ -180,7 +189,9 @@ export default function PatternBackdrop({ name, tint, isDark, running, heroRef }
       gl.uniform2f(u.warp, st.waves.warp[0], st.waves.warp[1]);
       gl.uniform4f(u.text, ...L.text);
       gl.uniform2f(u.focus, ...L.focus);
-      gl.uniform3f(u.alpha, ...(p.isDark ? [0.3, 0.5, 0.08] : [0.28, 0.46, 0.05]));
+      const look = LOOK[p.isMobile ? 'phone' : 'wide'][p.isDark ? 'dark' : 'light'];
+      gl.uniform3f(u.alpha, ...look.lines);
+      gl.uniform2f(u.quiet, ...look.quiet);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     st.draw = draw;
@@ -217,7 +228,7 @@ export default function PatternBackdrop({ name, tint, isDark, running, heroRef }
   }, [heroRef]);
 
   // Name / colour / theme changes: redraw (and re-measure: the title changed).
-  useEffect(() => { stateRef.current?.relayout?.(); }, [name, tint, isDark]);
+  useEffect(() => { stateRef.current?.relayout?.(); }, [name, tint, isDark, isMobile]);
 
   // The single animation loop, only while running.
   useEffect(() => {

@@ -106,7 +106,7 @@ function SystemHero({ t, system, systemObj, color, total, progress, onAdd, onRev
       {photo
         ? <CoverPhoto t={t} src={photo} tint={tint} isDark={isDark} isMobile={isMobile} />
         : <div className="mb-bd-fade" style={{ position:'absolute', inset:0 }}>
-            <PatternBackdrop name={system} tint={tint} isDark={isDark} running={running && !scrolling} heroRef={heroRef} />
+            <PatternBackdrop name={system} tint={tint} isDark={isDark} isMobile={isMobile} running={running && !scrolling} heroRef={heroRef} />
           </div>}
       <div className="mb-stagger" style={{ position:'relative', maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto', boxSizing:'border-box',
         padding: isMobile ? `${SPACE.xl2}px ${SPACE.lg}px 0` : `${SPACE.xl4}px ${SPACE.xl3}px 0` }}>
