@@ -127,7 +127,7 @@ export class SupabaseProvider {
 
   async put(key, body, contentType) {
     const { error } = await this.client.storage.from(this.bucket)
-      .upload(key, body, { contentType: contentType || 'application/octet-stream' });
+      .upload(key, body, { contentType: contentType || 'application/octet-stream', cacheControl: '31536000' });
     if (error) throw new Error(`Supabase upload failed: ${error.message}`);
     return { key, size: body.length };
   }

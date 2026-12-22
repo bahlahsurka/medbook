@@ -37,7 +37,7 @@ test('every attempt uploads a freshly built File with the image bytes', async ()
   expect(first).not.toBe(second);
   expect(await readText(first)).toBe('abc');
   expect(await readText(second)).toBe('abc');
-  expect(mockUpload.mock.calls[0][2]).toEqual({ contentType: 'image/png' });
+  expect(mockUpload.mock.calls[0][2]).toEqual({ contentType: 'image/png', cacheControl: '31536000' });
 });
 
 test('draft images degrade to a no-op without IndexedDB', async () => {

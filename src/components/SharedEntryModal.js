@@ -111,7 +111,7 @@ export default function SharedEntryModal({ token, userId, userSystems, onClose, 
               {images.length > 0 && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
                   {images.map((src, i) => (
-                    <img key={i} src={src} alt="" loading="lazy" style={{ width: '100%', height: 120, objectFit: 'cover',
+                    <img key={i} loading="lazy" src={src} alt="" style={{ width: '100%', height: 120, objectFit: 'cover',
                       borderRadius: RADIUS.md, border: `1px solid ${t.border}`, background: t.surface2 }} />
                   ))}
                 </div>

@@ -313,7 +313,7 @@ function EntryGallery({ t, images, dims, wide, onOpen }) {
     return (
       <div ref={ref} className="mb-detail-images">
         {images.map((url, i) => (
-          <img key={i} src={url} alt={`Entry image ${i + 1}`} className="mb-e-gimg" loading="lazy"
+          <img key={i} loading="lazy" src={url} alt={`Entry image ${i + 1}`} className="mb-e-gimg"
             onClick={() => onOpen(i)} style={imgStyle} />
         ))}
       </div>
@@ -1410,7 +1410,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               <div style={{display:'flex',flexWrap:'wrap',gap:10,marginTop:8}}>
                 {editImgs.map((url,i)=>(
                   <div key={i} style={{position:'relative'}}>
-                    <img src={url} alt="" className="mb-detailimg" loading="lazy"
+                    <img loading="lazy" src={url} alt="" className="mb-detailimg"
                       style={{width:100,height:76,objectFit:'cover',borderRadius:RADIUS.lg,boxShadow:elevation(t,'sm')}} />
                     <button className="mb-detailbtn" onClick={()=>setEI(p=>p.filter((_,j)=>j!==i))} style={{
                       position:'absolute',top:-7,right:-7,background:t.danger,border:'none',

@@ -47,7 +47,7 @@ export default async function handler(req, res) {
   console.log(`[entry-image-upload] fallback used user=${user.id} bytes=${bytes.length} directError=${JSON.stringify(String(directError || '').slice(0, 200))}`);
 
   const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY);
-  const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: type, upsert: false });
+  const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: type, cacheControl: '31536000', upsert: false });
   if (error && !/already exists|duplicate/i.test(error.message || '')) {
     console.error(`[entry-image-upload] storage error user=${user.id}: ${error.message}`);
     return res.status(502).json({ error: `Storage error: ${error.message}` });

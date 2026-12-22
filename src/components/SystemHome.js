@@ -28,6 +28,7 @@ import { SYSTEM_BLURBS } from '../lib/systemContent';
 import RichRuns from '../lib/RichRuns';
 import FilterChips from './FilterChips';
 import ClearInputButton from './ClearInputButton';
+import NearImage from './NearImage';
 
 // One comfortable reading column: wide enough for a thumbnail, a title and a
 // line of notes side by side, narrow enough that the eye never travels far.
@@ -296,7 +297,7 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
         <div className="mb-sh-thumb" style={{ width:thumbW, height:Math.round(thumbW * 0.75) }}>
           {/* The same image, blurred, fills whatever space the whole
               (uncropped) image leaves at its sides. */}
-          <img className="mb-sh-img" src={img} alt="" loading="lazy" decoding="async" />
+          <NearImage className="mb-sh-img" src={img} />
         </div>
       )}
 

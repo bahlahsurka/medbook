@@ -101,7 +101,7 @@ export async function uploadEntryImage(userId, img, { retryDelays = [800], serve
   for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
     if (attempt) await wait(retryDelays[attempt - 1]);
     let res;
-    try { res = await supabase.storage.from(BUCKET).upload(path, new File([bytes], name, { type }), { contentType: type }); }
+    try { res = await supabase.storage.from(BUCKET).upload(path, new File([bytes], name, { type }), { contentType: type, cacheControl: '31536000' }); }
     catch (e) { res = { error: e }; }
     error = res.error;
     // A retry after a lost response can find the first attempt already stored.
