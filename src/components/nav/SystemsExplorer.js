@@ -20,36 +20,62 @@ import ClearInputButton from '../ClearInputButton';
 
 const SORT_KEY = 'mb.nav.explorerSort';
 
-// The search, sort and filters slide away under the title while scrolling
-// down and come back on scrolling up (or at the top). They keep their
-// place in the list and only slide (a transform), so collapsing never moves
-// the content under the finger. Needs a little travel in one direction, so
-// a wobble doesn't toggle it, and ignores iOS's bounce past either end.
+// The search, sort and filters are the top of the list, so scrolling down
+// carries them away with the content: attached to the finger, no gap.
+// Further down, scrolling up slides them in over the cards ("shown") and
+// scrolling down slides them out again ("leaving"), after which they're back
+// in their own place ("flow"). They only ever slide where there are cards
+// behind them; closer to the top than their own height, they'd uncover the
+// empty space they came from.
 const TRAVEL_DOWN = 24, TRAVEL_UP = 32;
 function useCollapsingControls(scrollRef, controlsRef) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [mode, setMode] = useState('flow');
+  const [past, setPast] = useState(false); // scrolled beyond the search field
   const mark = useRef({ last: 0, turn: 0, down: false });
+  const collapsed = mode === 'leaving' || (mode === 'flow' && past);
+
+  // Transforms are set here, not in render, so a change of direction mid-slide
+  // turns around from wherever the block is.
+  const prev = useRef('flow');
+  useLayoutEffect(() => {
+    const el = controlsRef.current, from = prev.current;
+    prev.current = mode;
+    if (mode === from) return;
+    if (mode === 'leaving') { el.style.transform = 'translateY(-100%)'; return; }
+    if (mode === 'flow' || from === 'flow') {
+      el.style.transition = 'none';
+      el.style.transform = mode === 'flow' ? '' : `translateY(${-Math.min(mark.current.last, el.offsetHeight)}px)`;
+      el.getBoundingClientRect(); // commit the starting point
+      el.style.transition = '';
+    }
+    if (mode === 'shown') el.style.transform = 'translateY(0)';
+  }, [mode, controlsRef]);
+
   const onScroll = () => {
-    const el = scrollRef.current;
-    const y = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight));
+    const el = scrollRef.current, h = controlsRef.current.offsetHeight;
+    const y = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight)); // ignores iOS's bounce
     const m = mark.current;
     if (y === m.last) return;
     const down = y > m.last;
-    if (down !== m.down) { m.down = down; m.turn = m.last; }
+    if (down !== m.down) { m.down = down; m.turn = m.last; } // a wobble shouldn't toggle it
     m.last = y;
-    if (y < 16) setCollapsed(false);
-    else if (down && y - m.turn > TRAVEL_DOWN) {
-      // Scrolling the results also puts the phone's keyboard away.
-      if (!collapsed && controlsRef.current?.contains(document.activeElement)) document.activeElement.blur();
-      setCollapsed(true);
-    } else if (!down && m.turn - y > TRAVEL_UP) setCollapsed(false);
+    setPast(y > h / 2);
+    if (y === 0 || (mode === 'leaving' && y < h)) setMode('flow');
+    else if (y >= h && down && mode === 'shown' && y - m.turn > TRAVEL_DOWN) {
+      setMode(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'flow' : 'leaving');
+    } else if (y >= h && !down && mode !== 'shown' && m.turn - y > TRAVEL_UP) setMode('shown');
+    // Scrolling the results also puts the phone's keyboard away.
+    if (down && y >= h && controlsRef.current.contains(document.activeElement) && y - m.turn > TRAVEL_DOWN) document.activeElement.blur();
   };
   const reset = () => { // a new search, filter or sort starts from the top
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     mark.current = { last: 0, turn: 0, down: false };
-    setCollapsed(false);
+    setPast(false);
+    setMode('flow');
   };
-  return { collapsed, onScroll, reset, expand: () => { mark.current.turn = mark.current.last; mark.current.down = false; setCollapsed(false); } };
+  const expand = () => { mark.current.turn = mark.current.last; mark.current.down = false; setMode('shown'); };
+  const onTransitionEnd = (e) => { if (e.target === controlsRef.current && mode === 'leaving') setMode('flow'); };
+  return { mode, collapsed, onScroll, onTransitionEnd, reset, expand };
 }
 
 export default function SystemsExplorer({ t, isDark, full, width, initialQuery = '', stats, activeSystem, inSystem,
@@ -65,7 +91,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
   const scrollRef = useRef(null);
   const controlsRef = useRef(null);
   const [controlsH, setControlsH] = useState(0);
-  const { collapsed, onScroll, reset, expand } = useCollapsingControls(scrollRef, controlsRef);
+  const { mode, collapsed, onScroll, onTransitionEnd, reset, expand } = useCollapsingControls(scrollRef, controlsRef);
   useLayoutEffect(() => {
     const el = controlsRef.current;
     const read = () => setControlsH(el.offsetHeight);
@@ -82,8 +108,8 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
     if (listed.current !== null && listed.current !== key) reset();
     listed.current = key;
   });
-  // Flushed, because the field can't take focus while its block is still inert,
-  // and a phone only opens the keyboard for a focus inside the tap itself.
+  // Flushed, so the field is on screen when focused, and focused inside the
+  // tap itself, which is the only time a phone opens its keyboard.
   const openSearch = () => { flushSync(expand); searchRef.current?.focus({ preventScroll: true }); };
 
   useEffect(() => {
@@ -136,9 +162,8 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
       {/* Touch screens: filters, sort and header buttons are 44px targets. */}
       <style>{`@media (pointer: coarse) { .mb-sx .mb-nav-chip, .mb-sx .mb-nav-select, .mb-sx .mb-nav-btn { min-height: 44px; min-width: 44px; } }
         .mb-sx-ring circle:last-child { transition: stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1); }
-        /* Leaves quickly, returns a touch slower. Transform only, so the list never re-lays out. */
-        .mb-sx-controls { transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1); }
-        .mb-sx-controls--away { transform: translateY(calc(-100% - 1px)); transition-duration: 240ms; }
+        /* Transform only, so the list never re-lays out. */
+        .mb-sx-controls { transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }
         .mb-sx-find, .mb-sx-now { opacity: 0; transition: opacity 160ms ease, transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
         .mb-sx-find { transform: scale(0.9); pointer-events: none; }
         .mb-sx-find--on, .mb-sx-now--on { opacity: 1; transform: none; pointer-events: auto; }
@@ -194,9 +219,8 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
 
       <div ref={scrollRef} onScroll={onScroll} className="mb-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch',
         padding: `0 ${pad}px ${pad}px`, scrollPaddingTop: controlsH + 6 }}>
-      {/* Sticky inside the list, so a swipe that starts here scrolls it too. */}
-      <div ref={controlsRef} className={`mb-sx-controls${collapsed ? ' mb-sx-controls--away' : ''}`} inert={collapsed ? '' : undefined}
-        style={{ position: 'sticky', top: 0, zIndex: 1, background: t.bg, margin: `0 -${pad}px 6px`, padding: `0 ${pad}px 14px` }}>
+      <div ref={controlsRef} className="mb-sx-controls" onTransitionEnd={onTransitionEnd}
+        style={{ position: mode === 'flow' ? 'relative' : 'sticky', top: 0, zIndex: 1, background: t.bg, margin: `0 -${pad}px 6px`, padding: `0 ${pad}px 14px` }}>
         <div style={{ fontSize: FONT.size.sm, color: t.text3, marginBottom: 12, paddingLeft: full ? 40 : 0 }}>
           {stats.length} systems · {entries.toLocaleString()} entries{due > 0 ? ` · ${due.toLocaleString()} due` : ''}
         </div>
