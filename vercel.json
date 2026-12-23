@@ -1,5 +1,8 @@
 {
   "buildCommand": "npm run build",
+  "crons": [
+    { "path": "/api/owner-images", "schedule": "0 19 * * *" }
+  ],
   "functions": {
     "api/import-process.mjs": {
       "maxDuration": 300

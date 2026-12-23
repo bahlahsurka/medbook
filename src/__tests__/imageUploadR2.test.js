@@ -1,9 +1,8 @@
 // With R2 on, an image goes straight to the Cloudflare Worker; MedBook's own
 // server is only the backup, and Supabase storage is never written to.
-const mockRemove = jest.fn(async () => ({}));
 jest.mock('../lib/supabase', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'tok' } } }) },
-    storage: { from: () => ({ remove: mockRemove, upload: () => { throw new Error('Supabase storage must not be used'); } }) } },
+    storage: { from: () => ({ upload: () => { throw new Error('Supabase storage must not be used'); } }) } },
 }));
 const { storeImage, deleteEntryImages } = require('../lib/imageUpload');
 
@@ -41,5 +40,4 @@ test('deleting carries on if the app is closed', async () => {
   fetch.mockResolvedValue(reply(200, { removed: [`${A}/1.jpg`] }));
   await deleteEntryImages([`${W}/${A}/1.jpg`]);
   expect(fetch.mock.calls[0][1].keepalive).toBe(true);
-  expect(mockRemove).toHaveBeenCalledWith([`${A}/1.jpg`]);
 });

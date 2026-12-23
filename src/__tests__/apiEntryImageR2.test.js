@@ -12,12 +12,12 @@ const SUPA = 'https://p.supabase.co', R2 = 'https://img.example.workers.dev';
 const saved = (p) => `${SUPA}/storage/v1/object/public/entry-images/${p}`;
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('pixels')]);
 
-let r2, rows, systems, queried;
+let r2, rows, systems, queried, remove;
 const call = async (body, user = { id: A }) => {
   queried = [];
   createClient.mockReturnValue({
     auth: { getUser: async () => ({ data: { user }, error: user ? null : { message: 'x' } }) },
-    storage: { from: () => { throw new Error('Supabase storage must not be used'); } },
+    storage: { from: () => ({ remove, upload: () => { throw new Error('nothing is uploaded to Supabase'); } }) },
     from: (t) => ({ select: () => ({ eq: (c, id) => { queried.push([t, c, id]); return t === 'entries' ? { order: () => ({ range: async () => ({ data: rows }) }) } : Promise.resolve({ data: systems }); } }) }),
   });
   const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
@@ -26,7 +26,7 @@ const call = async (body, user = { id: A }) => {
 };
 beforeEach(() => {
   process.env.REACT_APP_SUPABASE_URL = SUPA; process.env.REACT_APP_IMAGE_BASE_URL = R2;
-  rows = []; systems = [];
+  rows = []; systems = []; remove = jest.fn(async () => ({ error: null }));
   r2 = { putIfAbsent: jest.fn(async () => 'stored'), delete: jest.fn(async () => {}) };
   r2FromEnv.mockReturnValue(r2);
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -60,8 +60,10 @@ test('deletes only the caller’s own images that nothing else shows', async () 
     saved(`${B}/theirs.png`), `${R2}/${B}/theirs.png`, saved(`${A}/../${B}/theirs.png`), 'https://evil.example/x.png', 7] });
   expect([status, out]).toEqual([200, { removed: [`${A}/gone.png`, `${A}/new.png`] }]);
   expect(r2.delete.mock.calls).toEqual([[[`${A}/gone.png`, `${A}/new.png`]]]);
+  expect(remove.mock.calls).toEqual([[[`${A}/gone.png`, `${A}/new.png`]]]);
   expect(queried).toEqual([['entries', 'user_id', A], ['user_systems', 'user_id', A]]);
-  r2.delete.mockClear();
+  r2.delete.mockClear(); remove.mockClear();
   await call({ action: 'delete', urls: [saved(`${B}/theirs.png`)] });
   expect(r2.delete).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
 });

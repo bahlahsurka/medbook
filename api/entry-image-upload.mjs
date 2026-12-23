@@ -70,9 +70,15 @@ export default async function handler(req, res) {
   const r2 = imageBase() ? r2FromEnv() : null;
   if (action === 'delete') {
     try {
-      const removed = await unusedPaths(createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY), user.id, urls);
+      const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY);
+      const removed = await unusedPaths(admin, user.id, urls);
       // Also with R2 turned off: the copy made earlier shouldn't outlive the image.
-      if (removed.length) await r2FromEnv()?.delete(removed);
+      // Both sides, here: one left behind would be put back by the nightly backup.
+      if (removed.length) {
+        await r2FromEnv()?.delete(removed);
+        const { error } = await admin.storage.from(BUCKET).remove(removed);
+        if (error) throw error;
+      }
       return res.status(200).json({ removed });
     } catch (e) {
       console.error(`[entry-image-upload] delete failed user=${user.id}: ${e?.message}`);

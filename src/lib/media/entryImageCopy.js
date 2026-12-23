@@ -1,8 +1,8 @@
 // lib/media/entryImageCopy.js — server only (api/owner-images.mjs).
 //
 // Copies the Supabase "entry-images" bucket into R2 and proves the copy.
-// Supabase is only ever read here: nothing in this file can change or delete
-// an original.
+// Nothing in this file can change or delete a file on either side: each one is
+// only ever added where it's missing.
 //
 // A file's R2 key IS its Supabase path (<user id>/<file name>), unchanged.
 // There is no list of pairs that could slip out of step, and nothing is
@@ -87,6 +87,38 @@ export async function copyBatch({ storage, r2, skip = [], maxFiles = 40, maxMs =
   }
   return { total: files.size, done, totalBytes, doneBytes, copied, problems, conflicts, halted: !copied && problems.length >= 5,
     finished: !conflicts.length && todo.length === copied + problems.length };
+}
+
+// Supabase's free plan holds 1 GB. Going over could restrict the whole project,
+// so the backup stops well before that.
+const BACKUP_LIMIT = 900 * 1024 * 1024;
+
+/**
+ * The other direction, for the nightly backup: images saved straight to R2 are
+ * added to Supabase at the same path. A file already there is left alone.
+ */
+export async function backupBatch({ storage, r2, maxFiles = 200, maxMs = 60000, limit = BACKUP_LIMIT, now = Date.now }) {
+  const started = now();
+  const [files, there] = await Promise.all([listSupabase(storage), r2.list()]);
+  const todo = [...there].filter(([key]) => key.split('/').length === 2 && !files.has(key)); // deck media sits one level deeper
+  let used = [...files.values()].reduce((sum, f) => sum + f.size, 0), copied = 0, full = false;
+  const problems = [];
+  await inParallel(todo.slice(0, maxFiles), async ([path, object]) => {
+    if (now() - started > maxMs) return;
+    if (used + object.size > limit) { full = true; return; }
+    used += object.size;
+    try {
+      const { bytes, type } = await r2.read(path);
+      if (bytes.length !== object.size || md5(bytes) !== object.etag) throw new Error('arrived from R2 incomplete or changed');
+      const { error } = await storage.upload(path, bytes, { contentType: type, cacheControl: '31536000', upsert: false });
+      if (error && !/already exists|duplicate/i.test(error.message || '')) throw new Error(`could not be saved to Supabase: ${error.message}`);
+      copied += 1;
+    } catch (e) {
+      used -= object.size;
+      problems.push({ path, reason: e.message });
+    }
+  });
+  return { copied, left: todo.length - copied, problems, full };
 }
 
 /**

@@ -27,18 +27,20 @@ export const pathFromSavedUrl = (url, supabaseUrl = process.env.REACT_APP_SUPABA
 /** The same for either kind of address: Supabase's, or R2's (new uploads). */
 export const imagePath = (url) => pathFromSavedUrl(url) || (imageBase() ? after(`${imageBase()}/`, url) : null);
 
-const saved = new Map();   // path → the Supabase address it was saved with
+const saved = new Map();   // path → its Supabase address
 const failed = new Set();  // paths R2 couldn't deliver, until the next reload
 
 /** The address to load an image from. Anything that isn't ours is returned as it is. */
 export function imageSrc(url) {
-  const path = imageBase() && pathFromSavedUrl(url);
+  const path = imageBase() && imagePath(url);
   if (!path) return url;
-  saved.set(path, url);
-  return failed.has(path) ? url : `${imageBase()}/${path}`;
+  // Images saved straight to R2 get a Supabase copy at the same path every night.
+  const copy = clean(process.env.REACT_APP_SUPABASE_URL) + BUCKET_PATH + path;
+  saved.set(path, copy);
+  return failed.has(path) ? copy : `${imageBase()}/${path}`;
 }
 
-/** After `src` failed to load: the saved Supabase address to try once instead, or null. */
+/** After `src` failed to load: the Supabase address to try once instead, or null. */
 export function fallbackFor(src) {
   const path = imageBase() && after(`${imageBase()}/`, src);
   if (!path || !saved.has(path)) return null;
@@ -50,7 +52,8 @@ export function fallbackFor(src) {
 export async function fetchImage(url) {
   const src = imageSrc(url);
   let res = await fetch(src).catch(() => null);
-  if (!res?.ok && src !== url) res = await fetch(url);
+  const copy = !res?.ok && fallbackFor(src);
+  if (copy) res = await fetch(copy);
   if (!res?.ok) throw new Error(`HTTP ${res?.status}`);
   return res.blob();
 }

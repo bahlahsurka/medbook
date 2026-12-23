@@ -109,10 +109,8 @@ async function askServer(body) {
 export async function deleteEntryImages(urls) {
   const mine = [...new Set(urls || [])].filter(imagePath);
   if (!mine.length) return;
-  try {
-    const { removed } = await askServer({ action: 'delete', urls: mine });
-    if (removed?.length) await supabase.storage.from(BUCKET).remove(removed);
-  } catch (e) { console.warn('[images] not cleaned up', e?.message); } // eslint-disable-line no-console
+  try { await askServer({ action: 'delete', urls: mine }); }
+  catch (e) { console.warn('[images] not cleaned up', e?.message); } // eslint-disable-line no-console
 }
 
 /**
