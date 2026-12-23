@@ -99,6 +99,49 @@ export class R2Provider {
     }
   }
 
+  /** Every object: Map(key → { etag, size }). The ETag of a single upload is its MD5. */
+  async list(prefix = '') {
+    const client = await this._getClient();
+    const { ListObjectsV2Command } = await import('@aws-sdk/client-s3');
+    const out = new Map();
+    let token;
+    do {
+      const page = await client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }));
+      for (const o of page.Contents || []) out.set(o.Key, { etag: String(o.ETag || '').replace(/"/g, '').toLowerCase(), size: Number(o.Size) });
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return out;
+  }
+
+  /**
+   * Writes only if nothing is stored under `key` yet; R2 itself refuses
+   * otherwise ('exists'), so this can never overwrite. R2 also rejects the
+   * upload if the bytes it receives don't have the given MD5 (hex).
+   */
+  async putIfAbsent(key, body, { type, md5, cacheControl }) {
+    const client = await this._getClient();
+    const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+    try {
+      await client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, IfNoneMatch: '*',
+        ContentMD5: Buffer.from(md5, 'hex').toString('base64'), ContentType: type, CacheControl: cacheControl }));
+      return 'stored';
+    } catch (e) {
+      if (e?.$metadata?.httpStatusCode === 412) return 'exists';
+      throw new Error(`could not be saved to R2 (${e?.name || 'error'})`);
+    }
+  }
+
+  async head(key) {
+    return (await this.list(key)).get(key) || null;
+  }
+
+  async read(key) {
+    const client = await this._getClient();
+    const { GetObjectCommand } = await import('@aws-sdk/client-s3');
+    const res = await client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    return { bytes: Buffer.from(await res.Body.transformToByteArray()), type: res.ContentType };
+  }
+
   /** Every object under a prefix (account deletion). */
   async deletePrefix(prefix) {
     const client = await this._getClient();
@@ -365,21 +408,19 @@ export class MediaService {
   }
 }
 
-/**
- * Build a MediaService from environment variables. Single place where
- * provider config is read — nothing else in the codebase touches R2 details.
- */
+/** R2 from the environment, or null when it isn't set up. The only place its settings are read. */
+export function r2FromEnv() {
+  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME } = process.env;
+  if (!R2_ACCOUNT_ID) return null;
+  return new R2Provider({ accountId: R2_ACCOUNT_ID, accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY, bucket: R2_BUCKET_NAME });
+}
+
+/** Build a MediaService from environment variables. */
 export function createMediaService({ db }) {
   const providers = {};
 
-  if (process.env.R2_ACCOUNT_ID) {
-    providers.r2 = new R2Provider({
-      accountId: process.env.R2_ACCOUNT_ID,
-      accessKeyId: process.env.R2_ACCESS_KEY_ID,
-      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-      bucket: process.env.R2_BUCKET_NAME,
-    });
-  }
+  const r2 = r2FromEnv();
+  if (r2) providers.r2 = r2;
 
   if (db) providers.supabase = new SupabaseProvider({ client: db });
 

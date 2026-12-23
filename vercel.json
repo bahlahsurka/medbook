@@ -21,6 +21,9 @@
     },
     "api/delete-account.mjs": {
       "maxDuration": 300
+    },
+    "api/owner-images.mjs": {
+      "maxDuration": 120
     }
   },
   "rewrites": [
