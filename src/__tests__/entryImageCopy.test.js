@@ -55,6 +55,15 @@ test('bytes that don’t match Supabase’s checksum are never stored', async ()
   expect(w.stored.has(`${A}/1.png`)).toBe(false);
 });
 
+test('gives up when nothing gets through, instead of downloading everything', async () => {
+  const w = world();
+  for (let i = 0; i < 50; i++) w.supa.set(`${A}/x${i}.png`, Buffer.from(`x${i}`));
+  w.r2.putIfAbsent.mockRejectedValue(new Error('refused'));
+  const r = await copyBatch(w);
+  expect(r).toMatchObject({ copied: 0, halted: true, finished: false });
+  expect(w.storage.download.mock.calls.length).toBeLessThan(10);
+});
+
 test('the R2 path comes only from the saved address', () => {
   expect(pathFromSavedUrl(`${BASE}${A}/1_a.b.png`, 'https://p.supabase.co/')).toBe(`${A}/1_a.b.png`);
   for (const bad of [`https://evil.co/storage/v1/object/public/entry-images/${A}/1.png`, `${BASE}${A}/../${B}/1.png`, `${BASE}${A}/1.png?x`,

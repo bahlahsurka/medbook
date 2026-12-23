@@ -80,7 +80,7 @@ export default function OwnerImages() {
       const r = await ask({ action: 'copy', skip: problems.map(p => p.path) });
       problems.push(...r.problems);
       setCopy({ ...r, problems: [...problems] });
-      if (r.conflicts.length) return;
+      if (r.conflicts.length || r.halted) return;
       if (r.finished) { await verify(); return; }
     }
   };

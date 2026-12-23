@@ -45,7 +45,9 @@ const differs = (file, there) => there.etag !== file.md5 || there.size !== file.
 /**
  * Copies the next few files. `skip` holds paths that already failed in this
  * run, so one bad file can't hold up the rest.
- * If anything in R2 differs from Supabase, nothing is copied at all.
+ * If anything in R2 differs from Supabase, nothing is copied at all. If
+ * nothing gets through, it gives up (`halted`) rather than download the whole
+ * bucket for nothing.
  */
 export async function copyBatch({ storage, r2, skip = [], maxFiles = 40, maxMs = 20000, now = Date.now }) {
   const started = now();
@@ -63,7 +65,7 @@ export async function copyBatch({ storage, r2, skip = [], maxFiles = 40, maxMs =
   let copied = 0;
   if (!conflicts.length) {
     await inParallel(todo.slice(0, maxFiles), async (path) => {
-      if (conflicts.length || now() - started > maxMs) return;
+      if (conflicts.length || now() - started > maxMs || (!copied && problems.length >= 5)) return;
       const file = files.get(path);
       try {
         const { data, error } = await storage.download(path);
@@ -82,7 +84,7 @@ export async function copyBatch({ storage, r2, skip = [], maxFiles = 40, maxMs =
       }
     });
   }
-  return { total: files.size, done, totalBytes, doneBytes, copied, problems, conflicts,
+  return { total: files.size, done, totalBytes, doneBytes, copied, problems, conflicts, halted: !copied && problems.length >= 5,
     finished: !conflicts.length && todo.length === copied + problems.length };
 }
 
