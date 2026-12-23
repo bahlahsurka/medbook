@@ -27,14 +27,13 @@
 
 const MAX_DIMENSION = 1600;
 const JPEG_QUALITY = 0.85;
-const SCREENSHOT_QUALITY = 0.92; // PNGs are mostly screenshots: keep small text crisp
 // A tall phone screenshot scaled to 1600px high would be too narrow to read,
 // so the short side never shrinks below this.
 const MIN_SHORT_SIDE = 1000;
 const SKIP_UNDER_BYTES = 300 * 1024; // 300KB — not worth re-encoding
 
 export async function compressImage(file, {
-  maxDimension = MAX_DIMENSION, quality = file?.type === 'image/png' ? SCREENSHOT_QUALITY : JPEG_QUALITY,
+  maxDimension = MAX_DIMENSION, quality = JPEG_QUALITY,
 } = {}) {
   if (!file || !file.type?.startsWith('image/')) return file;
   if (file.type === 'image/gif') return file;

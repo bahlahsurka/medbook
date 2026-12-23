@@ -655,7 +655,7 @@ export default function App() {
       .flatMap(e => e.images || []);
     const { error } = await supabase.from('entries').delete().in('id', ids);
     if (error) { showToast('Delete failed: '+error.message, 'err'); return; }
-    await deleteEntryImages(imgs);
+    deleteEntryImages(imgs);
     setEntries(prev => {
       const next = { ...prev };
       Object.keys(next).forEach(sys => { next[sys] = next[sys].filter(e=>!ids.includes(e.id)); });

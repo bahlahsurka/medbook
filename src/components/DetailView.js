@@ -1052,7 +1052,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     const { error } = await supabase.from('entries').delete().eq('id',entry.id);
     if (error) { setDel(false); setErr(`Delete failed: ${error.message}`); return; }
     // Clean up the entry's images so they don't linger in Storage forever.
-    await deleteEntryImages(entry.images);
+    deleteEntryImages(entry.images);
     onDeleted(entry.id,entry.system);
   };
 

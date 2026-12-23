@@ -44,6 +44,12 @@ function main() {
   let html = read('index.html').toString('utf8');
   html = html.replace(/((?:href|content)=")(\/(?:icon-192|icon-512|apple-touch-icon)\.png)(")/g,
     (_, pre, url, post) => `${pre}${stamp(url)}${post}`);
+
+  // Where entry images live (src/lib/imageUrl.js). An origin, or '' when unset.
+  // The app connects to it early, so the first image doesn't wait for that.
+  const origin = (v) => { try { return new URL(/^https?:/.test(v) ? v : `https://${v}`).origin; } catch { return ''; } };
+  const imageOrigin = origin((process.env.REACT_APP_IMAGE_BASE_URL || '').trim());
+  if (imageOrigin) html = html.replace('</head>', `<link rel="preconnect" href="${imageOrigin}" crossorigin /></head>`);
   write('index.html', html);
 
   // sw.js: version = icons + manifest, so the worker (and its cache) only
@@ -54,10 +60,8 @@ function main() {
     console.error('[stamp-pwa-assets] build/sw.js has no __PWA_ASSET_VERSION__ placeholder.');
     process.exit(1);
   }
-  // Where entry images live (src/lib/imageUrl.js). An origin, or '' when unset.
-  const origin = (v) => { try { return new URL(/^https?:/.test(v) ? v : `https://${v}`).origin; } catch { return ''; } };
   write('sw.js', sw.split('__PWA_ASSET_VERSION__').join(assetVersion)
-    .replace('__IMAGE_BASE_URL__', origin((process.env.REACT_APP_IMAGE_BASE_URL || '').trim()))
+    .replace('__IMAGE_BASE_URL__', imageOrigin)
     .replace('__SUPABASE_URL__', origin((process.env.REACT_APP_SUPABASE_URL || '').trim())));
 
   console.log(`[stamp-pwa-assets] icons ${JSON.stringify(versions)}; service worker ${assetVersion}`);

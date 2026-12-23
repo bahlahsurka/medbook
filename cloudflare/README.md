@@ -1,8 +1,10 @@
 # Entry images on R2
 
 New entry images are saved in the private R2 bucket, and all entry images are
-shown from there through a small Cloudflare Worker
-(`entry-images-worker.js`). One setting turns this on:
+shown from there. Both go through a small Cloudflare Worker
+(`entry-images-worker.js`), which runs in the city nearest the user. If saving
+through it fails, MedBook's own server saves the image instead. One setting
+turns this on:
 
 | Setting (Vercel) | Value |
 |---|---|
@@ -18,9 +20,15 @@ images in Supabase, as before.
 2. **Edit code**: replace everything with `entry-images-worker.js` → **Deploy**.
 3. The Worker's **Bindings** → **Add binding** → **R2 bucket**. Variable name
    `MEDIA`, bucket: the one in Vercel's `R2_BUCKET_NAME` → **Deploy**.
-4. Open the Worker's address. It should say `MedBook images: ready`.
+4. Open the Worker's address. It should say
+   `MedBook images: ready (version 2)`.
    On a small screen the **Add binding** button can sit below the edge of the
    box: zoom the page out. The example code shown there isn't needed.
+
+To update it later, repeat steps 2 and 4. The binding stays.
+
+The address also says how long storage took to answer. Under about 100 ms is
+fine; several hundred means the bucket is far from the user.
 
 Don't turn on the bucket's own public access (r2.dev or a custom domain): that
 would also expose imported deck media.

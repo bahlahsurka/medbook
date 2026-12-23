@@ -19,8 +19,9 @@
 // the image goes as base64 in a plain JSON request through MedBook's own
 // server instead (api/entry-image-upload.mjs).
 //
-// With R2 turned on (lib/imageUrl.js) every image takes that server route: the
-// server checks it, names it, and saves it in the signed-in user's R2 folder.
+// With R2 turned on (lib/imageUrl.js) the image goes to the Cloudflare Worker,
+// which answers from the nearest city, checks it, names it, and saves it in the
+// signed-in user's R2 folder. If that fails, MedBook's own server does the same.
 import { supabase } from './supabase';
 import { compressImage } from './imageCompress';
 import { imageBase, imagePath } from './imageUrl';
@@ -68,14 +69,32 @@ function toBase64(bytes) {
   return btoa(bin);
 }
 
-async function askServer(body) {
+async function accessToken() {
   const { data: { session } = {} } = await supabase.auth.getSession();
-  const token = session?.access_token;
-  if (!token) throw new Error('Not signed in');
+  if (!session?.access_token) throw new Error('Not signed in');
+  return session.access_token;
+}
+
+/** Saves the image through the Worker. null: it couldn't, so use the server. */
+async function askWorker(bytes) {
+  const token = await accessToken();
+  const res = await fetch(`${imageBase()}/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${token}`, apikey: process.env.REACT_APP_SUPABASE_ANON_KEY },
+    body: bytes,
+  }).catch(() => null);
+  const reply = await res?.json().catch(() => null);
+  if (res?.status === 400 || res?.status === 413) throw new Error(`Image upload failed: ${reply?.error || res.status}`);
+  return (res?.ok && reply?.publicUrl) || null;
+}
+
+async function askServer(body) {
+  const token = await accessToken();
   const res = await fetch('/api/entry-image-upload', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
+    keepalive: body.action === 'delete', // finishes even if the app is closed
   });
   const reply = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(reply.error || `Server upload failed (${res.status})`), { status: res.status });
@@ -85,7 +104,7 @@ async function askServer(body) {
 /**
  * Removes images of entries that were just deleted, except any that another
  * entry (or a system cover) still shows. The server decides which those are.
- * Never throws: the entry is already gone, and a leftover file harms nothing.
+ * Runs in the background; nothing waits for it. Never throws: the entry is already gone, and a leftover file harms nothing.
  */
 export async function deleteEntryImages(urls) {
   const mine = [...new Set(urls || [])].filter(imagePath);
@@ -131,7 +150,9 @@ export async function storeImage(userId, { bytes, type, ext }, { retryDelays = [
       throw new Error(`Image upload failed: ${error.message || 'unknown error'}`);
     }
   }
-  // R2, or the direct route is failing on the network: go through the server.
+  const url = imageBase() && await askWorker(bytes);
+  if (url) return url;
+  // The Worker, or the direct route is failing on the network: go through the server.
   let serverErr = null;
   for (const delay of serverDelays) {
     if (delay) await wait(delay);
