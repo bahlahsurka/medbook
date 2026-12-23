@@ -11,6 +11,7 @@ import { resolveSystemIcon } from '../../lib/systemIcons/keywords';
 import { IconGlyph, loadIconPaths } from './SystemIcon';
 import { snapshotImage, uploadEntryImage } from '../../lib/imageUpload';
 import { IconCheck } from '../../lib/icons';
+import { imageSrc } from '../../lib/imageUrl';
 
 export const COVER_MODES = [
   { id: 'animated', label: 'Animated pattern + icon', help: 'Contour lines from the system’s name, with its icon' },
@@ -99,7 +100,7 @@ export default function EditCoverSheet({ t, system, color, userId, onSave, onClo
 
           {mode === 'upload' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
-              {image && <img src={image} alt="" style={{ width: 64, height: 40, objectFit: 'cover', borderRadius: 8, border: `1px solid ${t.border}` }} />}
+              {image && <img src={imageSrc(image)} alt="" style={{ width: 64, height: 40, objectFit: 'cover', borderRadius: 8, border: `1px solid ${t.border}` }} />}
               <button type="button" className="mb-ec-btn" onClick={() => fileRef.current?.click()} disabled={busy === 'upload'}
                 style={{ minHeight: 40, padding: '0 14px', borderRadius: 12, border: `1px solid ${t.border}`, background: t.surface2,
                   color: t.text2, fontSize: fs(13.5), fontWeight: 500, cursor: 'pointer', fontFamily: 'Inter,sans-serif' }}>

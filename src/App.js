@@ -40,6 +40,7 @@ import FilterChips from './components/FilterChips';
 // The public landing page (and its animation library) is its own chunk:
 // signed-in users never download it.
 const LandingPage = lazy(() => import('./components/LandingPage'));
+import { deleteEntryImages } from './lib/imageUpload';
 // Owner-only, so nobody else ever downloads it.
 const OwnerImages = lazy(() => import('./components/OwnerImages'));
 import PendingSyncIndicator from './components/PendingSyncIndicator';
@@ -50,16 +51,6 @@ import { useNewVersionAvailable } from './lib/appVersion';
 
 const ONBOARD_KEY = 'medbook_onboarded';
 const NAV_PINNED_KEY = 'mb.nav.pinned';
-
-// Convert a Supabase public image URL back to its storage object path.
-function storagePathFromUrl(url) {
-  try {
-    const marker = '/entry-images/';
-    const i = String(url).indexOf(marker);
-    if (i === -1) return null;
-    return decodeURIComponent(String(url).slice(i + marker.length).split('?')[0]);
-  } catch { return null; }
-}
 
 export default function App() {
   const { t, isDark } = useTheme();
@@ -664,8 +655,7 @@ export default function App() {
       .flatMap(e => e.images || []);
     const { error } = await supabase.from('entries').delete().in('id', ids);
     if (error) { showToast('Delete failed: '+error.message, 'err'); return; }
-    const paths = imgs.map(storagePathFromUrl).filter(Boolean);
-    if (paths.length) await supabase.storage.from('entry-images').remove(paths);
+    await deleteEntryImages(imgs);
     setEntries(prev => {
       const next = { ...prev };
       Object.keys(next).forEach(sys => { next[sys] = next[sys].filter(e=>!ids.includes(e.id)); });

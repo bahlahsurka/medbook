@@ -13,6 +13,7 @@
 // No progress is stored either: what's left is always worked out by listing
 // both sides, so stopping at any moment and starting again is safe.
 import { createHash, randomInt } from 'crypto';
+import { imagePath, pathFromSavedUrl } from '../imageUrl.js';
 
 export const BUCKET = 'entry-images';
 const CACHE_CONTROL = 'public, max-age=31536000, immutable'; // file names are never reused
@@ -108,16 +109,8 @@ export async function verifyBatch({ storage, r2, ownerId, after = '', maxFiles =
   const last = batch[batch.length - 1];
   return { total: paths.length, checked: batch.length, matched, missing, different, unchecked,
     next: last && last !== paths[paths.length - 1] ? last : null,
-    // Copied earlier, since deleted from Supabase. Harmless, but good to know.
+    // New uploads, and images deleted from Supabase since the copy.
     onlyInR2: last === paths[paths.length - 1] ? [...there.keys()].filter(k => k.split('/').length === 2 && !files.has(k)) : undefined };
-}
-
-/** The bucket path inside an image's own saved address, or null if it isn't one of ours. */
-export function pathFromSavedUrl(url, supabaseUrl) {
-  const base = `${String(supabaseUrl || '').replace(/\/+$/, '')}/storage/v1/object/public/${BUCKET}/`;
-  if (!supabaseUrl || typeof url !== 'string' || !url.startsWith(base)) return null;
-  const path = url.slice(base.length);
-  return /^[0-9a-f-]{36}\/[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(path) ? path : null;
 }
 
 /** Random entries of ONE user, each image next to its R2 copy. Reads only. */
@@ -129,7 +122,9 @@ export async function sampleEntries({ db, storage, r2, userId, supabaseUrl, coun
     all.push(...data);
     if (data.length < 1000) break;
   }
-  const pool = all.filter(e => e.images?.length), picked = [];
+  // Images uploaded straight to R2 have no Supabase side to compare.
+  const onlyR2 = (url) => !pathFromSavedUrl(url, supabaseUrl) && !!imagePath(url);
+  const pool = all.map(e => ({ ...e, images: (e.images || []).filter(u => !onlyR2(u)) })).filter(e => e.images.length), picked = [];
   while (pool.length && picked.length < count) picked.push(pool.splice(randomInt(pool.length), 1)[0]);
   const [files, there] = await Promise.all([listSupabase(storage), r2.list()]);
   return Promise.all(picked.map(async e => ({ id: e.id, title: e.title, system: e.system, images: await Promise.all(e.images.map(async url => {

@@ -54,7 +54,11 @@ function main() {
     console.error('[stamp-pwa-assets] build/sw.js has no __PWA_ASSET_VERSION__ placeholder.');
     process.exit(1);
   }
-  write('sw.js', sw.split('__PWA_ASSET_VERSION__').join(assetVersion));
+  // Where entry images live (src/lib/imageUrl.js). An origin, or '' when unset.
+  const origin = (v) => { try { return new URL(/^https?:/.test(v) ? v : `https://${v}`).origin; } catch { return ''; } };
+  write('sw.js', sw.split('__PWA_ASSET_VERSION__').join(assetVersion)
+    .replace('__IMAGE_BASE_URL__', origin((process.env.REACT_APP_IMAGE_BASE_URL || '').trim()))
+    .replace('__SUPABASE_URL__', origin((process.env.REACT_APP_SUPABASE_URL || '').trim())));
 
   console.log(`[stamp-pwa-assets] icons ${JSON.stringify(versions)}; service worker ${assetVersion}`);
 }

@@ -6,6 +6,9 @@ const CACHE = 'medbook-__PWA_ASSET_VERSION__';
 // its own filename, so a saved image never goes stale.
 const IMAGE_CACHE = 'medbook-entry-images';
 const IMAGE_PATH = '/storage/v1/object/public/entry-images/';
+// Filled in at build time (scripts/stamp-pwa-assets.js); '' when not set.
+const IMAGE_BASE = '__IMAGE_BASE_URL__'; // where R2 images are served
+const SUPABASE_URL = '__SUPABASE_URL__';
 const MAX_IMAGES = 500;
 const SHELL = [
   '/',
@@ -41,14 +44,23 @@ async function saveImage(cache, url, res) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_IMAGES)).map(k => cache.delete(k)));
 }
 
-async function entryImage(e) {
+// What an entry image is saved under: its full path, <user id>/<file name>. The
+// same picture has the same path in Supabase and in R2, so one saved copy
+// serves both addresses. null: not an entry image.
+function imageKey(url) {
+  if (url.hostname.endsWith('.supabase.co') && url.pathname.startsWith(IMAGE_PATH)) return url.href;
+  if (IMAGE_BASE && url.origin === IMAGE_BASE && url.pathname.length > 1) return SUPABASE_URL + IMAGE_PATH + url.pathname.slice(1);
+  return null;
+}
+
+async function entryImage(e, key) {
   try {
     const cache = await caches.open(IMAGE_CACHE);
-    const saved = await cache.match(e.request.url);
+    const saved = await cache.match(key);
     if (saved) return saved;
     // With CORS the status is readable (an <img>'s own request hides it), so only a real 200 is kept.
     const res = await fetch(e.request.url, { mode: 'cors', credentials: 'omit' });
-    if (res.status === 200) e.waitUntil(saveImage(cache, e.request.url, res.clone()).catch(() => {})); // e.g. storage full
+    if (res.status === 200) e.waitUntil(saveImage(cache, key, res.clone()).catch(() => {})); // e.g. storage full
     return res;
   } catch {
     return fetch(e.request); // exactly what would happen without this worker
@@ -60,8 +72,9 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
 
-  if (url.hostname.endsWith('.supabase.co') && url.pathname.startsWith(IMAGE_PATH)) {
-    e.respondWith(entryImage(e));
+  const key = imageKey(url);
+  if (key) {
+    e.respondWith(entryImage(e, key));
     return;
   }
   // Don't intercept any other Supabase call (data, sign-in, private files)

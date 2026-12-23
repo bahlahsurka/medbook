@@ -11,6 +11,7 @@ import { IconX } from '../lib/icons';
 import { SYS_COLOR } from '../lib/constants';
 import { fetchSharedEntry, saveSharedCopy } from '../lib/entrySharing';
 import { RenderedNotes } from './DetailView';
+import { imageSrc } from '../lib/imageUrl';
 
 export default function SharedEntryModal({ token, userId, userSystems, onClose, onOpenOwn, onSaved }) {
   const { t } = useTheme();
@@ -111,7 +112,7 @@ export default function SharedEntryModal({ token, userId, userSystems, onClose, 
               {images.length > 0 && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
                   {images.map((src, i) => (
-                    <img key={i} loading="lazy" src={src} alt="" style={{ width: '100%', height: 120, objectFit: 'cover',
+                    <img key={i} loading="lazy" src={imageSrc(src)} alt="" style={{ width: '100%', height: 120, objectFit: 'cover',
                       borderRadius: RADIUS.md, border: `1px solid ${t.border}`, background: t.surface2 }} />
                   ))}
                 </div>

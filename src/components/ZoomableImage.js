@@ -14,6 +14,7 @@
 // the browser's own gestures. Geometry lives in lib/zoomMath.js.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IDENTITY, MAX_SCALE, DOUBLE_TAP_SCALE, zoomAround, pinchView, settleView, wheelFactor, clamp } from '../lib/zoomMath';
+import { imageSrc } from '../lib/imageUrl';
 
 const TAP_SLOP = 8;          // px a tap may wander
 const DOUBLE_TAP_MS = 300;
@@ -160,7 +161,7 @@ export default function ZoomableImage({ src, alt = '', maxWidth = '90vw', maxHei
       style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
         overflow: 'hidden', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
         cursor: zoomed ? 'grab' : 'default' }}>
-      <img ref={img} src={src} alt={alt} draggable={false}
+      <img ref={img} src={imageSrc(src)} alt={alt} draggable={false}
         style={{ maxWidth, maxHeight, borderRadius: radius, objectFit: 'contain', display: 'block',
           transformOrigin: 'center center', willChange: 'transform', cursor: zoomed ? 'grab' : 'zoom-in',
           WebkitUserDrag: 'none', WebkitTouchCallout: 'none', animation }} />

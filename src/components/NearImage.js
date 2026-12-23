@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { imageSrc } from '../lib/imageUrl';
 
 const NEAR = '400px 0px';
 
@@ -22,5 +23,5 @@ export default function NearImage({ src, alt = '', ...rest }) {
     io.observe(ref.current);
     return () => io.disconnect();
   }, [near]);
-  return <img ref={ref} src={near ? src : undefined} alt={alt} decoding="async" {...rest} />;
+  return <img ref={ref} src={near ? imageSrc(src) : undefined} alt={alt} decoding="async" {...rest} />;
 }

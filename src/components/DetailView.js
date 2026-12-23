@@ -27,7 +27,8 @@ import AIService, { normalizeSections } from '../services/ai';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
-import { snapshotImage, uploadEntryImage } from '../lib/imageUpload';
+import { snapshotImage, uploadEntryImage, deleteEntryImages } from '../lib/imageUpload';
+import { fetchImage, imageSrc, settleImage } from '../lib/imageUrl';
 import ImageDropOverlay from './ImageDropOverlay';
 import { trackTextSelection } from '../lib/selectionTracking';
 import { STUDY_SCOPE_CLASS, suppressContextMenu } from '../lib/studyInteraction';
@@ -54,17 +55,6 @@ function esc(str) {
 // (null): print output is plain black text, not theme-coloured.
 function escWithBold(str) {
   return richMarkersToHtml(str, null);
-}
-
-// Convert a Supabase public URL back to its storage object path ("<uid>/<file>"),
-// so deleted entries don't leave orphaned images in the bucket.
-function storagePathFromUrl(url) {
-  try {
-    const marker = '/entry-images/';
-    const i = String(url).indexOf(marker);
-    if (i === -1) return null;
-    return decodeURIComponent(String(url).slice(i + marker.length).split('?')[0]);
-  } catch { return null; }
 }
 
 // Small "flash" helper for save-confirmation UI feedback — true for `ms`,
@@ -183,13 +173,12 @@ function Lightbox({ images, start, onClose }) {
 
   const download = async () => {
     try {
-      const res  = await fetch(images[idx]);
-      const blob = await res.blob();
+      const blob = await fetchImage(images[idx]);
       const url  = URL.createObjectURL(blob);
       const a    = document.createElement('a');
       a.href = url; a.download = `medbook_image_${idx+1}.jpg`; a.click();
       URL.revokeObjectURL(url);
-    } catch { window.open(images[idx],'_blank'); }
+    } catch { window.open(imageSrc(images[idx]),'_blank'); }
   };
 
   return (
@@ -313,7 +302,7 @@ function EntryGallery({ t, images, dims, wide, onOpen }) {
     return (
       <div ref={ref} className="mb-detail-images">
         {images.map((url, i) => (
-          <img key={i} loading="lazy" src={url} alt={`Entry image ${i + 1}`} className="mb-e-gimg"
+          <img key={i} loading="lazy" src={imageSrc(url)} alt={`Entry image ${i + 1}`} className="mb-e-gimg"
             onClick={() => onOpen(i)} style={imgStyle} />
         ))}
       </div>
@@ -326,7 +315,7 @@ function EntryGallery({ t, images, dims, wide, onOpen }) {
       {plan.rows.map((row, r) => (
         <div key={r} style={{ display:'flex', gap:GALLERY_GAP, alignItems:'flex-start' }}>
           {row.items.map(it => (
-            <img key={it.index} src={images[it.index]} alt={`Entry image ${it.index + 1}`}
+            <img key={it.index} src={imageSrc(images[it.index])} alt={`Entry image ${it.index + 1}`}
               className="mb-e-gimg" onClick={() => onOpen(it.index)} decoding="async"
               width={it.width} height={it.height}
               style={{ ...imgStyle, width:it.width, height:it.height, maxWidth:'100%', flexShrink:0,
@@ -1063,8 +1052,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     const { error } = await supabase.from('entries').delete().eq('id',entry.id);
     if (error) { setDel(false); setErr(`Delete failed: ${error.message}`); return; }
     // Clean up the entry's images so they don't linger in Storage forever.
-    const paths = (entry.images||[]).map(storagePathFromUrl).filter(Boolean);
-    if (paths.length) await supabase.storage.from('entry-images').remove(paths);
+    await deleteEntryImages(entry.images);
     onDeleted(entry.id,entry.system);
   };
 
@@ -1082,10 +1070,13 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     <a class="back" onclick="window.close()">← Close & Go Back</a>
     <div class="meta">${esc(entry.system)} · ${esc(entry.difficulty)} · ${esc(fmt(entry.created_at))}</div>
     <h1>${esc(entry.title)}</h1><div class="notes">${escWithBold(entry.notes||'')}</div>
-    ${(entry.images||[]).map(u=>`<img src="${esc(u)}"/>`).join('')}
+    ${(entry.images||[]).map(u=>`<img src="${esc(imageSrc(u))}"/>`).join('')}
     </body></html>`);
     win.document.close(); win.focus();
-    setTimeout(()=>{ win.print(); win.onafterprint=()=>win.close(); },600);
+    // Print once every image is in (or has failed), not after a fixed moment.
+    const images = Promise.all([...win.document.images].map(settleImage));
+    Promise.race([images, new Promise(r => setTimeout(r, 10000))])
+      .then(() => setTimeout(()=>{ win.print(); win.onafterprint=()=>win.close(); },300));
   };
 
   // Each image is copied into memory as it's added (see lib/imageUpload.js).
@@ -1410,7 +1401,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               <div style={{display:'flex',flexWrap:'wrap',gap:10,marginTop:8}}>
                 {editImgs.map((url,i)=>(
                   <div key={i} style={{position:'relative'}}>
-                    <img loading="lazy" src={url} alt="" className="mb-detailimg"
+                    <img loading="lazy" src={imageSrc(url)} alt="" className="mb-detailimg"
                       style={{width:100,height:76,objectFit:'cover',borderRadius:RADIUS.lg,boxShadow:elevation(t,'sm')}} />
                     <button className="mb-detailbtn" onClick={()=>setEI(p=>p.filter((_,j)=>j!==i))} style={{
                       position:'absolute',top:-7,right:-7,background:t.danger,border:'none',

@@ -29,6 +29,7 @@ import RichRuns from '../lib/RichRuns';
 import FilterChips from './FilterChips';
 import ClearInputButton from './ClearInputButton';
 import NearImage from './NearImage';
+import { imageSrc } from '../lib/imageUrl';
 
 // One comfortable reading column: wide enough for a thumbnail, a title and a
 // line of notes side by side, narrow enough that the eye never travels far.
@@ -70,7 +71,7 @@ function latestEntryImage(allEntries) {
 function CoverPhoto({ t, src, tint, isDark, isMobile }) {
   return (
     <div aria-hidden="true" className="mb-bd-fade" style={{ position:'absolute', inset:0, overflow:'hidden', pointerEvents:'none' }}>
-      <img src={src} alt="" decoding="async" style={{ position:'absolute', inset:'-10%', width:'120%', height:'120%', objectFit:'cover',
+      <img src={imageSrc(src)} alt="" decoding="async" style={{ position:'absolute', inset:'-10%', width:'120%', height:'120%', objectFit:'cover',
         filter:'blur(28px) saturate(0.85)', opacity: isDark ? 0.5 : 0.55 }} />
       <div style={{ position:'absolute', inset:0, background:tint, opacity: isDark ? 0.22 : 0.16, mixBlendMode: isDark ? 'normal' : 'multiply' }} />
       <div style={{ position:'absolute', inset:0, background: isMobile

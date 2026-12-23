@@ -5,7 +5,9 @@
 // entry images render: entry page, review screens, cards, dashboard.
 // One capture-phase listener swaps any failed entry image for a neutral
 // "Image unavailable" placeholder instead, everywhere at once. The saved
-// entry is not changed.
+// entry is not changed. An image R2 couldn't deliver first gets one try at
+// the Supabase address it was saved with (lib/imageUrl.js).
+import { fallbackFor, imagePath } from './imageUrl';
 
 const PLACEHOLDER = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">'
@@ -18,7 +20,7 @@ const PLACEHOLDER = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 
 /** True for images that come from MedBook's own storage (entry images, imported media). */
 export function isEntryImage(src) {
-  return /\/storage\/v1\/object\//.test(String(src || ''));
+  return /\/storage\/v1\/object\//.test(String(src || '')) || !!imagePath(src);
 }
 
 export function installBrokenImageFallback(doc = document) {
@@ -26,6 +28,8 @@ export function installBrokenImageFallback(doc = document) {
     const img = e.target;
     if (!img || img.tagName !== 'IMG' || img.dataset.mbBroken) return;
     if (!isEntryImage(img.currentSrc || img.src)) return;
+    const next = fallbackFor(img.currentSrc || img.src);
+    if (next) { img.src = next; return; }
     img.dataset.mbBroken = '1';
     img.removeAttribute('srcset');
     img.src = PLACEHOLDER;
