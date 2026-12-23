@@ -115,19 +115,22 @@ export class R2Provider {
 
   /**
    * Writes only if nothing is stored under `key` yet; R2 itself refuses
-   * otherwise ('exists'), so this can never overwrite. R2 also rejects the
-   * upload if the bytes it receives don't have the given MD5 (hex).
+   * otherwise ('exists'), so this can never overwrite. The SDK sends a CRC32
+   * that R2 checks on arrival, and the MD5 R2 answers with must be the given
+   * one (hex). Don't add Content-MD5: R2 takes one checksum per upload and
+   * rejects two as InvalidRequest.
    */
   async putIfAbsent(key, body, { type, md5, cacheControl }) {
     const client = await this._getClient();
     const { PutObjectCommand } = await import('@aws-sdk/client-s3');
     try {
-      await client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, IfNoneMatch: '*',
-        ContentMD5: Buffer.from(md5, 'hex').toString('base64'), ContentType: type, CacheControl: cacheControl }));
+      const { ETag } = await client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, IfNoneMatch: '*',
+        ContentType: type, CacheControl: cacheControl }));
+      if (String(ETag).replace(/"/g, '').toLowerCase() !== md5) throw new Error('R2 reported a different checksum');
       return 'stored';
     } catch (e) {
       if (e?.$metadata?.httpStatusCode === 412) return 'exists';
-      throw new Error(`could not be saved to R2 (${e?.name || 'error'})`);
+      throw new Error(`could not be saved to R2 (${e?.name}: ${e?.message})`);
     }
   }
 
