@@ -19,6 +19,8 @@ images in Supabase, as before.
 3. The Worker's **Bindings** → **Add binding** → **R2 bucket**. Variable name
    `MEDIA`, bucket: the one in Vercel's `R2_BUCKET_NAME` → **Deploy**.
 4. Open the Worker's address. It should say `MedBook images: ready`.
+   On a small screen the **Add binding** button can sit below the edge of the
+   box: zoom the page out. The example code shown there isn't needed.
 
 Don't turn on the bucket's own public access (r2.dev or a custom domain): that
 would also expose imported deck media.
