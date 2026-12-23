@@ -39,7 +39,7 @@ would also expose imported deck media.
 2. Deployments → latest production deployment → ⋯ → **Redeploy**.
 
 Images saved in Supabase then load from Supabase again. Images uploaded while
-this was on keep their R2 address and keep working, so **keep the Worker running**.
+this was on stay in R2 and keep working, so **keep the Worker running**.
 Nothing in the database has to change either way.
 
 ## Good to know
@@ -49,10 +49,5 @@ Nothing in the database has to change either way.
   Supabase address once if R2 fails.
 - Free limits: 100,000 Worker requests a day, 10 GB stored, 10 million reads a
   month. Past the daily limit images fall back to Supabase until midnight UTC.
-- **Nightly backup:** once a day (19:00 to 20:00 UTC) photos missing on one side
-  are added from the other, so R2 and Supabase both hold every photo. It only
-  adds, never overwrites or deletes. It needs `CRON_SECRET` in Vercel (any 30 or
-  so random letters and numbers) and stops at 900 MB, because Supabase's free
-  plan holds 1 GB. Results: Vercel → Logs, search `nightly-backup`.
 - Images uploaded by an old, still open version of the app go to Supabase and
-  show by the fallback until the next backup.
+  show by the fallback. Press **Start** on `/owner/images` to copy them over.

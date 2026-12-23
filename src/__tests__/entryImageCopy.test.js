@@ -2,7 +2,7 @@
 // and only ever started by the owner.
 import { createHash } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
-import { backupBatch, copyBatch, verifyBatch, sampleEntries } from '../lib/media/entryImageCopy';
+import { copyBatch, verifyBatch, sampleEntries } from '../lib/media/entryImageCopy';
 import { pathFromSavedUrl } from '../lib/imageUrl';
 import handler from '../../api/owner-images.mjs';
 
@@ -19,7 +19,6 @@ function world() {
     list: async (folder) => ({ data: folder
       ? [...supa].filter(([k]) => k.startsWith(`${folder}/`)).map(([k, b]) => ({ id: k, name: k.split('/')[1], metadata: { eTag: `"${md5(b)}"`, size: b.length, mimetype: 'image/png' } }))
       : [{ id: null, name: A }, { id: null, name: B }] }),
-    upload: jest.fn(async (p, b, { upsert }) => { if (supa.has(p) && !upsert) return { error: { message: 'The resource already exists' } }; supa.set(p, b); return {}; }),
     download: jest.fn(async (p) => ({ data: { arrayBuffer: async () => supa.get(p) } })),
   };
   const r2 = {
@@ -95,38 +94,4 @@ test('only the owner gets in, and nobody does when the setting is missing', asyn
   expect(await call(B)).toBe(403);
   expect(await call(A)).toBe(200);
   delete process.env.OWNER_USER_ID;
-});
-
-test('the backup adds R2-only images to Supabase, and touches nothing else', async () => {
-  const w = world();
-  w.stored.set(`${A}/2.png`, Buffer.from('different'));
-  w.stored.set(`${A}/new.png`, Buffer.from('new'));
-  w.stored.set(`${A}/deck/hash`, Buffer.from('deck media'));
-  const before = new Map(w.supa);
-  expect(await backupBatch(w)).toEqual({ copied: 1, left: 0, problems: [], full: false });
-  expect(w.supa).toEqual(new Map([...before, [`${A}/new.png`, Buffer.from('new')]]));
-  expect(w.storage.upload.mock.calls.map(c => [c[0], c[2].upsert])).toEqual([[`${A}/new.png`, false]]);
-  expect(await backupBatch(w)).toMatchObject({ copied: 0, left: 0 });
-});
-
-test('the backup stops before Supabase is full, and skips damaged bytes', async () => {
-  const w = world();
-  w.stored.set(`${A}/new.png`, Buffer.from('new'));
-  expect(await backupBatch({ ...w, limit: 14 })).toMatchObject({ copied: 0, left: 1, full: true });
-  w.r2.read = async () => ({ bytes: Buffer.from('neX'), type: 'image/png' });
-  expect((await backupBatch(w)).problems.map(p => p.path)).toEqual([`${A}/new.png`]);
-  expect(w.storage.upload).not.toHaveBeenCalled();
-});
-
-test('the nightly run needs the scheduler’s secret', async () => {
-  const call = async (authorization) => {
-    const res = { setHeader() {}, status: jest.fn().mockReturnThis(), json: jest.fn() };
-    await handler({ method: 'GET', headers: { authorization } }, res);
-    return res.status.mock.calls[0][0];
-  };
-  delete process.env.CRON_SECRET;
-  expect([await call('Bearer '), await call('Bearer undefined'), await call(undefined)]).toEqual([401, 401, 401]);
-  process.env.CRON_SECRET = 'night';
-  expect([await call('Bearer nope'), await call('Bearer night')]).toEqual([401, 503]); // 503: let in, no R2 in tests
-  delete process.env.CRON_SECRET;
 });

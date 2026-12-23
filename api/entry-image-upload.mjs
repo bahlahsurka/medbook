@@ -73,7 +73,7 @@ export default async function handler(req, res) {
       const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY);
       const removed = await unusedPaths(admin, user.id, urls);
       // Also with R2 turned off: the copy made earlier shouldn't outlive the image.
-      // Both sides, here: one left behind would be put back by the nightly backup.
+      // Both copies, here on the server, so it finishes even if the app is closed.
       if (removed.length) {
         await r2FromEnv()?.delete(removed);
         const { error } = await admin.storage.from(BUCKET).remove(removed);
