@@ -40,6 +40,8 @@ import FilterChips from './components/FilterChips';
 // The public landing page (and its animation library) is its own chunk:
 // signed-in users never download it.
 const LandingPage = lazy(() => import('./components/LandingPage'));
+// Owner-only, so nobody else ever downloads it.
+const OwnerImages = lazy(() => import('./components/OwnerImages'));
 import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
@@ -1121,6 +1123,7 @@ export default function App() {
           {view==='cards'  && <span className="mb-portal-header-label" style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Flashcards</span>}
           {view==='insights' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Insights</span>}
           {view==='profile' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Profile</span>}
+          {view==='owner-images' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Image copy</span>}
           {['list','add','detail'].includes(view) && (
             <>
               <div style={{width:7,height:7,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
@@ -1287,6 +1290,8 @@ export default function App() {
                   onInsights={()=>switchView('insights')} onOpenSystem={sys=>navigate(sys,'list')}
                   onAddEntry={()=>switchView('add')} onNotify={showToast} />
               )}
+
+              {view==='owner-images' && <Suspense fallback={null}><OwnerImages /></Suspense>}
 
               {view==='add' && (
                 <AddEntry key={activeSystem} activeSystem={activeSystem} color={color}

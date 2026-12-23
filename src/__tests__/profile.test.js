@@ -122,7 +122,7 @@ describe('delete account endpoint', () => {
   beforeEach(() => {
     removed = []; deletedTables = []; failTable = null;
     process.env.BLOB_READ_WRITE_TOKEN = 'x';
-    ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'].forEach(k => delete process.env[k]);
+    ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME'].forEach(k => delete process.env[k]);
     const files = { 'entry-images': ['a.jpg', 'b.jpg'], avatars: ['me.jpg'] };
     admin = {
       auth: { getUser: async () => ({ data: { user: { id: 'me' } }, error: null }), admin: { deleteUser: jest.fn(async () => ({ error: null })) } },

@@ -10,7 +10,7 @@
 // A failure stops there with the account intact, and trying again is safe.
 import { createClient } from '@supabase/supabase-js';
 import { list as listBlobs, del as delBlobs } from '@vercel/blob';
-import { R2Provider } from '../src/lib/media/MediaService.js';
+import { r2FromEnv } from '../src/lib/media/MediaService.js';
 
 export const TABLES = ['shared_entries', 'entry_visualizations', 'review_log', 'flashcard_review_log', 'imported_review_log',
   'imported_card_favorites', 'review_sessions', 'study_sessions', 'flashcards', 'imported_cards', 'imported_notes', 'imported_models',
@@ -37,13 +37,13 @@ async function hasRows(admin, table, userId) {
   return data.length > 0;
 }
 
-async function removeDeckMedia(admin, userId) {
-  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = process.env;
-  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET) {
+// Imported deck media and copied entry images: everything in the user's R2 folder.
+async function removeR2Files(admin, userId) {
+  const r2 = r2FromEnv();
+  if (!r2) {
     if (await hasRows(admin, 'imported_media', userId)) throw new Error('R2 is not configured but the user has deck media');
     return;
   }
-  const r2 = new R2Provider({ accountId: R2_ACCOUNT_ID, accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY, bucket: R2_BUCKET });
   await r2.deletePrefix(`${userId}/`);
 }
 
@@ -77,7 +77,7 @@ export default async function handler(req, res) {
     await Promise.all([
       removeStorageFolder(admin, 'entry-images', user.id),
       removeStorageFolder(admin, 'avatars', user.id),
-      removeDeckMedia(admin, user.id),
+      removeR2Files(admin, user.id),
       removeImportUploads(admin, user.id),
     ]);
     for (const table of TABLES) {
