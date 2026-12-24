@@ -12,6 +12,7 @@ import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
 import { generateForNewEntry } from '../lib/newEntryAi';
+import { holdReload } from '../lib/appVersion';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
   sanitizeForStorage, inlineTextWithMarks } from '../lib/bulletList';
 import { asImageFile, useImageDrop, takePastedImages, stripEmbeddedMedia } from '../lib/imageInput';
@@ -165,8 +166,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
       clearDraftImages(activeSystem);
       onSaved(data);
       if (withAi) {
-        generateForNewEntry({ rows: data, notes: cleanNotes, highlights: adjustedHighlights, userId,
-          onPatched: onAiPatched, notify: onNotify, keyPoints: !!withAi.keyPoints, flashcards: !!withAi.flashcards })
+        holdReload(generateForNewEntry({ rows: data, notes: cleanNotes, highlights: adjustedHighlights, userId,
+          onPatched: onAiPatched, notify: onNotify, keyPoints: !!withAi.keyPoints, flashcards: !!withAi.flashcards }))
           .catch(() => onNotify?.("Couldn't finish generating. Open the entry to try again", 'warn'));
       }
     } catch(e) { setErr(e.message); setSaving(false); setSS(''); }
