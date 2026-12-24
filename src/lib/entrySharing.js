@@ -19,6 +19,8 @@ import { loadSystems, saveSystems } from './systems';
 import { contentHashHex } from './contentHash';
 import { unwrapGraphData } from '../services/ai/visualizationStorage';
 import { isRealSavedDiagram } from '../services/visualization';
+import { fetchImage, imagePath } from './imageUrl';
+import { read, storeImage } from './imageUpload';
 
 export const SNAPSHOT_VERSION = 1;
 const BUCKET = 'entry-images';
@@ -150,10 +152,10 @@ export async function fetchSharedEntry(token) {
   return data;
 }
 
-// Only images stored in MedBook's own public bucket are copied.
+// Only images stored by MedBook itself (Supabase or R2) are copied.
 export function isOwnStorageImage(url, supabaseUrl = process.env.REACT_APP_SUPABASE_URL) {
   if (typeof url !== 'string' || !supabaseUrl) return false;
-  return url.startsWith(`${supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/public/${BUCKET}/`);
+  return !!imagePath(url) || url.startsWith(`${supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/public/${BUCKET}/`);
 }
 
 function extensionOf(url, type) {
@@ -167,14 +169,9 @@ function extensionOf(url, type) {
 
 async function copyImage(url, userId) {
   if (!isOwnStorageImage(url)) throw new Error('not a MedBook image');
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const blob = await res.blob();
+  const blob = await fetchImage(url);
   const type = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
-  const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2)}.${extensionOf(url, type)}`;
-  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: type, cacheControl: '31536000' });
-  if (error) throw new Error(error.message);
-  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  return storeImage(userId, { bytes: new Uint8Array(await read(blob, 'buffer')), type, ext: extensionOf(url, type) });
 }
 
 /**

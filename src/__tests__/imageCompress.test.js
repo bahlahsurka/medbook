@@ -28,7 +28,7 @@ function mockBitmap(width, height) {
 }
 
 function mockCanvasToBlob(resultSize) {
-  const ctx = { drawImage: jest.fn() };
+  const ctx = { drawImage: jest.fn(), fillRect: jest.fn() };
   HTMLCanvasElement.prototype.getContext = jest.fn(() => ctx);
   HTMLCanvasElement.prototype.toBlob = jest.fn(function (cb) {
     cb(resultSize == null ? null : new Blob([new Uint8Array(resultSize)], { type: 'image/jpeg' }));
@@ -95,4 +95,12 @@ test('a large unoptimized PNG still gets re-encoded even when already within the
   const result = await compressImage(file, { maxDimension: 1600 });
   expect(result).not.toBe(file);
   expect(result.size).toBeLessThan(file.size);
+});
+
+test('a tall screenshot keeps enough width to read', async () => {
+  mockBitmap(1080, 6000);
+  mockCanvasToBlob(200 * 1024);
+  await compressImage(fakeFile({ name: 'shot.png', type: 'image/png', size: 2 * 1024 * 1024 }));
+  const canvas = HTMLCanvasElement.prototype.toBlob.mock.instances[0];
+  expect(canvas.width).toBe(1000);
 });

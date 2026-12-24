@@ -3,6 +3,7 @@
 // without re-measuring. preloadImageDims() warms the cache for upcoming cards
 // (the browser cache then serves the actual <img> without a second download).
 import { useEffect, useState } from 'react';
+import { imageSrc, settleImage } from './imageUrl';
 
 const cache = new Map();      // url -> { w, h } | 'error'
 const pending = new Map();    // url -> Promise
@@ -15,9 +16,8 @@ function measure(url) {
     if (typeof Image === 'undefined') { resolve('error'); return; }
     const img = new Image();
     img.decoding = 'async';
-    img.onload = () => resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : 'error');
-    img.onerror = () => resolve('error');
-    img.src = url;
+    settleImage(img).then(() => resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : 'error'));
+    img.src = imageSrc(url);
   }).then((v) => {
     cache.set(url, v);
     while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);

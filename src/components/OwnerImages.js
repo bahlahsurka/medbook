@@ -126,7 +126,7 @@ export default function OwnerImages() {
               ))}
             </dl>
             <p style={{ fontSize: FONT.size.sm, color: t.text3 }}>Matched: {check.yours.toLocaleString()} yours, {check.others.toLocaleString()} from other users.
-              {check.onlyInR2.length > 0 && ` ${check.onlyInR2.length} more are in R2 only, because they were deleted from Supabase after being copied.`}</p>
+              {check.onlyInR2.length > 0 && ` ${check.onlyInR2.length} more are in R2 only: new uploads, and images deleted since the copy.`}</p>
             {perfect && <p style={{ fontWeight: FONT.weight.semibold, color: t.text }}>All {check.total.toLocaleString()} files are identical in both places.</p>}
             {check.finished && !perfect && <p style={{ fontWeight: FONT.weight.semibold, color: t.danger }}>Not complete yet. Press Start again, and send a screenshot if this stays.</p>}
           </>)}

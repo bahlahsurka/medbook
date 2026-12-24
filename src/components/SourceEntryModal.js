@@ -23,6 +23,7 @@ import { ReviewCardDiagram } from './ReviewVisualLearning';
 import { Lightbox } from './ReviewQueue';
 import useImageDims from '../lib/useImageDims';
 import { arrangeGallery, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
+import { imageSrc } from '../lib/imageUrl';
 
 // The entry's images, sized the way the Review Queue shows them: each at
 // its real shape and size (never cropped or enlarged), wide images on a row
@@ -57,7 +58,7 @@ function SourceImages({ images, onImage }) {
           {rows.map((row, r) => (
             <div key={r} style={{ display: 'flex', gap: IMG_LAYOUT.imgGap, alignItems: 'flex-start', justifyContent: 'center' }}>
               {row.items.map(it => (
-                <img key={it.index} src={images[it.index]} alt={`Entry image ${it.index + 1}`} className="mb-se-gimg"
+                <img key={it.index} src={imageSrc(images[it.index])} alt={`Entry image ${it.index + 1}`} className="mb-se-gimg"
                   onClick={() => onImage(it.index)} width={it.width} height={it.height} decoding="async"
                   style={{ width: it.width, height: 'auto', aspectRatio: `${it.width} / ${it.height}`, maxWidth: '100%',
                     objectFit: 'contain', display: 'block', background: '#ffffff', cursor: 'zoom-in', flexShrink: 0,

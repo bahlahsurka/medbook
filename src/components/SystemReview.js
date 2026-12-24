@@ -25,6 +25,7 @@ import HLPopover from './HLPopover';
 import RatingStrip from './RatingStrip';
 import ZoomableImage from './ZoomableImage';
 import { useBackClose } from '../lib/backStack';
+import { imageSrc } from '../lib/imageUrl';
 
 // Renders notes with the same highlight colours the entry has in its
 // system view. Formatting and highlight colour are composed in ONE pass
@@ -755,7 +756,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
                     </div>
                     <div style={{display:'flex',flexDirection:'column',gap:12}}>
                       {card.images.map((url,i)=>(
-                        <img key={i} src={url} alt="" onClick={()=>setLightboxIdx(i)} className="mb-sr-img"
+                        <img key={i} src={imageSrc(url)} alt="" onClick={()=>setLightboxIdx(i)} className="mb-sr-img"
                           style={{objectFit:'contain',borderRadius:RADIUS.xl,
                             cursor:'zoom-in',background:t.surface2,display:'block',boxShadow:elevation(t,'sm')}} />
                       ))}

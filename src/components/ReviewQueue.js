@@ -40,6 +40,7 @@ import useImageDims, { preloadImageDims } from '../lib/useImageDims';
 import { useElementWidth, useViewportHeight } from '../lib/useElementSize';
 import { planReviewLayout, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
 import { useBackClose } from '../lib/backStack';
+import { imageSrc } from '../lib/imageUrl';
 
 // Android's own fullscreen notice covers the bottom of the screen for an
 // unknown time; the rating bar is lifted clear of it for this long after
@@ -92,7 +93,7 @@ const SideColumn = memo(function SideColumn({ rt, images, aiSections, keyPoints,
           </div>
           <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
             {images.map((url, i) => (
-              <img key={i} src={url} alt="" onClick={()=>onImageClick(i)} className="mb-rq-img"
+              <img key={i} src={imageSrc(url)} alt="" onClick={()=>onImageClick(i)} className="mb-rq-img"
                 style={{ objectFit:'contain', borderRadius:RADIUS.xl,
                   cursor:'zoom-in', background:rt.surfaceSunken, display:'block',
                   border:`1px solid ${rt.border}`, boxShadow:`0 6px 20px -10px ${rt.shadow}` }} />
@@ -124,7 +125,7 @@ const ReviewImageGallery = memo(function ReviewImageGallery({ rt, images, rows, 
         {rows.map((row, r) => (
           <div key={r} style={{ display:'flex', gap:IMG_LAYOUT.imgGap, alignItems:'flex-start' }}>
             {row.items.map(it => (
-              <img key={it.index} src={images[it.index]} alt={`Entry image ${it.index + 1}`}
+              <img key={it.index} src={imageSrc(images[it.index])} alt={`Entry image ${it.index + 1}`}
                 className="mb-rq-gimg" onClick={() => onImageClick(it.index)}
                 width={it.width} height={it.height} decoding="async"
                 style={{ width:it.width, height:'auto', aspectRatio:`${it.width} / ${it.height}`, maxWidth:'100%',

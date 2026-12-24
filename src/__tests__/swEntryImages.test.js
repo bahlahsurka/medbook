@@ -6,7 +6,10 @@ const path = require('path');
 const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'sw.js'), 'utf8');
 const IMG = 'https://p.supabase.co/storage/v1/object/public/entry-images/u1/a.jpg';
 
-function load(fetchImpl) {
+const R2 = 'https://img.example.workers.dev';
+const BUILT = SRC.replace('__IMAGE_BASE_URL__', R2).replace('__SUPABASE_URL__', 'https://p.supabase.co'); // as the build does
+
+function load(fetchImpl, src = BUILT) {
   const stores = new Map();
   const open = async (name) => {
     if (!stores.has(name)) stores.set(name, new Map());
@@ -21,7 +24,7 @@ function load(fetchImpl) {
   const self = { addEventListener: (t, f) => { on[t] = f; }, location: { origin: 'https://medbook.app' }, clients: { claim: async () => {} }, skipWaiting: async () => {} };
   const fetch = jest.fn(fetchImpl);
   // eslint-disable-next-line no-new-func
-  new Function('self', 'caches', 'fetch', SRC)(self, caches, fetch);
+  new Function('self', 'caches', 'fetch', src)(self, caches, fetch);
   const get = async (url, method = 'GET') => {
     let answer; const waits = [];
     on.fetch({ request: { method, url, mode: 'no-cors' }, respondWith: (p) => { answer = p; }, waitUntil: (p) => waits.push(p) });
@@ -36,6 +39,22 @@ test('downloaded once, then served from the device', async () => {
   await sw.get(IMG); await sw.get(IMG); await sw.get(IMG);
   expect(sw.fetch).toHaveBeenCalledTimes(1);
   expect(sw.fetch).toHaveBeenCalledWith(IMG, { mode: 'cors', credentials: 'omit' });
+});
+
+test('the same path in R2 and in Supabase is one saved image; other paths never are', async () => {
+  const sw = load(async (url) => ({ ...res(200), from: url, clone() { return this; } }));
+  await sw.get(IMG);
+  expect((await sw.get(`${R2}/u1/a.jpg`)).from).toBe(IMG);
+  expect(sw.fetch).toHaveBeenCalledTimes(1);
+  expect((await sw.get(`${R2}/u2/a.jpg`)).from).toBe(`${R2}/u2/a.jpg`);
+  expect((await sw.get(`${R2}/u1/b.jpg`)).from).toBe(`${R2}/u1/b.jpg`);
+  expect([...sw.stores.get('medbook-entry-images').keys()]).toHaveLength(3);
+});
+
+test('with R2 turned off, only Supabase images are handled', async () => {
+  const sw = load(async () => res(200), SRC.replace('__IMAGE_BASE_URL__', '').replace('__SUPABASE_URL__', 'https://p.supabase.co'));
+  await sw.get(IMG); await sw.get(IMG);
+  expect(sw.fetch).toHaveBeenCalledTimes(1);
 });
 
 test('only a real 200 is saved', async () => {

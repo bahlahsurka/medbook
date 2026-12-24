@@ -2,7 +2,8 @@
 // and only ever started by the owner.
 import { createHash } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
-import { copyBatch, verifyBatch, sampleEntries, pathFromSavedUrl } from '../lib/media/entryImageCopy';
+import { copyBatch, verifyBatch, sampleEntries } from '../lib/media/entryImageCopy';
+import { pathFromSavedUrl } from '../lib/imageUrl';
 import handler from '../../api/owner-images.mjs';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn() }));
