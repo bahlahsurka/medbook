@@ -47,14 +47,13 @@ import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
 import ClearInputButton from './components/ClearInputButton';
-import { useNewVersionAvailable } from './lib/appVersion';
+import { useNewVersionAvailable, holdReload } from './lib/appVersion';
 
 const ONBOARD_KEY = 'medbook_onboarded';
 const NAV_PINNED_KEY = 'mb.nav.pinned';
 
 export default function App() {
   const { t, isDark } = useTheme();
-  const newVersion = useNewVersionAvailable();
   const [session, setSession]         = useState(null);
   // Detect Supabase's password-recovery redirect (#...&type=recovery in the
   // URL). getSession()/onAuthStateChange below will make `session` truthy
@@ -789,7 +788,7 @@ export default function App() {
         const data = JSON.parse(ev.target.result);
         if (!Array.isArray(data)) throw new Error('Invalid format');
         const rows = data.map(({id,...rest})=>({...rest,user_id:session.user.id}));
-        const {error} = await supabase.from('entries').insert(rows);
+        const {error} = await holdReload(supabase.from('entries').insert(rows));
         if (error) throw error;
         showToast(`Imported ${rows.length} entries ✓`);
         loadEntries(userId, userSystems);
@@ -877,6 +876,9 @@ export default function App() {
   // Entry CTA) from "search/filters narrowed it to nothing" (don't — the
   // fix there is to loosen the filter, not add a duplicate entry).
   const hasActiveFilter = !!search || difficultyFilter !== 'All' || pinnedOnly;
+
+  // Screens that only show what's already saved: safe to reload into a new version.
+  const newVersion = useNewVersionAvailable(!!session && !isRecovery && !hasActiveFilter && ['stats', 'list', 'insights'].includes(view));
 
   // Small header progress readout for the active system's entry list
   // (batch 4) — same "due"/"reviewed" definitions ReviewQueue and Dashboard
