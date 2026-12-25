@@ -318,7 +318,7 @@ function describeSession(mode, systemCount, difficulty) {
   return parts.join(' · ');
 }
 
-export default function ReviewQueue({ allEntries, onReviewed, userSystems, initialFilterSystem, userId }) {
+export default function ReviewQueue({ allEntries, onReviewed, userSystems, initialFilterSystem, initialIds, userId }) {
   const { isDark, t } = useTheme();
   const rt = getReviewQueueTheme(isDark);
 
@@ -687,6 +687,15 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     beginSession(buildCycledQueue(filterEntries('due', initialFilterSystem, 'All')),
       { system: initialFilterSystem, targetCount: null });
   }, [initialFilterSystem, filterEntries]);
+
+  // My Profile's "Start today's N": exactly these notes, in the plan's order.
+  // Only the order comes from the plan; ratings schedule them as always.
+  useEffect(() => {
+    if (!initialIds?.length) return;
+    const byId = new Map(Object.values(entriesRef.current).flat().map(e => [e.id, e]));
+    const built = initialIds.map(id => byId.get(id)).filter(Boolean);
+    if (built.length) beginSession(built, { system: null, targetCount: built.length });
+  }, [initialIds]);
 
   const card = queue[idx];
   const total = queue.length;

@@ -26,7 +26,6 @@ import AddEntry from './components/AddEntry';
 import DetailView from './components/DetailView';
 import Dashboard from './components/Dashboard';
 import Insights from './components/Insights';
-import ProfilePage from './components/profile/ProfilePage';
 import ProfileOnboarding from './components/profile/ProfileOnboarding';
 import ManageSystems from './components/ManageSystems';
 import ReviewQueue from './components/ReviewQueue';
@@ -42,6 +41,7 @@ import FilterChips from './components/FilterChips';
 const LandingPage = lazy(() => import('./components/LandingPage'));
 import { deleteEntryImages } from './lib/imageUpload';
 // Owner-only, so nobody else ever downloads it.
+const ProfilePage = lazy(() => import('./components/profile/ProfilePage'));
 const OwnerImages = lazy(() => import('./components/OwnerImages'));
 import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
@@ -123,6 +123,8 @@ export default function App() {
   // reads it once on mount (its initialFilterSystem effect) and App then
   // clears it, so returning to /review later doesn't start it again.
   const reviewFilterSystem = view === 'review' ? (location.state?.reviewSystem || '') : '';
+  // My Profile's "Start today's N" hands over exact notes, in order, the same way.
+  const reviewIds = view === 'review' ? (location.state?.reviewIds || null) : null;
   // Navigation (components/nav/AppNavigation.js). Its presentation follows
   // the window's real width (lib/navLayout.js): a drawer on phones, an icon
   // rail plus an overlay panel on tablets and narrow laptops, and a rail plus
@@ -385,6 +387,14 @@ export default function App() {
     if (userId && systemsLoaded) loadEntries(userId, userSystems);
   }, [userId, systemsLoaded]);
 
+  // Notes that couldn't load are fetched again once there's a connection.
+  useEffect(() => {
+    if (!fetchErr || !userId) return undefined;
+    const again = () => loadEntries(userId, userSystems);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [fetchErr, userId, userSystems, loadEntries]);
+
   // Profile (private, lib/profile.js) and first-run questions. A NEW user is
   // one we're sure about: the account is days old, everything loaded, and
   // there's no profile, no saved systems and no entries. Anyone else is asked
@@ -506,6 +516,13 @@ export default function App() {
     closeNavAfterNavigate();
   }, [confirmDiscardEdit, closeNavAfterNavigate, go, activeSystem]);
   const reviewSystem = useCallback((sys) => switchView('review', { reviewSystem: sys }), [switchView]);
+  // For screens that know a note only by its id (My Profile).
+  const openEntryById = (id) => { const e = entryById.get(String(id)); if (e) openEntry(e); else showToast(fetchErr ? 'Your notes couldn’t load. Check your connection.' : 'This entry is no longer available', 'warn'); };
+  const startReviewOf = (ids) => {
+    const have = ids.filter(id => entryById.has(String(id)));
+    if (have.length) switchView('review', { reviewIds: have });
+    else showToast(fetchErr ? 'Your notes couldn’t load. Check your connection.' : 'Your notes are still loading. Try again in a moment.', 'warn');
+  };
 
 
   // Entry handlers
@@ -598,8 +615,8 @@ export default function App() {
 
   // The review-system hand-off (see reviewFilterSystem) is used once.
   useEffect(() => {
-    if (!location.state?.reviewSystem) return;
-    const { reviewSystem: _used, ...rest } = location.state;
+    if (!location.state?.reviewSystem && !location.state?.reviewIds) return;
+    const { reviewSystem: _used, reviewIds: _ids, ...rest } = location.state;
     routerNavigate(location.pathname + location.search, { replace: true, state: rest });
   }, [location.key]);
 
@@ -1204,7 +1221,7 @@ export default function App() {
             )
           )}
 
-          {!fetching && fetchErr && (
+          {!fetching && fetchErr && view!=='profile' && (
             <div style={{textAlign:'center',paddingTop:60}}>
               <div style={{fontSize:fs(14),color:'#dc2626',marginBottom:8}}>Could not load entries</div>
               <div style={{fontSize:fs(12),color:t.text4,marginBottom:20}}>{fetchErr}</div>
@@ -1214,7 +1231,8 @@ export default function App() {
             </div>
           )}
 
-          {!fetching && !fetchErr && (
+          {/* My Profile keeps its own copy, so it opens without a connection */}
+          {!fetching && (!fetchErr || view==='profile') && (
             // Keyed on `view` only (not the selected entry) so switching
             // between nav destinations gets a soft transition, while
             // browsing entries inside DetailView via prev/next — same view,
@@ -1258,7 +1276,7 @@ export default function App() {
               )}
 
               {view==='review' && <ReviewQueue allEntries={entries} onReviewed={onReviewed} userSystems={userSystems}
-                initialFilterSystem={reviewFilterSystem} userId={session.user.id} />}
+                initialFilterSystem={reviewFilterSystem} initialIds={reviewIds} userId={session.user.id} />}
               {view==='cards'  && <FlashCards userId={session.user.id} userSystems={userSystems} />}
               {view==='stats'  && (
                 <Dashboard entries={entries} userSystems={userSystems} userId={session.user.id}
@@ -1278,9 +1296,11 @@ export default function App() {
               )}
 
               {view==='profile' && (
-                <ProfilePage user={session.user} entries={entries} userSystems={userSystems}
-                  onInsights={()=>switchView('insights')} onOpenSystem={sys=>navigate(sys,'list')}
-                  onAddEntry={()=>switchView('add')} onNotify={showToast} />
+                <Suspense fallback={null}>
+                  <ProfilePage user={session.user} entries={entries} onOpenSystem={sys=>navigate(sys,'list')}
+                    onOpenEntry={openEntryById} onAddEntry={()=>switchView('add')} onReview={()=>switchView('review')}
+                    onStartReview={startReviewOf} onNotify={showToast} />
+                </Suspense>
               )}
 
               {view==='owner-images' && <Suspense fallback={null}><OwnerImages /></Suspense>}

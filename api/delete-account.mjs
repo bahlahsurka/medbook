@@ -14,7 +14,8 @@ import { r2FromEnv } from '../src/lib/media/MediaService.js';
 
 export const TABLES = ['shared_entries', 'entry_visualizations', 'review_log', 'flashcard_review_log', 'imported_review_log',
   'imported_card_favorites', 'review_sessions', 'study_sessions', 'flashcards', 'imported_cards', 'imported_notes', 'imported_models',
-  'imported_media', 'import_jobs', 'imported_decks', 'entries', 'user_systems', 'profiles'];
+  'imported_media', 'import_jobs', 'imported_decks', 'entries', 'user_systems',
+  'practice_tests', 'study_plans', 'study_days_off', 'study_settings', 'profiles'];
 
 async function removeStorageFolder(admin, bucket, userId) {
   // The listing always restarts at 0 because each round removes what it saw.

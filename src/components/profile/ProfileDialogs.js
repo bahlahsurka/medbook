@@ -41,9 +41,11 @@ function Dialog({ t, title, label, onClose, children, footer, role = 'dialog' })
 
 const Problem = ({ t, text }) => (text ? <div role="alert" style={{ color: t.danger, fontSize: FONT.size.base, lineHeight: 1.5, marginBottom: 10 }}>{text}</div> : null);
 
-export function EditProfile({ user, onClose, onSaved }) {
+export function EditProfile({ user, onClose, onSaved, onExport, exporting, onDelete }) {
   const { t } = useTheme();
-  const { profile, avatarUrl } = useProfile();
+  const { status, profile, avatarUrl } = useProfile();
+  // Without the saved answers the form would start empty, and saving it would erase them.
+  const ready = useRef(status === 'ready').current;
   const [draft, setDraft] = useState(() => ({ ...(profile || {}) }));
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -61,10 +63,11 @@ export function EditProfile({ user, onClose, onSaved }) {
     <Dialog t={t} title="Edit profile" onClose={onClose} footer={<>
       <Problem t={t} text={error} />
       <div style={{ display: 'flex', gap: 10 }}>
-        <button type="button" className="mb-pf-btn" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
-        <button type="button" className="mb-pf-btn mb-pf-btn--primary" style={{ flex: 1 }} disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+        <button type="button" className="mb-pf-btn" style={{ flex: 1 }} onClick={onClose}>{ready ? 'Cancel' : 'Close'}</button>
+        {ready && <button type="button" className="mb-pf-btn mb-pf-btn--primary" style={{ flex: 1 }} disabled={!!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</button>}
       </div>
     </>}>
+      {ready ? <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
         <Avatar t={t} user={user} size={64} tinted />
         <button type="button" className="mb-pf-btn" disabled={!!busy} onClick={() => fileRef.current?.click()}>
@@ -82,6 +85,12 @@ export function EditProfile({ user, onClose, onSaved }) {
             <FieldInput field={f} id={`mb-pe-${f.key}`} draft={draft} onChange={p => setDraft(d => ({ ...d, ...p }))} />
           </div>
         ))}
+      </div>
+      </> : <p style={{ margin: 0, color: mutedText(t) }}>Your profile couldn’t be loaded, so it can’t be edited right now.</p>}
+      <p style={{ margin: '32px 0 0', fontSize: FONT.size.base, color: mutedText(t) }}>Your profile is private. No other user can see it.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+        <button type="button" className="mb-pf-btn" disabled={exporting} onClick={onExport}>{exporting ? 'Preparing…' : 'Export my data'}</button>
+        <button type="button" className="mb-pf-btn mb-pf-btn--danger" onClick={onDelete}>Delete my account</button>
       </div>
     </Dialog>
   );
@@ -126,8 +135,8 @@ export function DeleteAccount({ user, entryCount, onExport, exporting, onClose }
       </div>
     </>}>
       <p style={{ margin: 0, fontSize: fs(15), lineHeight: 1.6 }}>
-        This permanently deletes {entryCount > 0 ? `your ${entryCount.toLocaleString()} entries` : 'your entries'}, flashcards, imported decks, images, study history, profile and
-        sign-in for {user.email}. Links you shared stop working. It can’t be undone.
+        This permanently deletes {entryCount > 0 ? `your ${entryCount.toLocaleString()} entries` : 'your entries'}, flashcards, imported decks, images, study history,
+        study plan, mock tests, profile and sign-in for {user.email}. Links you shared stop working. It can’t be undone.
       </p>
       <p style={{ margin: '12px 0 0', fontSize: fs(14), lineHeight: 1.6, color: mutedText(t) }}>
         Copies other people saved from your shared links stay in their accounts.
