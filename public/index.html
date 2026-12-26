@@ -70,14 +70,14 @@
         transition: background .2s ease, color .2s ease;
       }
       body.medbook-dark {
-        background: #0d0f13;
-        color: #f1f3f5;
+        background: #101319;
+        color: #eceff4;
       }
       ::-webkit-scrollbar { width: 5px; }
       ::-webkit-scrollbar-track { background: #f3f4f6; }
       ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
-      body.medbook-dark ::-webkit-scrollbar-track { background: #181b21; }
-      body.medbook-dark ::-webkit-scrollbar-thumb { background: #3a404b; }
+      body.medbook-dark ::-webkit-scrollbar-track { background: #191d25; }
+      body.medbook-dark ::-webkit-scrollbar-thumb { background: #3c4456; }
       input, textarea, button, select { font-family: inherit; }
 
       /* The root app shell (App.js) is a fixed-height flex row with
@@ -110,7 +110,7 @@
         outline: 2px solid #2563eb;
         outline-offset: 2px;
       }
-      body.medbook-dark :focus-visible { outline-color: #3b82f6; }
+      body.medbook-dark :focus-visible { outline-color: #3570e6; }
 
       /* Search boxes use the app's own round × (ClearInputButton), so the
          browser's built-in clear icon on type="search" is hidden. */
@@ -392,7 +392,7 @@
     <script>
       // Paint body dark immediately if needed (before React mounts).
       if (window.__MEDBOOK_DARK__) {
-        document.documentElement.style.background = '#0d0f13';
+        document.documentElement.style.background = '#101319';
       }
     </script>
   </head>

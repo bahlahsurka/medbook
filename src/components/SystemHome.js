@@ -320,7 +320,7 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
         paddingTop:2, fontSize:FONT.size.xs, color:t.text4, fontVariantNumeric:'tabular-nums', lineHeight:1.3 }}>
         <span>{fmtDay(entry.created_at)}</span>
         {isDue && (
-          <span style={{ display:'inline-flex', alignItems:'center', gap:5, color:t.accent, fontWeight:FONT.weight.medium }}>
+          <span style={{ display:'inline-flex', alignItems:'center', gap:5, color:t.accentText, fontWeight:FONT.weight.medium }}>
             <span aria-hidden style={{ width:6, height:6, borderRadius:'50%', background:t.accent }} />Due
           </span>
         )}

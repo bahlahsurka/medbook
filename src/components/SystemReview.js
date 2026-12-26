@@ -705,7 +705,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
                     <span style={{fontSize:FONT.size.xs,color:t.danger,fontWeight:FONT.weight.semibold}}>· Due</span>
                   )}
                   {!card.next_review && (
-                    <span style={{fontSize:FONT.size.xs,color:t.accent,fontWeight:FONT.weight.semibold}}>· New</span>
+                    <span style={{fontSize:FONT.size.xs,color:t.accentText,fontWeight:FONT.weight.semibold}}>· New</span>
                   )}
                 </div>
 

@@ -241,7 +241,7 @@ function SavedChip({ t, children='Saved' }) {
 function ActionButton({ t, icon, label, onClick, tone='neutral', disabled, pulse }) {
   const map = {
     ok:      { color:t.ok,     bg:t.surface2, border:t.border },
-    accent:  { color:t.accent, bg:t.surface2, border:t.border },
+    accent:  { color:t.accentText, bg:t.surface2, border:t.border },
     warn:    { color:t.warn,   bg:t.warnBg,   border:t.warnBorder },
     danger:  { color:t.danger, bg:t.surface2, border:t.border },
     neutral: { color:t.text3,  bg:t.surface2, border:t.border },

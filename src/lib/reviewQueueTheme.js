@@ -36,39 +36,40 @@ export function getReviewQueueTheme(isDark) {
 const DARK = {
   // Page / deep background — lib/theme.js DARK.bg, the same near-black
   // every other screen's dark mode sits on.
-  page: '#0d0f13',
+  page: '#101319',
   // Primary containers (the setup card, the active review card).
-  surface: '#181b21',
-  surfaceRaised: '#22262e',   // the active card itself, one step up
+  surface: '#191d25',
+  surfaceRaised: '#232834',   // the active card itself, one step up
   // Recessed — insets, the track behind a selected-chip fill, the progress
   // bar's own background.
-  surfaceSunken: '#090a0d',
+  surfaceSunken: '#0b0d12',
   // Secondary elements (chips, pills) get a quieter fill than primary
   // containers.
-  surfaceQuiet: '#14171c',
+  surfaceQuiet: '#151920',
 
   // Borders — two distinct weights, not one border color reused everywhere.
-  border: '#2c313a',          // subtle, for secondary elements
-  borderRich: '#3a404b',      // richer, for primary containers
+  border: '#2a303d',          // subtle, for secondary elements
+  borderRich: '#3c4456',      // richer, for primary containers
 
   // Text tiers — lib/theme.js DARK's own text scale.
-  text: '#f1f3f5',
-  text2: '#c7ccd4',
-  text3: '#9aa2ad',
-  text4: '#6b7280',
+  text: '#eceff4',
+  text2: '#c0c7d2',
+  text3: '#99a2b0',
+  text4: '#717b8b',
 
   // Brand / selected state — lib/theme.js DARK's own blue accent.
-  accent: '#3b82f6',
-  accentStrong: '#60a5fa',    // lighter blue — hover/active text-on-accent
+  accent: '#3570e6',
+  accentText: '#8fb5fa',
+  accentStrong: '#8fb5fa',    // lighter blue — hover/active text-on-accent
   accentDeep: '#1d4ed8',      // deep blue — small singular accents only
                                // (e.g. a hover shadow tint) — NOT a chip fill
-  accentBg: 'rgba(59,130,246,0.16)',
-  accentBorder: 'rgba(59,130,246,0.4)',
+  accentBg: 'rgba(75,130,240,0.16)',
+  accentBorder: 'rgba(75,130,240,0.4)',
 
   // Semantic states — matching lib/theme.js DARK's own danger/ok/warn hues,
   // plus a sky-blue "fresh" that stays in the blue family while reading
   // distinct from the main accent.
-  due: '#f87171',             // lib/theme.js DARK.danger
+  due: '#f0837c',             // lib/theme.js DARK.danger
   dueBg: 'rgba(220,38,38,0.14)',
   dueBorder: 'rgba(220,38,38,0.38)',
 
@@ -76,11 +77,11 @@ const DARK = {
   freshBg: 'rgba(56,189,248,0.14)',
   freshBorder: 'rgba(56,189,248,0.36)',
 
-  success: '#4ade80',         // lib/theme.js DARK.ok
+  success: '#63c990',         // lib/theme.js DARK.ok
   successBg: 'rgba(22,163,74,0.14)',
   successBorder: 'rgba(22,163,74,0.38)',
 
-  warn: '#fbbf24',            // lib/theme.js DARK.warn
+  warn: '#dfb458',            // lib/theme.js DARK.warn
   warnBg: 'rgba(217,119,6,0.14)',
   warnBorder: 'rgba(217,119,6,0.4)',
 
@@ -107,6 +108,7 @@ const LIGHT = {
   text4: '#9ca3af',
 
   accent: '#2563eb',
+  accentText: '#2563eb',
   accentStrong: '#1d4ed8',
   accentDeep: '#bfdbfe',      // small singular accents only — NOT a chip fill
   accentBg: 'rgba(37,99,235,0.08)',

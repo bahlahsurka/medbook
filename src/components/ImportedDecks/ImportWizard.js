@@ -332,7 +332,7 @@ function ProcessingStep({ t, B, job, onClose, onNudge }) {
   return (
     <>
       <div style={{ fontSize: fs(17), fontWeight: 700, color: t.text, marginBottom: 4 }}>Importing Deck</div>
-      <div style={{ fontSize: fs(13), color: t.accent, fontWeight: 600, marginBottom: 18 }}>{stage}…</div>
+      <div style={{ fontSize: fs(13), color: t.accentText, fontWeight: 600, marginBottom: 18 }}>{stage}…</div>
 
       {job?.status === 'importing_cards' && notesLine && (
         <ProgressLine t={t} label="Importing cards" value={notesLine} />

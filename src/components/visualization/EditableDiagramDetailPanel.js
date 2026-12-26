@@ -70,7 +70,7 @@ export default function EditableDiagramDetailPanel({ node, edges, nodesById, cat
       fontFamily: 'Inter,sans-serif',
     }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-        <div style={{ fontSize: FONT.size.xs, fontWeight: FONT.weight.bold, color: t.accent, textTransform: 'uppercase', letterSpacing: .5 }}>Editing node</div>
+        <div style={{ fontSize: FONT.size.xs, fontWeight: FONT.weight.bold, color: t.accentText, textTransform: 'uppercase', letterSpacing: .5 }}>Editing node</div>
         <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', color: t.text4, cursor: 'pointer', fontSize: FONT.size.md, lineHeight: 1 }}>✕</button>
       </div>
 
