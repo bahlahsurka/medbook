@@ -1,0 +1,144 @@
+// A flashcard edited in the entry (or in My Cards) after it was added to the
+// deck: the same deck row changes, its review progress stays, and it can't
+// be added a second time.
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+
+const mockDb = { entries: [], flashcards: [] };
+let mockFail = null;
+let mockId = 0;
+const mockCopy = (x) => JSON.parse(JSON.stringify(x));
+function mockQuery(table) {
+  const filters = [];
+  let op = 'select', payload = null;
+  const rows = () => mockDb[table].filter(r => filters.every(f => f(r)));
+  const run = () => {
+    if (mockFail === `${op} ${table}`) return { data: null, error: { message: 'offline' } };
+    if (op === 'insert') { const added = payload.map(p => ({ id: `new${++mockId}`, state: 'new', review_count: 0, ...p })); mockDb[table].push(...added); return { data: mockCopy(added), error: null }; }
+    const hit = rows();
+    if (op === 'update') hit.forEach(r => Object.assign(r, mockCopy(payload)));
+    return { data: mockCopy(hit), error: null };
+  };
+  const one = () => { const { data, error } = run(); return Promise.resolve({ data: data?.[0] || null, error }); };
+  const b = {
+    select() { return b; }, limit() { return b; }, order() { return b; },
+    update(p) { op = 'update'; payload = p; return b; },
+    insert(p) { op = 'insert'; payload = p; return b; },
+    eq(k, v) { filters.push(r => r[k] === v); return b; },
+    neq(k, v) { filters.push(r => r[k] !== v); return b; },
+    in(k, vs) { filters.push(r => vs.includes(r[k])); return b; },
+    single: one, maybeSingle: one,
+    then(res, rej) { return Promise.resolve(run()).then(res, rej); },
+  };
+  return b;
+}
+jest.mock('../lib/supabase', () => ({ supabase: { from: (t) => mockQuery(t), storage: { from: () => ({}) } } }));
+let mockCards = [];
+jest.mock('../services/ai', () => {
+  const actual = jest.requireActual('../services/ai');
+  return { __esModule: true, ...actual, default: { isConfigured: () => true, analyzeReview: async () => ({ flashcards: mockCards }),
+    generateKeyPoints: async () => null, activeModel: () => 'm', activeProvider: () => 'groq', wasFallback: () => false, getRequestCount: () => 1 } };
+});
+const { ThemeProvider } = require('../lib/theme');
+const DetailView = require('../components/DetailView').default;
+const { syncEntryCard } = require('../lib/entryDeck');
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+const Q = 'First step in hyperkalemia with ECG changes?', A = 'IV calcium gluconate';
+let box, root;
+const flush = async () => { for (let i = 0; i < 25; i++) await act(async () => { await Promise.resolve(); }); };
+function Host() {
+  const [entry, setEntry] = React.useState(mockDb.entries[0]);
+  return <ThemeProvider><DetailView entry={entry} userId="u1" onBack={() => {}} onDeleted={() => {}} onUpdated={setEntry}
+    onCopiesUpdated={() => {}} onPrev={() => {}} onNext={() => {}} hasPrev={false} hasNext={false} /></ThemeProvider>;
+}
+const open = async () => { act(() => { root.render(<Host key={Math.random()} />); }); await flush(); };
+const panel = () => box.querySelector('.mb-e-fc');
+const button = (re) => [...panel().querySelectorAll('button')].find(b => re.test(b.getAttribute('aria-label') || b.textContent.trim()));
+const click = async (re) => { const b = button(re); expect(b).toBeTruthy(); act(() => { b.dispatchEvent(new MouseEvent('click', { bubbles: true })); }); await flush(); };
+const type = (label, value) => act(() => {
+  const el = panel().querySelector(`textarea[aria-label="${label}"]`);
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const inDeck = () => mockDb.flashcards.map(r => [r.question, r.answer]);
+
+beforeEach(() => {
+  mockFail = null; mockId = 0; mockCards = [];
+  mockDb.entries = [{ id: 'e1', user_id: 'u1', system: 'Renal', title: 'K', notes: 'Hyperkalemia with ECG changes: calcium gluconate first.',
+    difficulty: 'Medium', created_at: new Date().toISOString(), pinned: false, images: [], highlights: [],
+    ai_sections: { keyPoints: { content: { topic: 't', sections: [] } }, flashcards: [{ front: Q, back: A }, { front: 'Fastest potassium shift?', back: 'Insulin with glucose' }] } }];
+  mockDb.flashcards = [{ id: 'd1', user_id: 'u1', system: 'Renal', source_entry_id: 'e1', question: Q, answer: A, state: 'review', review_count: 6, interval_days: 21 }];
+  box = document.createElement('div'); document.body.appendChild(box); root = createRoot(box);
+});
+afterEach(() => { act(() => root.unmount()); box.remove(); });
+
+test('editing a card that is in the deck rewrites that row; reopening and "Add all" make no second one', async () => {
+  await open();
+  await click(/^Edit card 1$/);
+  type('Question 1', 'Hyperkalemia with peaked T waves: first drug?');
+  type('Answer 1', 'Calcium gluconate');
+  await click(/^Save card$/);
+  expect(mockDb.flashcards).toHaveLength(1);
+  expect(mockDb.flashcards[0]).toMatchObject({ id: 'd1', question: 'Hyperkalemia with peaked T waves: first drug?', answer: 'Calcium gluconate', review_count: 6, interval_days: 21, state: 'review' });
+  expect(mockDb.entries[0].ai_sections.flashcards[0]).toEqual({ front: 'Hyperkalemia with peaked T waves: first drug?', back: 'Calcium gluconate', edited: true });
+  expect(mockDb.entries[0].ai_sections.keyPoints).toBeTruthy();
+  await open();
+  expect(panel().textContent).toContain('In my deck');
+  await click(/^Add all \(1\)$/);
+  expect(inDeck()).toEqual([['Hyperkalemia with peaked T waves: first drug?', 'Calcium gluconate'], ['Fastest potassium shift?', 'Insulin with glucose']]);
+  expect(panel().textContent).toContain('All in my deck');
+});
+
+test('a card just added can be edited straight away; two edits in a row stay one card', async () => {
+  await open();
+  await click(/^Add to my deck$/);
+  for (const text of ['Fastest way to shift potassium into cells?', 'Which drug shifts potassium fastest?']) {
+    await click(/^Edit card 2$/); type('Question 2', text); await click(/^Save card$/);
+  }
+  expect(inDeck()).toEqual([[Q, A], ['Which drug shifts potassium fastest?', 'Insulin with glucose']]);
+});
+
+test('editing a card that is not in the deck adds nothing', async () => {
+  await open();
+  await click(/^Edit card 2$/); type('Answer 2', 'Insulin'); await click(/^Save card$/);
+  expect(inDeck()).toEqual([[Q, A]]);
+  expect(mockDb.entries[0].ai_sections.flashcards[1].back).toBe('Insulin');
+});
+
+test('a failed save says so, keeps the text open, and a retry finishes without a second card', async () => {
+  await open();
+  await click(/^Edit card 1$/); type('Question 1', 'New wording?');
+  mockFail = 'update entries';
+  await click(/^Save card$/);
+  expect(panel().textContent).toContain("Couldn't save the card");
+  expect(panel().querySelector('textarea[aria-label="Question 1"]').value).toBe('New wording?');
+  mockFail = null;
+  await click(/^Save card$/);
+  expect(inDeck()).toEqual([['New wording?', A]]);
+  expect(mockDb.entries[0].ai_sections.flashcards[0].front).toBe('New wording?');
+});
+
+test('Re-generate: an edited card stays; a new wording of a deck card offers Update, and "Add all" skips it', async () => {
+  mockCards = [{ front: 'Hyperkalemia with ECG changes: first step?', back: 'Calcium gluconate IV\nStabilizes the membrane' }, { front: 'Which drug removes potassium from the body?', back: 'Patiromer' }];
+  await open();
+  await click(/^Edit card 2$/); type('Answer 2', 'Insulin plus dextrose'); await click(/^Save card$/);
+  await click(/Re-generate/);
+  expect(mockDb.entries[0].ai_sections.flashcards.map(c => c.back.split('\n')[0])).toEqual(['Insulin plus dextrose', 'Calcium gluconate IV', 'Patiromer']);
+  await click(/^Add all \(2\)$/);
+  expect(mockDb.flashcards).toHaveLength(3);
+  expect(mockDb.flashcards[0].question).toBe(Q);
+  await click(/^Update my card$/);
+  expect(mockDb.flashcards).toHaveLength(3);
+  expect(mockDb.flashcards[0]).toMatchObject({ id: 'd1', question: 'Hyperkalemia with ECG changes: first step?', review_count: 6 });
+  expect(panel().textContent).toContain('All in my deck');
+});
+
+test('a card edited in My Cards changes in its entry too, so it still counts as in the deck', async () => {
+  Object.assign(mockDb.flashcards[0], { question: 'Edited there?', answer: 'Yes, calcium' });
+  const patch = await syncEntryCard({ entryId: 'e1', oldQuestion: Q, question: 'Edited there?', answer: 'Yes, calcium' });
+  expect(patch).toMatchObject({ id: 'e1', system: 'Renal' });
+  await open();
+  await click(/^Add all \(1\)$/);
+  expect(mockDb.flashcards).toHaveLength(2);
+});

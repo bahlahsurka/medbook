@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 // Motion helpers shared by every screen. The CSS half lives in
 // src/styles/motion.css; this file holds what CSS can't do on its own.
 
-function prefersReducedMotion() {
+export function prefersReducedMotion() {
   try {
     return typeof window !== 'undefined' && !!window.matchMedia
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -1278,7 +1278,7 @@ export default function App() {
 
               {view==='review' && <ReviewQueue allEntries={entries} onReviewed={onReviewed} userSystems={userSystems}
                 initialFilterSystem={reviewFilterSystem} initialIds={reviewIds} userId={session.user.id} />}
-              {view==='cards'  && <FlashCards userId={session.user.id} userSystems={userSystems} />}
+              {view==='cards'  && <FlashCards userId={session.user.id} userSystems={userSystems} onEntriesPatched={onCopiesUpdated} />}
               {view==='stats'  && (
                 <Dashboard entries={entries} userSystems={userSystems} userId={session.user.id}
                   user={session.user} onCompleteProfile={()=>setProfileSetup('existing')}

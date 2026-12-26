@@ -9,24 +9,58 @@
 // long and repetitive, for five sections the entry page no longer shows
 // (Key Points is its own feature). Now: one short prompt for every
 // provider, a card count scaled to the note, and near-duplicates removed.
-export const FLASHCARDS_PROMPT_VERSION = 'v2';
+//
+// v3: cards are answerable at a glance. The model returns the answer and the
+// reason separately (a phrase, then an optional short line), labels what each
+// card tests so they come back in clinical order, and works from an example.
+// What the prompt asks for is also checked here, because a prompt alone
+// doesn't hold: over-long, yes/no and "this patient" cards give way to
+// better ones, and a card with a number the notes don't contain is dropped.
+export const FLASHCARDS_PROMPT_VERSION = 'v3';
 
-/** How many cards to ask for: about one per 250 characters of notes, 3–10. */
+/** How many cards to ask for: about one per 250 characters of notes, 3–8. */
 export function flashcardTarget(noteChars) {
-  return Math.max(3, Math.min(10, Math.round((Number(noteChars) || 0) / 250)));
+  return Math.max(3, Math.min(8, Math.round((Number(noteChars) || 0) / 250)));
 }
 
-export const FLASHCARDS_SYSTEM_INSTRUCTION = `You write Anki-style flashcards for a student preparing for USMLE Step 2 CK, from the student's own review notes on one question.
+// What a card tests, in the order the cards are shown.
+export const CARD_TYPES = ['clue', 'distinction', 'mechanism', 'test', 'treatment', 'complication', 'other'];
 
-Rules:
+export const FLASHCARDS_SYSTEM_INSTRUCTION = `You write Anki-style flashcards for a student preparing for USMLE Step 2 CK, from the student's own review notes on one question. A good card takes five seconds: one short question, one short answer.
+
+First pick the facts, then write one card for each.
+
+Picking facts
 - Use ONLY facts stated in the notes. Never add outside facts, even true ones. Keep hedges ("may", "proposed") as hedges.
-- One card = one testable fact: a diagnosis clue, a threshold or number, a mechanism step, a next best step, a drug and why, or a distinguishing feature.
-- Prefer the facts most likely to be tested and the student's highlighted text (==…==).
-- Every card tests something different. No two cards may ask about the same fact, even worded differently. No card that is just the reverse of another.
-- Front: a specific question, at most 20 words. Not yes/no. Not "What is X?" when a more clinical question fits.
-- Back: the answer first, at most 25 words; add a short "because …" only when the notes give the reason.
-- Copy numbers, units, doses and drug names exactly as written.
-- Fewer good cards beat more weak ones. If the notes support fewer cards than asked, return fewer.
+- Pick what an exam question turns on: the clue that gives the diagnosis, what separates it from a look-alike, the mechanism behind a finding, the confirming test, a cut-off, the next best step, the treatment, a dangerous complication. Text the student highlighted (==…==) comes first.
+- Skip background, obvious definitions, and the details of the one patient in the question.
+- Every card tests a different fact. No rewording and no reversing of another card.
+- If the notes hold fewer good facts than asked, return fewer cards.
+
+front
+- One question, at most 15 words, with exactly one right answer.
+- It must make sense alone months later: name the disease, drug or situation. Never "this patient" or "the notes".
+- Never yes/no. Never "What are the features of…", "List…", "Explain…" or two questions in one.
+
+back
+- Only the answer, at most 10 words: a name, a number, a step or a short phrase. Not a full sentence, and don't repeat the question.
+- At most three items. Split a longer list into separate cards.
+
+why
+- One short line, at most 12 words, that makes the answer stick: the reason or the key clue. Only when the notes give it; otherwise "". Never repeat the back.
+
+type: clue (findings to diagnosis), distinction (from a look-alike), mechanism, test, treatment (any management step), complication, other.
+
+Copy numbers, units, doses and drug names exactly as written.
+
+Example of the style only. Never use its facts.
+Notes: Primary hyperaldosteronism causes hypertension with hypokalemia and metabolic alkalosis because aldosterone wastes K+ and H+. Screen with the aldosterone-renin ratio. Unilateral adenoma: adrenalectomy. Bilateral hyperplasia: spironolactone.
+Bad: front "What are the features and management of primary hyperaldosteronism?", back "It presents with hypertension, hypokalemia and metabolic alkalosis, is screened for with the aldosterone-renin ratio and is treated with surgery or spironolactone."
+Good:
+- clue | "Hypertension with hypokalemia and metabolic alkalosis suggests which diagnosis?" | "Primary hyperaldosteronism" | "Aldosterone wastes K+ and H+"
+- test | "Screening test for primary hyperaldosteronism?" | "Aldosterone-renin ratio" | ""
+- treatment | "Primary hyperaldosteronism from a unilateral adenoma: treatment?" | "Adrenalectomy" | ""
+- treatment | "Primary hyperaldosteronism from bilateral hyperplasia: treatment?" | "Spironolactone" | ""
 
 Return only the JSON the schema requires.`;
 
@@ -45,8 +79,13 @@ export const FLASHCARDS_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { front: { type: 'string' }, back: { type: 'string' } },
-        required: ['front', 'back'],
+        properties: {
+          type: { type: 'string', enum: CARD_TYPES },
+          front: { type: 'string' },
+          back: { type: 'string' },
+          why: { type: 'string' },
+        },
+        required: ['type', 'front', 'back', 'why'],
         additionalProperties: false,
       },
     },
@@ -58,7 +97,7 @@ export const FLASHCARDS_SCHEMA = {
 const STOP = new Set(['the', 'a', 'an', 'of', 'in', 'is', 'are', 'what', 'which', 'for', 'to', 'and', 'or', 'with', 'on', 'by', 'does', 'do', 'how', 'why', 'when', 'patient', 'patients']);
 function words(s) {
   return new Set(String(s || '').toLowerCase().replace(/==/g, '').replace(/[^a-z0-9.%<>≥≤+-]+/g, ' ')
-    .split(' ').filter(w => w && !STOP.has(w)));
+    .split(' ').map(w => w.replace(/\.+$/, '')).filter(w => w && !STOP.has(w)));
 }
 function overlap(a, b) {
   if (!a.size || !b.size) return 0;
@@ -67,30 +106,78 @@ function overlap(a, b) {
 }
 
 /**
- * Trims and de-duplicates cards: drops empty ones, and any card whose
- * question — or whose question and answer together — mostly repeats an
- * earlier card's. Keeps the first of each, caps the total.
+ * Whether two cards ask about the same fact: the same question, or a mostly
+ * repeated one with a mostly repeated answer. Short questions often differ
+ * by one word that matters ("… in pregnancy?"), so the answers must agree too.
  */
+export function isSameFact(a, b) {
+  const fa = words(a.front), fb = words(b.front);
+  const same = overlap(fa, fb);
+  if (same === 1 && fa.size === fb.size) return true;
+  if (overlap(words(a.back), words(b.back)) < 0.5) return false;
+  return same >= 0.8 || overlap(words(`${a.front} ${a.back}`), words(`${b.front} ${b.back}`)) >= 0.85;
+}
+
+/** Drops empty cards and any that repeat an earlier one; caps the total. */
 export function dedupeFlashcards(cards, max = 12) {
   const kept = [];
   for (const c of Array.isArray(cards) ? cards : []) {
     const front = typeof c?.front === 'string' ? c.front.replace(/==/g, '').trim() : '';
     const back = typeof c?.back === 'string' ? c.back.replace(/==/g, '').trim() : '';
     if (!front || !back) continue;
-    const fw = words(front), aw = words(`${front} ${back}`);
-    const dup = kept.some(k => overlap(fw, k.fw) >= 0.8 || overlap(aw, k.aw) >= 0.85);
-    if (!dup) kept.push({ front, back, fw, aw });
+    if (!kept.some(k => isSameFact(k, { front, back }))) kept.push({ front, back });
     if (kept.length >= max) break;
   }
-  return kept.map(({ front, back }) => ({ front, back }));
+  return kept;
 }
 
-/** Parses a model answer into de-duplicated cards; throws on an unusable answer. */
-export function parseFlashcards(raw, max) {
+/**
+ * Re-generate keeps the cards the student edited, first, and leaves out new
+ * ones that would repeat them. Everything else is replaced.
+ */
+export function mergeRegenerated(current, fresh) {
+  const mine = (current || []).filter(c => c.edited);
+  return [...mine, ...(fresh || []).filter(c => !mine.some(m => isSameFact(m, c)))];
+}
+
+const count = (s) => s.split(/\s+/).filter(Boolean).length;
+const numbersIn = (s) => String(s).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || [];
+const YES_NO = /^(is|are|was|were|does|do|did|can|could|should|has|have|will|would)\b/i;
+const NEEDS_CONTEXT = /\b(this|the) patient\b|\bthe notes?\b/i;
+const isWeak = (c) => count(c.front) > 20 || count(c.back) > 14 || YES_NO.test(c.front)
+  || NEEDS_CONTEXT.test(c.front) || (c.front.match(/\?/g) || []).length > 1;
+
+/**
+ * Parses a model answer into finished cards, in clinical order: the answer,
+ * then the reason on its own line. `notes` is the text the cards came from.
+ * Throws on an unusable answer.
+ */
+export function parseFlashcards(raw, max, notes) {
   const text = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   let obj;
   try { obj = JSON.parse(text); } catch { const e = new Error('Malformed flashcards JSON'); e.kind = 'invalid_output'; throw e; }
   const list = Array.isArray(obj) ? obj : obj?.flashcards;
   if (!Array.isArray(list)) { const e = new Error('No flashcards array'); e.kind = 'invalid_output'; throw e; }
-  return dedupeFlashcards(list, max);
+
+  const known = notes == null ? null : new Set(numbersIn(notes));
+  const grounded = (s) => !known || numbersIn(s).every(n => known.has(n));
+  const info = new Map();
+  for (const c of list) {
+    if (typeof c?.front !== 'string' || typeof c?.back !== 'string') continue;
+    const front = c.front.replace(/==/g, '').trim();
+    if (!info.has(front)) info.set(front, c);
+  }
+  const cards = dedupeFlashcards(list, Infinity).filter(c => grounded(`${c.front} ${c.back}`));
+  // Weak cards only fill in when there are fewer than three good ones.
+  const good = cards.filter(c => !isWeak(c));
+  const spare = cards.filter(isWeak).slice(0, Math.max(0, 3 - good.length));
+  const rank = (c) => { const i = CARD_TYPES.indexOf(info.get(c.front)?.type); return i < 0 ? CARD_TYPES.length : i; };
+  return cards.filter(c => good.includes(c) || spare.includes(c)).slice(0, max)
+    .sort((a, b) => rank(a) - rank(b))
+    .map(({ front, back }) => {
+      const w = info.get(front)?.why;
+      const why = typeof w === 'string' ? w.replace(/==/g, '').trim() : '';
+      const useful = why && count(why) <= 18 && grounded(why) && overlap(words(why), words(back)) < 0.8;
+      return { front, back: useful ? `${back}\n${why}` : back };
+    });
 }

@@ -78,7 +78,7 @@ export default async function handler(req, res) {
         schemaName: 'medbook_flashcards',
       },
       parse: (raw) => {
-        const cards = parseFlashcards(raw, target + 2);
+        const cards = parseFlashcards(raw, target + 2, text);
         if (!cards.length) { const e = new Error('No usable flashcards'); e.kind = 'invalid_output'; throw e; }
         return cards;
       },
@@ -97,7 +97,7 @@ export default async function handler(req, res) {
       process.env.REACT_APP_SUPABASE_URL || process.env.SUPABASE_URL,
       process.env.SUPABASE_SERVICE_ROLE_KEY
     );
-    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider });
+    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider === 'groq_large' ? 'groq' : provider });
     if (!error) requestCountToday = data;
   } catch {
     // Usage counting is informational only — never fail a successful

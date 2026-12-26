@@ -71,6 +71,7 @@ function toFlashcards(value, max) {
     .map(c => ({
       front: typeof c?.front === 'string' ? c.front.trim() : '',
       back: typeof c?.back === 'string' ? c.back.trim() : '',
+      ...(c?.edited === true ? { edited: true } : {}), // the student's own wording: Re-generate keeps it
     }))
     .filter(c => c.front && c.back)
     .slice(0, max);

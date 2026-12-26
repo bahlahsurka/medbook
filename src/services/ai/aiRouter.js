@@ -10,6 +10,7 @@
 //     a free second lane with its own token and daily allowance.
 //   - A provider that refuses on account grounds (no plan, bad key) is set
 //     aside for a while instead of being asked, and waited on, every time.
+//   - Flashcards start with Groq's larger model instead (LARGE_FIRST below).
 //   - Groq always answers first, for every request and every note length
 //     (no size-based skipping: that sent most diagrams straight to Gemini,
 //     which was slow and ran out of quota). Groq gets the same per-feature
@@ -49,7 +50,7 @@ const byNoteLength = (short, medium, long) => (chars) => (chars < 400 ? short : 
 export const GROQ_SETTINGS = {
   diagram:    { reasoningEffort: 'low',    maxCompletionTokens: byNoteLength(8192, 16384, 24576) },
   keyPoints:  { reasoningEffort: 'medium', maxCompletionTokens: byNoteLength(4096, 8192, 12288) },
-  flashcards: { reasoningEffort: 'low',    maxCompletionTokens: byNoteLength(2048, 3072, 4096) },
+  flashcards: { reasoningEffort: 'medium', maxCompletionTokens: byNoteLength(3072, 4096, 6144) },
   recommend:  { reasoningEffort: 'low',    maxCompletionTokens: () => 2048 },
   classifyIcon: { reasoningEffort: 'low',  maxCompletionTokens: () => 1024 },
 };
@@ -118,6 +119,13 @@ const PROVIDERS = [
   { name: 'cloudflare', svc: CloudflareService },
   { name: 'gemini', svc: GeminiService },
 ];
+
+// Flashcards ask Groq's larger model first: choosing what to ask and wording
+// it tightly is where the smaller one falls short, and the larger one has its
+// own free allowance. The smaller one is then the first backup.
+const [GROQ, GROQ_LARGE, ...OTHERS] = PROVIDERS;
+const LARGE_FIRST = new Set(['flashcards']);
+const providersFor = (feature) => (LARGE_FIRST.has(feature) ? [GROQ_LARGE, GROQ, ...OTHERS] : PROVIDERS);
 
 // Account-level refusals ('billing': no plan/credits; 'auth': bad key) won't fix
 // themselves between requests. The provider is skipped for a while (per
@@ -190,8 +198,9 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
   const route = [];
   let sawInvalid = false, sawTimeout = false, sawOther = false, sawBusy = false;
 
-  const configured = PROVIDERS.filter(p => p.svc.isConfigured() && !isSidelined(p.name));
-  for (const { name, svc } of PROVIDERS) {
+  const chain = providersFor(feature);
+  const configured = chain.filter(p => p.svc.isConfigured() && !isSidelined(p.name));
+  for (const [lane, { name, svc }] of chain.entries()) {
     if (!svc.isConfigured()) {
       // Groq's second model is a lane of Groq, not a provider of its own:
       // when it's switched off it simply isn't part of the route.
@@ -203,7 +212,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
     const hasBackup = later.length > 0;
     const remaining = deadline - Date.now();
     if (remaining < MIN_ATTEMPT_MS) { route.push({ provider: name, outcome: 'skipped:no_time' }); continue; }
-    const budgetMs = hasBackup ? Math.max(MIN_ATTEMPT_MS, remaining - RESERVE_AFTER_MS[name]) : remaining;
+    const budgetMs = hasBackup ? Math.max(MIN_ATTEMPT_MS, remaining - RESERVE_AFTER_MS[PROVIDERS[lane].name]) : remaining;
 
     const controller = new AbortController();
     let timedOut = false;
@@ -244,8 +253,9 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
     route.push({ provider: name, outcome: 'ok' });
     const model = typeof svc.activeModel === 'function' ? svc.activeModel() : null;
     const first = route[0];
-    const fallback = name !== 'groq';
-    const fallbackReason = fallback && first && first.provider === 'groq'
+    const lead = chain.find(p => p.svc.isConfigured())?.name;
+    const fallback = name !== 'groq' && name !== lead;
+    const fallbackReason = fallback && first && first.provider.startsWith('groq')
       ? `groq_${first.outcome.replace(/^skipped:/, '')}` : null;
     // eslint-disable-next-line no-console
     console.log(`[AI] feature=${tag} served_by=${name} model=${model} estTokens=${estTokens} ` +
