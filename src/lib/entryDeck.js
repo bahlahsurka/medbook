@@ -65,6 +65,31 @@ export async function updateDeckCard({ userId, row, rows, front, back }) {
 }
 
 /**
+ * The deck cards an entry's Re-generate replaces: every card added from this
+ * entry or from its copies in other systems (same title and notes), plus an
+ * unlinked card in its system with exactly the text of a current suggestion.
+ * Cards the student wrote in My Cards have no entry link, so they never count.
+ */
+export async function fetchGeneratedRows({ userId, entry, cards }) {
+  if (!userId) return [];
+  const { data: twins, error } = await supabase.from('entries').select('id, notes').eq('user_id', userId).eq('title', entry.title);
+  if (error) throw new Error(error.message);
+  const ids = [entry.id, ...(twins || []).filter(r => r.id !== entry.id && trim(r.notes) && trim(r.notes) === trim(entry.notes)).map(r => r.id)];
+  const { data: linked, error: linkErr } = await supabase.from('flashcards').select(COLS).eq('user_id', userId).in('source_entry_id', ids);
+  if (linkErr) throw new Error(linkErr.message);
+  const rows = await fetchDeckRows({ userId, entryId: entry.id, cards });
+  const unlinked = rows.filter(r => !r.source_entry_id && r.system === entry.system
+    && (cards || []).some(c => trim(c.front) === trim(r.question) && trim(c.back) === trim(r.answer)));
+  return [...(linked || []), ...unlinked];
+}
+
+/** Deletes these deck cards, with their review progress. */
+export async function removeDeckCards({ userId, ids }) {
+  const { error } = await supabase.from('flashcards').delete().in('id', ids).eq('user_id', userId);
+  if (error) throw new Error(error.message);
+}
+
+/**
  * A card edited in My Cards: give the entry it came from the same text.
  * Best effort (the deck card is already saved). Returns the entry's patch.
  */

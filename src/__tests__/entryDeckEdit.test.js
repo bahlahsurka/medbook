@@ -17,12 +17,14 @@ function mockQuery(table) {
     if (op === 'insert') { const added = payload.map(p => ({ id: `new${++mockId}`, state: 'new', review_count: 0, ...p })); mockDb[table].push(...added); return { data: mockCopy(added), error: null }; }
     const hit = rows();
     if (op === 'update') hit.forEach(r => Object.assign(r, mockCopy(payload)));
+    if (op === 'delete') mockDb[table] = mockDb[table].filter(r => !hit.includes(r));
     return { data: mockCopy(hit), error: null };
   };
   const one = () => { const { data, error } = run(); return Promise.resolve({ data: data?.[0] || null, error }); };
   const b = {
     select() { return b; }, limit() { return b; }, order() { return b; },
     update(p) { op = 'update'; payload = p; return b; },
+    delete() { op = 'delete'; return b; },
     insert(p) { op = 'insert'; payload = p; return b; },
     eq(k, v) { filters.push(r => r[k] === v); return b; },
     neq(k, v) { filters.push(r => r[k] !== v); return b; },
@@ -119,19 +121,57 @@ test('a failed save says so, keeps the text open, and a retry finishes without a
   expect(mockDb.entries[0].ai_sections.flashcards[0].front).toBe('New wording?');
 });
 
-test('Re-generate: an edited card stays; a new wording of a deck card offers Update, and "Add all" skips it', async () => {
-  mockCards = [{ front: 'Hyperkalemia with ECG changes: first step?', back: 'Calcium gluconate IV\nStabilizes the membrane' }, { front: 'Which drug removes potassium from the body?', back: 'Patiromer' }];
+const FRESH = [{ front: 'Hyperkalemia with ECG changes: first step?', back: 'Calcium gluconate IV' }, { front: 'Which drug removes potassium from the body?', back: 'Patiromer' }];
+
+test('Re-generate asks, then deletes every deck card made from this entry (and its copies), and nothing else', async () => {
+  const row = (id, extra) => ({ id, user_id: 'u1', system: 'Renal', source_entry_id: null, question: `${id}?`, answer: id, ...extra });
+  mockDb.entries.push({ ...mockCopy(mockDb.entries[0]), id: 'copy', system: 'Cardiology' },
+    { ...mockCopy(mockDb.entries[0]), id: 'other', notes: 'Different notes' });
+  mockDb.flashcards.push(row('older', { source_entry_id: 'e1' }), row('fromCopy', { source_entry_id: 'copy', system: 'Cardiology' }),
+    row('unlinked', { question: 'Fastest potassium shift?', answer: 'Insulin with glucose' }),
+    row('mine'), row('fromOther', { source_entry_id: 'other', question: Q, answer: A }), row('someoneElse', { user_id: 'u2', source_entry_id: 'e1' }));
+  mockCards = FRESH;
   await open();
-  await click(/^Edit card 2$/); type('Answer 2', 'Insulin plus dextrose'); await click(/^Save card$/);
   await click(/Re-generate/);
-  expect(mockDb.entries[0].ai_sections.flashcards.map(c => c.back.split('\n')[0])).toEqual(['Insulin plus dextrose', 'Calcium gluconate IV', 'Patiromer']);
+  expect(panel().textContent).toContain('The 4 cards from this entry in your deck will be deleted');
+  expect(mockDb.flashcards).toHaveLength(7);
+  await click(/^Keep old cards$/);
+  expect(mockDb.flashcards).toHaveLength(7);
+  expect(mockDb.entries[0].ai_sections.flashcards[0].front).toBe(Q);
+  await click(/Re-generate/); await click(/^Replace cards$/);
+  expect(mockDb.flashcards.map(r => r.id)).toEqual(['mine', 'fromOther', 'someoneElse']);
+  expect(mockDb.entries[0].ai_sections.flashcards).toEqual(FRESH);
+  expect(mockDb.entries[0].ai_sections.keyPoints).toBeTruthy();
   await click(/^Add all \(2\)$/);
-  expect(mockDb.flashcards).toHaveLength(3);
-  expect(mockDb.flashcards[0].question).toBe(Q);
-  await click(/^Update my card$/);
-  expect(mockDb.flashcards).toHaveLength(3);
-  expect(mockDb.flashcards[0]).toMatchObject({ id: 'd1', question: 'Hyperkalemia with ECG changes: first step?', review_count: 6 });
-  expect(panel().textContent).toContain('All in my deck');
+  expect(mockDb.flashcards.slice(3).map(r => r.answer)).toEqual(['Calcium gluconate IV', 'Patiromer']);
+});
+
+test('nothing in the deck and nothing edited: Re-generate just runs; an edited card is asked about', async () => {
+  mockDb.flashcards = []; mockCards = FRESH;
+  await open();
+  await click(/Re-generate/);
+  expect(mockDb.entries[0].ai_sections.flashcards).toEqual(FRESH);
+  await click(/^Edit card 2$/); type('Answer 2', 'Patiromer by mouth'); await click(/^Save card$/);
+  await click(/Re-generate/);
+  expect(panel().textContent).toContain('including the ones you edited');
+});
+
+test('the old cards stay in the deck when no new ones could be made, saved or checked', async () => {
+  await open();
+  const before = mockCopy(mockDb);
+  await click(/Re-generate/); await click(/^Replace cards$/);       // the AI returned none
+  expect(mockDb).toEqual(before);
+  mockCards = FRESH; mockFail = 'update entries';
+  await click(/Re-generate/); await click(/^Replace cards$/);       // saving failed
+  expect(mockDb).toEqual(before);
+  mockFail = 'select flashcards';
+  await click(/Re-generate/);
+  expect(panel().textContent).toContain("Couldn't check your deck");
+  expect(mockDb).toEqual(before);
+  mockFail = 'delete flashcards';
+  await click(/Re-generate/); await click(/^Replace cards$/);
+  expect(panel().textContent).toContain("couldn't be deleted from your deck");
+  expect(mockDb.flashcards).toHaveLength(1);
 });
 
 test('a card edited in My Cards changes in its entry too, so it still counts as in the deck', async () => {

@@ -1,4 +1,4 @@
-import { isCaseBound, isRewordingOf, flashcardsParser, mergeRegenerated, isSameFact, FLASHCARDS_SCHEMA, flashcardTarget, dedupeFlashcards, parseFlashcards, FLASHCARDS_SYSTEM_INSTRUCTION, buildFlashcardsPrompt } from '../services/ai/FlashcardsPromptBuilder';
+import { isCaseBound, isRewordingOf, flashcardsParser, isSameFact, FLASHCARDS_SCHEMA, flashcardTarget, dedupeFlashcards, parseFlashcards, FLASHCARDS_SYSTEM_INSTRUCTION, buildFlashcardsPrompt } from '../services/ai/FlashcardsPromptBuilder';
 import { GEMINI_KEY_POINTS_ADDENDUM } from '../services/ai/KeyPointsPromptBuilder';
 import { estimateTokens } from '../services/ai/aiRouter';
 
@@ -75,13 +75,6 @@ test('a card with a number the notes do not contain is dropped; such a reason is
 test('short questions that differ by the word that matters are different cards', () => {
   expect(isSameFact({ front: 'Treatment of cystitis?', back: 'TMP-SMX' }, { front: 'Treatment of cystitis in pregnancy?', back: 'Cephalexin' })).toBe(false);
   expect(isSameFact({ front: 'Treatment of cystitis?', back: 'TMP-SMX' }, { front: 'Treatment of cystitis?', back: 'Nitrofurantoin' })).toBe(true);
-});
-
-test('Re-generate keeps edited cards and drops new ones that repeat them', () => {
-  const mine = { front: 'Peaked T waves: which electrolyte?', back: 'High potassium', edited: true };
-  expect(mergeRegenerated([mine, { front: 'Old', back: 'x' }],
-    [{ front: 'Peaked T waves suggest which electrolyte?', back: 'Potassium, high' }, { front: 'New?', back: 'y' }]))
-    .toEqual([mine, { front: 'New?', back: 'y' }]);
 });
 
 test('cards that lean on the case are recognised; real medical wording is not mistaken for one', () => {
