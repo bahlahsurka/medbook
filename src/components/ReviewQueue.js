@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect, memo } from 'react';
+import { useLightboxKeys } from '../lib/useLightboxKeys';
 import PillSlider from './PillSlider';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
@@ -161,12 +162,8 @@ export function Lightbox({ images, start, onClose }) {
   const prev = () => setIdx(i => (i - 1 + images.length) % images.length);
   const next = () => setIdx(i => (i + 1) % images.length);
 
-  // Esc closes the viewer (the review keyboard is already off while it's open).
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // ← → change image, Esc closes (the review keyboard is already off while it's open).
+  useLightboxKeys(images.length, setIdx, onClose);
 
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.92)', zIndex:Z.lightbox,
@@ -318,7 +315,7 @@ function describeSession(mode, systemCount, difficulty) {
   return parts.join(' · ');
 }
 
-export default function ReviewQueue({ allEntries, onReviewed, userSystems, initialFilterSystem, userId }) {
+export default function ReviewQueue({ allEntries, onReviewed, userSystems, initialFilterSystem, initialIds, userId }) {
   const { isDark, t } = useTheme();
   const rt = getReviewQueueTheme(isDark);
 
@@ -687,6 +684,15 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     beginSession(buildCycledQueue(filterEntries('due', initialFilterSystem, 'All')),
       { system: initialFilterSystem, targetCount: null });
   }, [initialFilterSystem, filterEntries]);
+
+  // My Profile's "Start today's N": exactly these notes, in the plan's order.
+  // Only the order comes from the plan; ratings schedule them as always.
+  useEffect(() => {
+    if (!initialIds?.length) return;
+    const byId = new Map(Object.values(entriesRef.current).flat().map(e => [e.id, e]));
+    const built = initialIds.map(id => byId.get(id)).filter(Boolean);
+    if (built.length) beginSession(built, { system: null, targetCount: built.length });
+  }, [initialIds]);
 
   const card = queue[idx];
   const total = queue.length;
@@ -1207,7 +1213,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     .mb-rq-ghost { height:40px; padding:0 ${SPACE.lg}px; background:transparent; color:${rt.text2}; border:1px solid ${rt.border};
       border-radius:999px; font-family:${SANS}; font-size:${FONT.size.base}; font-weight:${FONT.weight.medium}; cursor:pointer; }
     .mb-rq-ghost:hover { background:${rt.surfaceQuiet}; }
-    .mb-rq-link { background:none; border:none; padding:${SPACE.xs}px 0; color:${rt.accent}; font-family:${SANS};
+    .mb-rq-link { background:none; border:none; padding:${SPACE.xs}px 0; color:${rt.accentText}; font-family:${SANS};
       font-size:${FONT.size.sm}; font-weight:${FONT.weight.medium}; cursor:pointer; }
     .mb-rq-link:hover { text-decoration:underline; text-underline-offset:3px; }
     .mb-rq-primary:focus-visible, .mb-rq-ghost:focus-visible, .mb-rq-link:focus-visible, .mb-rq-seg button:focus-visible,

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
+import { useLightboxKeys } from '../lib/useLightboxKeys';
 import PillSlider from './PillSlider';
 import { supabase } from '../lib/supabase';
 import { SYS_COLOR, DIFF_COLOR, DIFFICULTY } from '../lib/constants';
@@ -164,12 +165,8 @@ function Lightbox({ images, start, onClose }) {
   const prev = () => setIdx(i=>(i-1+images.length)%images.length);
   const next = () => setIdx(i=>(i+1)%images.length);
 
-  // Esc closes the viewer (the screen's own keyboard is off while it's open).
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // ← → change image, Esc closes (the screen's own keyboard is off while it's open).
+  useLightboxKeys(images.length, setIdx, onClose);
 
   const download = async () => {
     try {
@@ -244,7 +241,7 @@ function SavedChip({ t, children='Saved' }) {
 function ActionButton({ t, icon, label, onClick, tone='neutral', disabled, pulse }) {
   const map = {
     ok:      { color:t.ok,     bg:t.surface2, border:t.border },
-    accent:  { color:t.accent, bg:t.surface2, border:t.border },
+    accent:  { color:t.accentText, bg:t.surface2, border:t.border },
     warn:    { color:t.warn,   bg:t.warnBg,   border:t.warnBorder },
     danger:  { color:t.danger, bg:t.surface2, border:t.border },
     neutral: { color:t.text3,  bg:t.surface2, border:t.border },

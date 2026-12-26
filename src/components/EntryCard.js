@@ -60,7 +60,7 @@ function EntryCard({ entry, color, onClick, showSystem, query }) {
             <span aria-hidden style={{ width:7, height:7, borderRadius:4, background:sc, flexShrink:0 }} />
             <span style={{ color:sc, fontWeight:FONT.weight.semibold }}>{entry.system}</span>
           </>}
-          {isDue && <span style={{ color:t.accent, fontWeight:FONT.weight.semibold }}>{showSystem ? '· ' : ''}Due</span>}
+          {isDue && <span style={{ color:t.accentText, fontWeight:FONT.weight.semibold }}>{showSystem ? '· ' : ''}Due</span>}
           {entry.review_count > 0 && <span style={{ color:t.text4 }}>· Reviewed {entry.review_count}×</span>}
         </div>
         <div style={{ display:'flex', alignItems:'flex-start', gap:6 }}>

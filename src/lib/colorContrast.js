@@ -81,7 +81,7 @@ function contrastRatio(l1, l2) {
 }
 
 // Typical near-black MedBook dark-mode card surface luminance (lib/theme.js
-// DARK.surface '#181b21' and neighbors all sit in this range) — used as the
+// DARK.surface '#191d25' and neighbors all sit in this range) — used as the
 // reference background a system dot/bar is judged against. Not imported
 // directly from theme.js to keep this module pure/dependency-free; the
 // value itself IS that surface's own measured luminance.

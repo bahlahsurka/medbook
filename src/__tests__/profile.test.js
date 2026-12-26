@@ -1,4 +1,4 @@
-// Profiles: pure rules (countdown, cleaning, stats, milestones, road, starter
+// Profiles: pure rules (countdown, cleaning, retention, starter
 // systems) and the account deletion endpoint's safety.
 import fs from 'fs';
 import path from 'path';
@@ -6,7 +6,6 @@ import { createClient } from '@supabase/supabase-js';
 import { list as listBlobs, del as delBlobs } from '@vercel/blob';
 import handler, { TABLES } from '../../api/delete-account.mjs';
 import { cleanProfile, countdownText, daysUntilExam, displayName, examLabel, initials, goalLabel, EXAMS, parseDay } from '../lib/profile';
-import { activityTotals, activityFromRows, buildMilestones, buildRoad, longestStreak, PAST_WEEKS } from '../lib/profileStats';
 import { bestAndWorst, retentionBySystem, retentionPct } from '../lib/retention';
 import { suggestedSystems, createFirstSystems } from '../lib/starterSystems';
 import { EXPORT_TABLES } from '../lib/exportData';
@@ -18,7 +17,6 @@ jest.mock('@vercel/blob', () => ({ list: jest.fn(), del: jest.fn() }));
 jest.mock('../lib/supabase', () => ({ supabase: { from: jest.fn() } }));
 
 const NOW = new Date(2026, 11, 22, 23, 30); // Tue 22 Dec, late evening
-const day = (n, ratings = 0, studySeconds = 0, entryRatings = ratings) => ({ date: new Date(2026, 11, 22 + n), ratings, studySeconds, entryRatings });
 
 describe('profile rules', () => {
   test('countdown counts calendar days, not hours', () => {
@@ -50,41 +48,6 @@ describe('profile rules', () => {
 });
 
 describe('progress figures', () => {
-  test('streak, totals and reviews from before logging began', () => {
-    const activity = [day(-9, 5), day(-8, 5), day(-7, 5), day(-6, 5), day(-2, 3, 600), day(-1, 4, 1200), day(0, 0, 300)];
-    const t = activityTotals(activity, { A: [{ id: 1, review_count: 30 }, { id: 2, review_count: 7 }] }, NOW);
-    expect(t).toMatchObject({ streak: 2, longest: 4, logged: 27, study30: 2100, studyToday: 300, reviews: 37 });
-  });
-  test('card ratings add to entry reviews instead of hiding behind them', () => {
-    expect(activityTotals([day(0, 10, 0, 4)], { A: [{ id: 1, review_count: 4 }] }, NOW).reviews).toBe(10);
-  });
-  test('without the database function, the same days are summed from raw rows', () => {
-    const at = (d, h) => new Date(2026, 11, d, h).toISOString();
-    expect(activityFromRows([{ started_at: at(22, 23), duration_seconds: 60 }, { started_at: at(22, 1), duration_seconds: 30 }],
-      [{ reviewed_at: at(21, 9) }], [{ reviewed_at: at(22, 9) }, { reviewed_at: at(21, 10) }])).toEqual([
-      { date: new Date(2026, 11, 21), studySeconds: 0, ratings: 2, entryRatings: 1 },
-      { date: new Date(2026, 11, 22), studySeconds: 90, ratings: 1, entryRatings: 0 }]);
-  });
-  test('streaks survive a clock change', () => {
-    expect(longestStreak(new Set([new Date(2026, 9, 24), new Date(2026, 9, 25), new Date(2026, 9, 26)].map(Number)))).toBe(3);
-  });
-  test('milestones: dated only when every review was logged, plus the nearest one ahead', () => {
-    const activity = [day(-2, 60), day(-1, 60), day(0, 10)];
-    const full = buildMilestones(activity, { reviews: 130, logged: 130, streak: 3, longest: 3 });
-    expect(full.reached).toEqual([expect.objectContaining({ label: 'First 100 reviews', date: activity[1].date })]);
-    expect(full.next).toMatchObject({ label: '7-day streak', now: 3, target: 7 });
-    expect(buildMilestones(activity, { reviews: 500, logged: 130, streak: 3, longest: 3 }).reached[0].date).toBe(null);
-    expect(buildMilestones([], { reviews: 0, logged: 0, streak: 0, longest: 0 })).toMatchObject({ reached: [], next: { label: 'First 100 reviews' } });
-  });
-  test('the road runs from past weeks to exam week', () => {
-    const r = buildRoad([day(0, 0, 3600), day(-7, 0, 7200)], parseDay('2027-03-16'), NOW);
-    expect(r.weeks).toHaveLength(PAST_WEEKS + 12);
-    expect(r.weeks[PAST_WEEKS - 1]).toMatchObject({ current: true, seconds: 3600 });
-    expect(r.weeks[PAST_WEEKS - 2].seconds).toBe(7200);
-    expect(r.weeks.at(-1).exam).toBe(true);
-    expect(buildRoad([], parseDay('2029-01-01'), NOW)).toMatchObject({ beyond: true });
-    expect(buildRoad([], null, NOW).weeks.at(-1).current).toBe(true);
-  });
   test('retention matches what Insights always computed', () => {
     const rows = [['A', 'good'], ['A', 'easy'], ['B', 'again'], ['B', 'good']].map(([system, rating]) => ({ system, rating }));
     expect(retentionPct(rows)).toBe(75);

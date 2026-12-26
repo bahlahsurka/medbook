@@ -496,7 +496,7 @@ function CreatorSection({ t }) {
           Built by a doctor.
         </h2>
 
-        <div style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.semibold, color:t.accent,
+        <div style={{ fontSize:FONT.size.xl, fontWeight:FONT.weight.semibold, color:t.accentText,
           margin:`0 0 6px` }}>
           Dr. Bahlah Surka
         </div>
