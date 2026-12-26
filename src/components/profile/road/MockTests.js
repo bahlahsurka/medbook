@@ -45,7 +45,7 @@ function addAll({ examId, kind, tests, exam, today, off, change, onNotify }) {
 export default function MockTests({ examId, exam, today, off, tests, target, fresh, covered, change, onNotify, onAll, onAdd }) {
   const mocks = tests.filter(x => isFull(x) && x.score !== null).sort(byDate).slice(-6), last = latestMock(tests);
   const full = tests.filter(x => isFull(x) && isNext(x)).sort(byDate), cms = tests.filter(x => !isFull(x) && isNext(x)).sort(byDate)[0];
-  const soon = [...full.slice(1, 4), ...(cms ? [cms] : [])].sort(byDate);
+  const soon = [...full.slice(1, 3), ...(cms ? [cms] : [])].sort(byDate);
   const next = full[0], goal = last ? aim(last.out_of, target) : 0, gap = last ? goal - last.score : 0;
   const all = missingTests(examId, tests, 'mock').length, upcoming = exam !== null && exam > today;
 
