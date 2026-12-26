@@ -140,6 +140,7 @@ const CASE_BOUND = [
   new RegExp(`\\b(this|these|that|those|above|given)\\s+(${CASE_NOUNS})\\b`, 'i'),
   /\bthe (vignette|scenario|question stem|passage|notes?)\b/i,
   /\b(listed|mentioned|as stated)\b/i,
+  /\bhere\b|\b(was|were) (found|noted)\b|\bconstellation of findings\b/i,
   /\b([Hh]e|[Ss]he)\b/, // not HE (hepatic encephalopathy)
 ];
 /** Whether the text only makes sense next to the case it was written from. */

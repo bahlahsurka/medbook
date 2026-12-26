@@ -86,7 +86,7 @@ test('Re-generate keeps edited cards and drops new ones that repeat them', () =>
 
 test('cards that lean on the case are recognised; real medical wording is not mistaken for one', () => {
   for (const q of ['What is the next step for this patient?', 'Why did the elderly patient fall?', 'Best treatment of this condition?', 'Which drug did she need?',
-    'What does this finding suggest?', 'Mechanism of these symptoms?', 'What is the diagnosis in the vignette?', 'Which patient factor listed increases risk of dysphagia?']) expect([q, isCaseBound(q)]).toEqual([q, true]);
+    'What does this finding suggest?', 'Mechanism of these symptoms?', 'What is the diagnosis in the vignette?', 'Which patient factor listed increases risk of dysphagia?', 'Why is an Apt test not performed here?', 'Which laboratory abnormalities were found?']) expect([q, isCaseBound(q)]).toEqual([q, true]);
   for (const q of ['First-line treatment for patients with HE?', 'Block below the bundle of His: escape rhythm?', 'Pregnant patient with cystitis: treatment?',
     'Which drug is given first in the case of torsades?', 'Test that confirms the diagnosis of PE?', 'Diseases that raise the anion gap?']) expect([q, isCaseBound(q)]).toEqual([q, false]);
 });
