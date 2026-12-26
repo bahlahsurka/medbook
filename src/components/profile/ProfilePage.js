@@ -168,7 +168,7 @@ export default function ProfilePage({ user, entries, onOpenSystem, onOpenEntry, 
   const mocks = tests.filter(isFull);
   const rings = plan && [...(plan.quota ? [['Today', plan.did, plan.quota, 'var(--ac)', () => setSheet({ kind: 'day', d: today })]] : []),
     ['All notes', plan.before + plan.did, plan.total, 'var(--soft)', () => jumpTo(bars.current)],
-    ...(mocks.length ? [['Mocks', mocks.filter(x => x.score !== null).length, mocks.length, 'var(--tx)', () => jumpTo(add.current)]] : [])];
+    ...(mocks.length ? [['Mocks', mocks.filter(x => x.score !== null).length, mocks.length, 'var(--red)', () => jumpTo(add.current)]] : [])];
 
   const ask = (heading, text, action) => (
     <section className="xr-ask" aria-label="Your exam"><div className="xr-top"><h1>{title}</h1>{edit}</div>

@@ -58,11 +58,11 @@
 .xr-day span { white-space: nowrap; } .xr-day b { font-weight: 500; color: var(--tx); } .xr-day--today, .xr-day--today b { color: var(--acT) !important; font-weight: 600 !important; }
 .xr-day[data-sel] { background: var(--s2); } .xr-day em { font-style: normal; font-size: calc(12px * var(--mb-fs, 1)); margin-top: 4px; }
 .xr-day i { display: inline-block; width: 5px; height: 5px; margin-inline-start: 5px; vertical-align: 2px; border-radius: 50%; background: var(--t3); }
-.xr-day i.t { width: 9px; height: 9px; vertical-align: 0; background: none; border: 2px solid var(--tx); } .xr-day i.c { width: 7px; height: 7px; background: none; border: 1.5px solid var(--t3); }
+.xr-day i.t { width: 9px; height: 9px; vertical-align: 0; background: var(--red); } .xr-day i.c { width: 7px; height: 7px; background: none; border: 1.5px solid var(--red); }
 .xr-exam { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; margin-top: 8px; padding: 0 20px; border-radius: 20px; background: var(--ac); color: #fff; font-size: calc(20px * var(--mb-fs, 1)); font-weight: 600; position: relative; z-index: 2; } .xr-exam span + span { white-space: nowrap; }
 .xr-cps { position: relative; padding: 12px 0 4px; } .xr-cps::before { content: ""; position: absolute; left: 5px; top: 0; bottom: -8px; width: 2px; background: var(--soft); }
 .xr-cp { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 0 16px; align-items: center; width: 100%; min-height: 64px; position: relative; font-size: calc(17px * var(--mb-fs, 1)) !important; font-weight: 500 !important; transition: transform .16s var(--out); overflow-wrap: anywhere; } .xr-cp:active { transform: scale(.985); }
-.xr-cp i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tx); background: var(--bg); position: relative; } .xr-cp i.w { border-color: var(--soft); background: var(--soft); } .xr-cp small { display: block; font-size: calc(14px * var(--mb-fs, 1)); font-weight: 400; color: var(--t3); }
+.xr-cp i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--red); background: var(--red); position: relative; } .xr-cp i.w { border-color: var(--soft); background: var(--soft); } .xr-cp small { display: block; font-size: calc(14px * var(--mb-fs, 1)); font-weight: 400; color: var(--t3); }
 
 /* Mock tests */
 .xr-s { margin-top: 72px; position: relative; }
