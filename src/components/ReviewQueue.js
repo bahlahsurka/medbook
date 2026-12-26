@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect, memo } from 'react';
+import { useLightboxKeys } from '../lib/useLightboxKeys';
 import PillSlider from './PillSlider';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
@@ -161,12 +162,8 @@ export function Lightbox({ images, start, onClose }) {
   const prev = () => setIdx(i => (i - 1 + images.length) % images.length);
   const next = () => setIdx(i => (i + 1) % images.length);
 
-  // Esc closes the viewer (the review keyboard is already off while it's open).
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // ← → change image, Esc closes (the review keyboard is already off while it's open).
+  useLightboxKeys(images.length, setIdx, onClose);
 
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.92)', zIndex:Z.lightbox,
