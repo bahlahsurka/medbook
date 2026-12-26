@@ -16,7 +16,11 @@
 // What the prompt asks for is also checked here, because a prompt alone
 // doesn't hold: over-long, yes/no and "this patient" cards give way to
 // better ones, and a card with a number the notes don't contain is dropped.
-export const FLASHCARDS_PROMPT_VERSION = 'v3';
+//
+// v4: no card may lean on the case in the notes ("this patient", "this
+// condition"). It is studied weeks later, without the entry. The prompt says
+// how to turn the case into a rule, and such a card is never accepted.
+export const FLASHCARDS_PROMPT_VERSION = 'v4';
 
 /** How many cards to ask for: about one per 250 characters of notes, 3–8. */
 export function flashcardTarget(noteChars) {
@@ -33,13 +37,19 @@ First pick the facts, then write one card for each.
 Picking facts
 - Use ONLY facts stated in the notes. Never add outside facts, even true ones. Keep hedges ("may", "proposed") as hedges.
 - Pick what an exam question turns on: the clue that gives the diagnosis, what separates it from a look-alike, the mechanism behind a finding, the confirming test, a cut-off, the next best step, the treatment, a dangerous complication. Text the student highlighted (==…==) comes first.
-- Skip background, obvious definitions, and the details of the one patient in the question.
+- Skip background and obvious definitions.
 - Every card tests a different fact. No rewording and no reversing of another card.
 - If the notes hold fewer good facts than asked, return fewer cards.
 
+Turning the case into a rule
+- The notes often discuss one patient. The student will see the card weeks later without that case, so write the general rule the case teaches.
+- Replace the patient with what matters about them: the named condition, or the two or three findings that decide the answer.
+- Never write "this patient", "the patient", "this case", "this condition", "this drug", "this finding", he or she, in any field. If you can't say what "this" is, skip the fact.
+- Example (style only). Bad: "What is the next step for this patient?" Good: "Suspected testicular torsion: next step?"
+
 front
 - One question, at most 15 words, with exactly one right answer.
-- It must make sense alone months later: name the disease, drug or situation. Never "this patient" or "the notes".
+- It must make sense alone: name the disease, drug or situation in the question itself.
 - Never yes/no. Never "What are the features of…", "List…", "Explain…" or two questions in one.
 
 back
@@ -69,7 +79,9 @@ export function buildFlashcardsPrompt(reviewText, target) {
 
 --- BEGIN REVIEW NOTES ---
 ${reviewText}
---- END REVIEW NOTES ---`;
+--- END REVIEW NOTES ---
+
+Before you answer, read each front as if you had never seen these notes. If it leans on the case ("this patient", "this condition"), rewrite it to name the condition or findings.`;
 }
 
 export const FLASHCARDS_SCHEMA = {
@@ -118,6 +130,27 @@ export function isSameFact(a, b) {
   return same >= 0.8 || overlap(words(`${a.front} ${a.back}`), words(`${b.front} ${b.back}`)) >= 0.85;
 }
 
+const CASE_NOUNS = 'case|vignette|scenario|question|stem|passage|note|notes|man|woman|boy|girl|child|infant|newborn|neonate|baby|person|individual'
+  + '|presentation|picture|condition|disease|disorder|syndrome|diagnosis|drug|medication|agent|treatment|therapy|test|result|results|finding|findings|symptom|symptoms|lesion|mass|tumou?r|infection|organism';
+const CASE_BOUND = [
+  /\b(this|that|the|our)\s+([\w-]+\s+)?patient\b/i,
+  new RegExp(`\\b(this|these|that|those|above|given)\\s+(${CASE_NOUNS})\\b`, 'i'),
+  /\bthe (vignette|scenario|question stem|passage|notes?)\b/i,
+  /\b([Hh]e|[Ss]he)\b/, // not HE (hepatic encephalopathy)
+];
+/** Whether the text only makes sense next to the case it was written from. */
+export const isCaseBound = (text) => CASE_BOUND.some(re => re.test(String(text || '')));
+
+/**
+ * Whether a deck card is worth replacing with this new one: the same fact, or
+ * an old "this patient" card with the same answer (its question can't be
+ * compared, because it never said what it was about).
+ */
+export function isRewordingOf(card, old) {
+  return isSameFact(card, old)
+    || (isCaseBound(old.front) && overlap(words(card.back.split('\n')[0]), words(old.back.split('\n')[0])) >= 0.8);
+}
+
 /** Drops empty cards and any that repeat an earlier one; caps the total. */
 export function dedupeFlashcards(cards, max = 12) {
   const kept = [];
@@ -142,10 +175,10 @@ export function mergeRegenerated(current, fresh) {
 
 const count = (s) => s.split(/\s+/).filter(Boolean).length;
 const numbersIn = (s) => String(s).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || [];
+const VIGNETTE_AGE = /\b\d+[- ]year[- ]old\b/i;
 const YES_NO = /^(is|are|was|were|does|do|did|can|could|should|has|have|will|would)\b/i;
-const NEEDS_CONTEXT = /\b(this|the) patient\b|\bthe notes?\b/i;
 const isWeak = (c) => count(c.front) > 20 || count(c.back) > 14 || YES_NO.test(c.front)
-  || NEEDS_CONTEXT.test(c.front) || (c.front.match(/\?/g) || []).length > 1;
+  || VIGNETTE_AGE.test(c.front) || (c.front.match(/\?/g) || []).length > 1;
 
 /**
  * Parses a model answer into finished cards, in clinical order: the answer,
@@ -167,7 +200,7 @@ export function parseFlashcards(raw, max, notes) {
     const front = c.front.replace(/==/g, '').trim();
     if (!info.has(front)) info.set(front, c);
   }
-  const cards = dedupeFlashcards(list, Infinity).filter(c => grounded(`${c.front} ${c.back}`));
+  const cards = dedupeFlashcards(list, Infinity).filter(c => grounded(`${c.front} ${c.back}`) && !isCaseBound(c.front) && !isCaseBound(c.back));
   // Weak cards only fill in when there are fewer than three good ones.
   const good = cards.filter(c => !isWeak(c));
   const spare = cards.filter(isWeak).slice(0, Math.max(0, 3 - good.length));
@@ -177,7 +210,28 @@ export function parseFlashcards(raw, max, notes) {
     .map(({ front, back }) => {
       const w = info.get(front)?.why;
       const why = typeof w === 'string' ? w.replace(/==/g, '').trim() : '';
-      const useful = why && count(why) <= 18 && grounded(why) && overlap(words(why), words(back)) < 0.8;
+      const useful = why && count(why) <= 18 && !isCaseBound(why) && grounded(why) && overlap(words(why), words(back)) < 0.8;
       return { front, back: useful ? `${back}\n${why}` : back };
     });
+}
+
+/**
+ * The parser for one request. When case-bound cards had to be thrown out and
+ * fewer than three are left, the answer is refused once so the next model
+ * writes a proper set; `best()` is what to fall back on if none does.
+ */
+export function flashcardsParser(max, notes) {
+  let best = [];
+  let refused = false;
+  const invalid = (msg) => { const e = new Error(msg); e.kind = 'invalid_output'; return e; };
+  const parse = (raw) => {
+    const cards = parseFlashcards(raw, max, notes);
+    if (cards.length > best.length) best = cards;
+    if (!best.length) throw invalid('No usable flashcards');
+    const lost = !refused && cards.length < 3 && JSON.parse(String(raw).replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/, ''))
+      .flashcards?.some(c => isCaseBound(c?.front) || isCaseBound(c?.back));
+    if (lost) { refused = true; throw invalid('Cards depend on the case in the notes'); }
+    return best;
+  };
+  return { parse, best: () => best };
 }

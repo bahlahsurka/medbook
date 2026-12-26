@@ -287,6 +287,17 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
     expect(Object.keys(gem.generationConfig.responseSchema.properties)).toEqual(['flashcards']);
   });
 
+  test('"this patient" cards: the next provider is asked; if it is busy, the good card already written is used', async () => {
+    const mixed = JSON.stringify({ flashcards: [{ front: 'Hyperkalemia: first drug?', back: 'Calcium gluconate' }, { front: 'What next for this patient?', back: 'Insulin' }] });
+    const full = JSON.stringify({ flashcards: ['One', 'Two', 'Three'].map(x => ({ front: `${x} question about topic${x}?`, back: `answer${x}` })) });
+    queue.groq.push(() => R.groqOk(mixed)); queue.openrouter.push(() => R.openrouterOk(full));
+    expect((await call({ reviewText: notes })).body.sections.flashcards).toHaveLength(3);
+    queue.groq.push(() => R.groqOk(mixed)); queue.openrouter.push(R.openrouter429); queue.gemini.push(R.gemini429);
+    const { status, body } = await call({ reviewText: notes });
+    expect(status).toBe(200);
+    expect(body.sections.flashcards).toEqual([{ front: 'Hyperkalemia: first drug?', back: 'Calcium gluconate' }]);
+  });
+
   test('every provider busy → plain message only', async () => {
     queue.groq.push(R.groq413); queue.openrouter.push(R.openrouter429); queue.gemini.push(R.gemini429);
     const { status, body } = await call({ reviewText: notes });

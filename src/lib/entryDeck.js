@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { isSameFact } from '../services/ai/FlashcardsPromptBuilder';
+import { isRewordingOf } from '../services/ai/FlashcardsPromptBuilder';
 
 // The link between an entry's suggested flashcards (entries.ai_sections) and
 // the student's deck (the `flashcards` table). A suggestion is "in the deck"
@@ -43,7 +43,7 @@ export function matchDeck(cards, rows, { entryId, system }) {
   const used = new Set(out.filter(m => m.row).map(m => m.row.id));
   return out.map((m, i) => {
     if (m.row) return m;
-    const row = own.find(r => !used.has(r.id) && isSameFact(cards[i], { front: r.question, back: r.answer }));
+    const row = own.find(r => !used.has(r.id) && isRewordingOf(cards[i], { front: r.question, back: r.answer }));
     if (!row) return m;
     used.add(row.id);
     return { status: 'similar', row };
