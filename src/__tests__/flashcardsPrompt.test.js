@@ -10,7 +10,7 @@ test('card count scales with the note: 3 for short notes, 8 at most', () => {
 });
 
 test('the instructions are short (old analysis prompt was ~1.8k tokens)', () => {
-  expect(estimateTokens(FLASHCARDS_SYSTEM_INSTRUCTION)).toBeLessThan(1200);
+  expect(estimateTokens(FLASHCARDS_SYSTEM_INSTRUCTION)).toBeLessThan(1300);
   expect(buildFlashcardsPrompt('NOTES', 5)).toContain('up to 5 flashcards');
 });
 
@@ -86,7 +86,7 @@ test('Re-generate keeps edited cards and drops new ones that repeat them', () =>
 
 test('cards that lean on the case are recognised; real medical wording is not mistaken for one', () => {
   for (const q of ['What is the next step for this patient?', 'Why did the elderly patient fall?', 'Best treatment of this condition?', 'Which drug did she need?',
-    'What does this finding suggest?', 'Mechanism of these symptoms?', 'What is the diagnosis in the vignette?']) expect([q, isCaseBound(q)]).toEqual([q, true]);
+    'What does this finding suggest?', 'Mechanism of these symptoms?', 'What is the diagnosis in the vignette?', 'Which patient factor listed increases risk of dysphagia?']) expect([q, isCaseBound(q)]).toEqual([q, true]);
   for (const q of ['First-line treatment for patients with HE?', 'Block below the bundle of His: escape rhythm?', 'Pregnant patient with cystitis: treatment?',
     'Which drug is given first in the case of torsades?', 'Test that confirms the diagnosis of PE?', 'Diseases that raise the anion gap?']) expect([q, isCaseBound(q)]).toEqual([q, false]);
 });
@@ -114,4 +114,16 @@ test('a new card pairs with the old "this patient" card that has the same answer
   expect(isRewordingOf({ front: 'Suspected torsion: next step?', back: 'Surgical exploration\nSaves the testis' }, old)).toBe(true);
   expect(isRewordingOf({ front: 'Test for torsion?', back: 'Doppler ultrasound' }, old)).toBe(false);
   expect(isRewordingOf({ front: 'Suspected torsion: next step?', back: 'Surgical exploration' }, { front: 'Appendicitis with peritonitis?', back: 'Surgical exploration' })).toBe(false);
+});
+
+test('most answers stand alone: filler lines go, and real reasons stay on at most a third of the cards', () => {
+  expect(parse([
+    card('treatment', 'Intervention that lowers aspiration risk in dysphagia?', 'Thickened liquids', 'Slower flow allows a coordinated swallow'),
+    card('other', 'Usual category of disorders behind dysphagia in adults?', 'Neurologic disorders', 'Stroke, dementia are examples'),
+    card('other', 'Risk factor for oropharyngeal dysphagia?', 'Increased age', 'Age noted as cause'),
+  ]).map(c => c.back)).toEqual(['Thickened liquids\nSlower flow allows a coordinated swallow', 'Neurologic disorders', 'Increased age']);
+  const six = ['alpha', 'beta', 'gamma', 'delta', 'kappa', 'sigma'].map((x, i) => card(i ? 'mechanism' : 'treatment', `Question ${x} about ${x}?`, `Answer${x}`, `Because of ${x}one pathway${x}`));
+  const out = parse(six);
+  expect(out.filter(c => c.back.includes('\n'))).toHaveLength(2);
+  expect(out.find(c => c.front.includes('alpha')).back).toContain('\n');
 });

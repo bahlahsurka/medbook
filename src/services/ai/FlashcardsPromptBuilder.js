@@ -20,7 +20,7 @@
 // v4: no card may lean on the case in the notes ("this patient", "this
 // condition"). It is studied weeks later, without the entry. The prompt says
 // how to turn the case into a rule, and such a card is never accepted.
-export const FLASHCARDS_PROMPT_VERSION = 'v4';
+export const FLASHCARDS_PROMPT_VERSION = 'v5';
 
 /** How many cards to ask for: about one per 250 characters of notes, 3–8. */
 export function flashcardTarget(noteChars) {
@@ -50,6 +50,7 @@ Turning the case into a rule
 front
 - One question, at most 15 words, with exactly one right answer.
 - It must make sense alone: name the disease, drug or situation in the question itself.
+- Use the fewest words. "Risk factor for gout?", not "Which patient factor listed increases the risk of gout?" Never say "listed" or "mentioned".
 - Never yes/no. Never "What are the features of…", "List…", "Explain…" or two questions in one.
 
 back
@@ -57,7 +58,9 @@ back
 - At most three items. Split a longer list into separate cards.
 
 why
-- One short line, at most 12 words, that makes the answer stick: the reason or the key clue. Only when the notes give it; otherwise "". Never repeat the back.
+- Leave it "" on most cards. A name, number, risk factor or list that answers the question is complete by itself.
+- Fill it only when the notes give the mechanism or reason and knowing it helps recall the answer, at most 12 words.
+- Never restate the answer, give examples, or comment on the notes ("noted as a cause").
 
 type: clue (findings to diagnosis), distinction (from a look-alike), mechanism, test, treatment (any management step), complication, other.
 
@@ -136,6 +139,7 @@ const CASE_BOUND = [
   /\b(this|that|the|our)\s+([\w-]+\s+)?patient\b/i,
   new RegExp(`\\b(this|these|that|those|above|given)\\s+(${CASE_NOUNS})\\b`, 'i'),
   /\bthe (vignette|scenario|question stem|passage|notes?)\b/i,
+  /\b(listed|mentioned|as stated)\b/i,
   /\b([Hh]e|[Ss]he)\b/, // not HE (hepatic encephalopathy)
 ];
 /** Whether the text only makes sense next to the case it was written from. */
@@ -176,6 +180,9 @@ export function mergeRegenerated(current, fresh) {
 const count = (s) => s.split(/\s+/).filter(Boolean).length;
 const numbersIn = (s) => String(s).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || [];
 const VIGNETTE_AGE = /\b\d+[- ]year[- ]old\b/i;
+// Reasons that say nothing: examples, or remarks about the notes themselves.
+const FILLER = /\b(examples?|e\.g|such as|noted|listed|mentioned|stated|described|notes?|high[- ]yield|commonly tested)\b/i;
+const WHY_HELPS = ['treatment', 'test', 'clue', 'distinction', 'complication', 'mechanism'];
 const YES_NO = /^(is|are|was|were|does|do|did|can|could|should|has|have|will|would)\b/i;
 const isWeak = (c) => count(c.front) > 20 || count(c.back) > 14 || YES_NO.test(c.front)
   || VIGNETTE_AGE.test(c.front) || (c.front.match(/\?/g) || []).length > 1;
@@ -205,14 +212,21 @@ export function parseFlashcards(raw, max, notes) {
   const good = cards.filter(c => !isWeak(c));
   const spare = cards.filter(isWeak).slice(0, Math.max(0, 3 - good.length));
   const rank = (c) => { const i = CARD_TYPES.indexOf(info.get(c.front)?.type); return i < 0 ? CARD_TYPES.length : i; };
-  return cards.filter(c => good.includes(c) || spare.includes(c)).slice(0, max)
-    .sort((a, b) => rank(a) - rank(b))
-    .map(({ front, back }) => {
-      const w = info.get(front)?.why;
-      const why = typeof w === 'string' ? w.replace(/==/g, '').trim() : '';
-      const useful = why && count(why) <= 18 && !isCaseBound(why) && grounded(why) && overlap(words(why), words(back)) < 0.8;
-      return { front, back: useful ? `${back}\n${why}` : back };
-    });
+  const chosen = cards.filter(c => good.includes(c) || spare.includes(c)).slice(0, max)
+    .sort((a, b) => rank(a) - rank(b));
+
+  // Most answers stand alone: a reason is kept only when it adds something,
+  // and on at most a third of the cards, where knowing why helps most.
+  const reason = new Map();
+  for (const c of chosen) {
+    const w = info.get(c.front)?.why;
+    const why = typeof w === 'string' ? w.replace(/==/g, '').trim() : '';
+    if (why && count(why) <= 18 && !FILLER.test(why) && !isCaseBound(why) && grounded(why)
+      && overlap(words(why), words(`${c.front} ${c.back}`)) < 0.6) reason.set(c, why);
+  }
+  const helps = (c) => { const i = WHY_HELPS.indexOf(info.get(c.front)?.type); return i < 0 ? WHY_HELPS.length : i; };
+  const kept = new Set([...reason.keys()].sort((a, b) => helps(a) - helps(b)).slice(0, Math.ceil(chosen.length / 3)));
+  return chosen.map(c => ({ front: c.front, back: kept.has(c) ? `${c.back}\n${reason.get(c)}` : c.back }));
 }
 
 /**
