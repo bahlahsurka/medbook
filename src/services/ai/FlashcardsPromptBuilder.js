@@ -169,15 +169,6 @@ export function dedupeFlashcards(cards, max = 12) {
   return kept;
 }
 
-/**
- * Re-generate keeps the cards the student edited, first, and leaves out new
- * ones that would repeat them. Everything else is replaced.
- */
-export function mergeRegenerated(current, fresh) {
-  const mine = (current || []).filter(c => c.edited);
-  return [...mine, ...(fresh || []).filter(c => !mine.some(m => isSameFact(m, c)))];
-}
-
 const count = (s) => s.split(/\s+/).filter(Boolean).length;
 const numbersIn = (s) => String(s).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || [];
 const VIGNETTE_AGE = /\b\d+[- ]year[- ]old\b/i;

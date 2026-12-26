@@ -15,8 +15,7 @@ import HLToolbar from './HLToolbar';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
-import { fetchDeckRows, matchDeck, updateDeckCard } from '../lib/entryDeck';
-import { mergeRegenerated } from '../services/ai/FlashcardsPromptBuilder';
+import { fetchDeckRows, fetchGeneratedRows, matchDeck, removeDeckCards, updateDeckCard } from '../lib/entryDeck';
 import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
 import { useContentHash } from '../lib/contentHash';
@@ -415,6 +414,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const [aiErr, setAiErr]     = useState('');
   const [aiDirty, setAiDirty] = useState(false);
   const [aiNote, setAiNote]   = useState('');
+  const [replacing, setReplacing] = useState(null); // { ids, edited }: waiting for a yes to Re-generate
   const [arrived, setArrived] = useState(0);     // generations finished on this screen
   const [deckRows, setDeckRows] = useState([]);  // deck cards that belong to `ai.flashcards`
 
@@ -702,7 +702,8 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // Runs ONLY when the user clicks. Never automatic (spec).
   // `opts` is used by "Save + Flashcards": it passes the Review it just
   // saved (this render's `entry` is still the pre-save one) and asks for
-  // the new cards to go straight into the deck.
+  // the new cards to go straight into the deck. `opts.replaceIds` are the
+  // old deck cards to delete once the new ones are saved.
   const runAnalyze = async (opts = {}) => {
     if (fcCollapsed) setFcCollapsed(false);
     if (analyzeInFlight.current) return undefined;   // ignore clicks while one is running
@@ -713,8 +714,12 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // Only the Review text is sent — no question, images, system or metadata.
       const fresh = await AIService.analyzeReview(opts.notes ?? entry.notes, opts.highlights ?? entry.highlights);
       const made = (fresh.flashcards || []).length;
-      // Cards the student edited stay on the list; the rest are replaced.
-      const sections = { ...fresh, flashcards: mergeRegenerated(ai.flashcards, fresh.flashcards) };
+      if (!made) { // nothing to replace the old cards with, so they stay
+        setAiNote('The AI found nothing it could turn into flashcards. Try adding more detail, then generate again.');
+        result = { made, added: 0 };
+        return result;
+      }
+      const sections = fresh;
 
       // Replaces the analysis fields; keyPoints (same jsonb column) is kept
       // as currently saved — see writeAiSections.
@@ -734,14 +739,18 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       setArrived(n => n + 1);
       setAiDirty(false);
       result = { made, added: 0 };
-      if (opts.autoAdd && result.made) {
+      if (opts.replaceIds?.length) {
+        try {
+          await removeDeckCards({ userId, ids: opts.replaceIds });
+          setDeckRows(prev => prev.filter(r => !opts.replaceIds.includes(r.id)));
+        } catch (e) {
+          setAiErr(`The new cards are ready, but the old ones couldn't be deleted from your deck: ${e.message}`);
+        }
+      }
+      if (opts.autoAdd) {
         result.added = await addToDeck(sections.flashcards);
       } else {
         refreshDeck(sections.flashcards); // a freshly-generated card may already be in the deck
-      }
-
-      if (!made) {
-        setAiNote('The AI found nothing it could turn into flashcards. Try adding more detail, then generate again.');
       }
     } catch (e) {
       // Entry is untouched on any failure.
@@ -751,6 +760,24 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       analyzeInFlight.current = false;
     }
     return result;
+  };
+
+  // The Generate / Re-generate button. New cards replace this entry's old
+  // ones, in the deck too, so it asks first when that loses something: cards
+  // in the deck (with their progress) or the student's own wording.
+  const startGenerate = async () => {
+    if (analyzeInFlight.current) return;
+    setAiErr(''); setAiBusy(true);
+    let ids;
+    try {
+      ids = (await fetchGeneratedRows({ userId, entry, cards: ai.flashcards })).map(r => r.id);
+    } catch (e) {
+      setAiErr(`Couldn't check your deck: ${e.message}`);
+      return;
+    } finally { setAiBusy(false); }
+    const edited = (ai.flashcards || []).some(c => c.edited);
+    if (ids.length || edited) setReplacing({ ids, edited });
+    else runAnalyze();
   };
 
   const saveAiEdits = async () => {
@@ -1753,7 +1780,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 Save changes
               </button>
             )}
-            <button className="mb-detailbtn" onClick={() => runAnalyze()} disabled={aiBusy} style={{
+            <button className="mb-detailbtn" onClick={startGenerate} disabled={aiBusy || !!replacing} style={{
               fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
               background:aiBusy?t.surface3:t.navActiveBg,
               border:`1px solid ${aiBusy?t.border:t.navActiveBorder}`,
@@ -1769,6 +1796,30 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               </> : <><IconSparkle size={12} /> {hasFlashcards ? 'Re-generate' : 'Generate'}</>}
             </button>
           </div>
+
+          {replacing && (
+            <div role="alertdialog" aria-label="Replace this entry's flashcards?" style={{background:t.surface2,border:`1px solid ${t.border}`,
+              borderRadius:18,padding:'14px 16px',margin:fcIsCollapsed?`${SPACE.md}px 0 0`:`0 0 ${SPACE.lg}px`,
+              fontFamily:'Inter,sans-serif',fontSize:fs(13),lineHeight:1.5,color:t.text}}>
+              {replacing.ids.length > 0
+                ? <>New cards will replace the old ones. {replacing.ids.length === 1 ? 'The card' : `The ${replacing.ids.length} cards`} from
+                    this entry in your deck will be deleted, with {replacing.ids.length === 1 ? 'its' : 'their'} review
+                    progress{replacing.edited ? ' and your edits' : ''}.</>
+                : 'New cards will replace the old ones, including the ones you edited.'}
+              <div style={{display:'flex',justifyContent:'flex-end',flexWrap:'wrap',gap:SPACE.sm,marginTop:12}}>
+                <button type="button" className="mb-detailbtn" onClick={() => setReplacing(null)} style={{
+                  fontSize:fs(12.5),fontWeight:600,fontFamily:'Inter,sans-serif',background:'none',color:t.text2,
+                  border:`1px solid ${t.border}`,borderRadius:RADIUS.md,padding:'0 14px',height:36,cursor:'pointer'}}>
+                  Keep old cards
+                </button>
+                <button type="button" className="mb-detailbtn" onClick={() => { setReplacing(null); runAnalyze({ replaceIds: replacing.ids }); }} style={{
+                  fontSize:fs(12.5),fontWeight:600,fontFamily:'Inter,sans-serif',background:t.dangerBg,color:t.danger,
+                  border:`1px solid ${t.dangerBorder}`,borderRadius:RADIUS.md,padding:'0 14px',height:36,cursor:'pointer'}}>
+                  Replace cards
+                </button>
+              </div>
+            </div>
+          )}
 
           <Collapse open={!fcIsCollapsed}>
           <div>
@@ -1796,7 +1847,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 onSaveCard={saveCard}
                 onAddToDeck={addToDeck}
                 onReplaceInDeck={replaceInDeck}
-                busy={aiBusy}
+                busy={aiBusy || !!replacing}
                 arrived={arrived}
               />
             ) : !aiBusy && !aiErr && (
