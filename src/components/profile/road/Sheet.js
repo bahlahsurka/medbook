@@ -5,15 +5,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { useTheme, Z } from '../../../lib/theme';
 import { useBackClose } from '../../../lib/backStack';
-import { mutedText } from '../fields';
+import { roadVars } from './vars';
 import { calm } from './helix';
-
-/** useTheme() tokens as the custom properties road.css reads. */
-export function roadVars(t, isDark) {
-  return { '--bg': t.bg, '--sf': t.surface, '--s2': isDark ? t.surface2 : t.surface3, '--bd': t.border, '--tx': t.text, '--t2': t.text2, '--t3': mutedText(t),
-    '--ac': '#2563eb', '--acT': isDark ? t.navActiveText : '#1d4ed8', '--soft': isDark ? '#41639f' : '#8fb1f3', '--red': isDark ? '#f0524f' : t.danger,
-    '--late': isDark ? '#f2a33a' : '#c2570c', '--sh': t.shadowStrong, '--ov': t.overlay, '--cs': t.name };
-}
 
 export default function Sheet({ label, onClose, children }) {
   const { t, isDark } = useTheme();

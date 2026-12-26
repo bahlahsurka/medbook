@@ -5,7 +5,7 @@
 // tighter as the days get fuller, with a red rung for every mock test. Letting
 // go drops them back into their weeks, and notes fly to their new days.
 // Runs only while something is moving.
-import { dow, fmt } from '../../../lib/examRoad';
+export { bigDate, lineRange } from '../../../lib/examRoad';
 
 const MAX_DOTS = 1500; // beyond this, one dot stands for several notes
 const TURN = Math.PI * 2;
@@ -14,22 +14,8 @@ export const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce
 /** A one-off animation of an element's own transform or opacity. */
 export const play = (el, frames, opts) => (el && el.animate && !calm() ? el.animate(frames, { duration: 300, easing: EASE, fill: 'backwards', ...opts }) : undefined);
 
-export const bigDate = (n, today, narrow) => (n - today > 330 ? fmt(n, { month: 'short', year: 'numeric' })
-  : fmt(n, { day: 'numeric', month: narrow && fmt(n, { day: 'numeric', month: 'long' }).length > 8 ? 'short' : 'long' }));
-
 /** The earliest finish the handle reaches: two fifths of the way to the exam. */
 export const earliest = ({ today, exam }) => Math.min(exam - 1, today + Math.ceil((exam - today) * 0.4));
-
-/** What the line spans: from this plan's first weeks to the exam, or to the finish date when that is later. */
-export function lineRange({ today, exam, start, wait }) {
-  const from = Math.max(start, today - 84), first = from - dow(from);
-  // A finish date years away is drawn no further than this; its date is still written in full.
-  const far = Math.max(exam, Math.min(wait || 0, today + Math.max(3 * (exam - today), 120)));
-  const squeeze = wait && wait > far ? (far - exam) / (wait - exam) : 1;
-  const see = (d) => (d <= exam ? d : exam + (d - exam) * squeeze);
-  const end = Math.max(far, exam + (exam - first) * 0.04), span = end - first;
-  return { first, end, span, see, x: (d) => (see(d) - first) / span, dayAt: (f) => { const v = first + f * span; return v <= exam ? v : exam + (v - exam) / squeeze; } };
-}
 
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 function fit(canvas, w, h) {

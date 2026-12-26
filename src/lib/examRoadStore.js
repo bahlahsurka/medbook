@@ -31,8 +31,8 @@ export async function fetchRoad() {
 }
 
 /** status: 'loading' | 'ready' | 'saved' (offline copy) | 'unavailable' | 'error' */
-export function useExamRoad(userId, onNotify) {
-  const [state, setState] = useState({ status: 'loading', data: null });
+export function useExamRoad(userId, onNotify, enabled = true) {
+  const [state, setState] = useState(() => ({ status: 'loading', data: readCache(userId) }));
   const good = useRef(null);  // what the server has
   const shown = useRef(null); // what is on screen
   const gone = useRef(false);
@@ -72,12 +72,13 @@ export function useExamRoad(userId, onNotify) {
   }, [userId, show, setSettings]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     gone.current = false;
     load();
     const again = () => load();
     window.addEventListener('online', again);
     return () => { gone.current = true; window.removeEventListener('online', again); };
-  }, [load]);
+  }, [load, enabled]);
 
   /** Replaces the whole list; only what changed is sent. */
   const setTests = useCallback(async (next) => {

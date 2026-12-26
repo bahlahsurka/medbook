@@ -124,6 +124,7 @@ export default function App() {
   // clears it, so returning to /review later doesn't start it again.
   const reviewFilterSystem = view === 'review' ? (location.state?.reviewSystem || '') : '';
   // My Profile's "Start today's N" hands over exact notes, in order, the same way.
+  const profileDay = view === 'profile' ? location.state?.day : undefined; // a day tapped on the Dashboard
   const reviewIds = view === 'review' ? (location.state?.reviewIds || null) : null;
   // Navigation (components/nav/AppNavigation.js). Its presentation follows
   // the window's real width (lib/navLayout.js): a drawer on phones, an icon
@@ -999,7 +1000,7 @@ export default function App() {
           animation:`medbook-fade-in ${MOTION.normal} ${MOTION.ease}`,
           maxWidth:'calc(100vw - 40px)'}}>
           Update available
-          <span style={{fontSize:FONT.size.sm,fontWeight:FONT.weight.semibold,color:t.accent}}>Tap to reload</span>
+          <span style={{fontSize:FONT.size.sm,fontWeight:FONT.weight.semibold,color:t.accentText}}>Tap to reload</span>
         </div>
       )}
 
@@ -1286,8 +1287,7 @@ export default function App() {
                   onReviewSystem={reviewSystem}
                   onStartReview={()=>switchView('review')}
                   onAddEntry={()=>switchView('add')}
-                  onStudyFlashcards={()=>switchView('cards')}
-                  onGlobalSearch={()=>switchView('search')} />
+                  onStartPlanned={startReviewOf} onOpenProfile={day=>switchView('profile', { day })} onNotify={showToast} />
               )}
               {view==='insights' && (
                 <Insights entries={entries} userSystems={userSystems} userId={session.user.id}
@@ -1299,7 +1299,7 @@ export default function App() {
                 <Suspense fallback={null}>
                   <ProfilePage user={session.user} entries={entries} onOpenSystem={sys=>navigate(sys,'list')}
                     onOpenEntry={openEntryById} onAddEntry={()=>switchView('add')} onReview={()=>switchView('review')}
-                    onStartReview={startReviewOf} onNotify={showToast} />
+                    onStartReview={startReviewOf} onNotify={showToast} openDay={profileDay} />
                 </Suspense>
               )}
 

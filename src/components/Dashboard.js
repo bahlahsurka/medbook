@@ -8,8 +8,10 @@ import { ensureDarkContrastFloor, softBarFill } from '../lib/colorContrast';
 import { SYS_COLOR } from '../lib/constants';
 import { IconPlus, IconChart, IconChevronDown, IconChevronRight } from '../lib/icons';
 import { CountUp } from '../lib/motion';
+import { mutedText } from './profile/fields';
 import Greeting from './profile/Greeting';
-import NearImage from './NearImage';
+import TodayPlan from './TodayPlan';
+import { useStudyPlan } from '../lib/studyPlan';
 
 // ─── Dashboard ───────────────────────────────────────────────────────────
 //
@@ -23,6 +25,10 @@ import NearImage from './NearImage';
 //      how covered each system is (these used to be two separate lists of
 //      the same systems), beside the most recently added entries.
 //
+// With an exam ahead, bands 1 and 2 give way to the study plan (TodayPlan.js):
+// today's number there is the same one My Profile shows, and the figures move
+// into the headings they belong to.
+//
 // The chrome stays neutral; colour is used where it means something: the
 // accent marks what's due (today's bar, the due counts, Start review) and
 // each system keeps its own colour on its dot and coverage bar.
@@ -31,6 +37,13 @@ import NearImage from './NearImage';
 const CARD_RADIUS = 14;
 const SYSTEMS_PREVIEW = 8;
 const SORTS = { name: 'name', due: 'due', coverage: 'coverage', entries: 'entries' };
+
+/** today, yesterday, Friday, then 8 Aug */
+function addedOn(iso) {
+  const d = new Date(iso), start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const ago = Math.round((start(new Date()) - start(d)) / 86400e3);
+  return ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : ago < 7 ? d.toLocaleDateString('en-GB', { weekday: 'long' }) : shortDate(d);
+}
 
 function shortDate(d) {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -81,7 +94,7 @@ function Forecast({ t, isDark, forecast }) {
   const max = Math.max(1, ...forecast.days.map(d => d.count));
   const H = 132;
   const ink = isDark ? 'rgba(255,255,255,0.2)' : 'rgba(17,24,39,0.16)';
-  const later = isDark ? 'rgba(59,130,246,0.45)' : 'rgba(37,99,235,0.35)';
+  const later = isDark ? 'rgba(75,130,240,0.45)' : 'rgba(37,99,235,0.35)';
   return (
     <div className="mb-db-forecast" role="img"
       aria-label={`Reviews scheduled for the next 7 days: ${forecast.days.map(d => `${d.isToday ? 'today' : d.date.toLocaleDateString('en-GB', { weekday: 'long' })} ${d.count}`).join(', ')}`}>
@@ -120,7 +133,7 @@ function Forecast({ t, isDark, forecast }) {
         {forecast.days.map((d, i) => (
           <div key={i} style={{ textAlign: 'center', fontSize: FONT.size.sm, whiteSpace: 'nowrap', display: 'flex', justifyContent: 'center',
             color: d.isToday ? t.text : t.text3, fontWeight: d.isToday ? FONT.weight.medium : FONT.weight.regular }}>
-            {d.isToday ? 'Today' : <>{d.date.toLocaleDateString('en-GB', { weekday: 'short' })}<span className="mb-db-daynum"> {d.date.getDate()}</span></>}
+            {d.isToday ? 'Today' : <>{d.date.toLocaleDateString('en-GB', { weekday: 'short' })}<span className="mb-db-daynum" style={{ marginLeft: 4 }}>{d.date.getDate()}</span></>}
           </div>
         ))}
       </div>
@@ -207,7 +220,7 @@ function SystemRow({ t, isDark, row, onOpen, onReview }) {
   );
 }
 
-function SystemsTable({ t, isDark, rows, onNavigateSystem, onReviewSystem }) {
+function SystemsTable({ t, isDark, rows, note, onNavigateSystem, onReviewSystem }) {
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState({ key: SORTS.due, dir: 'natural' });
   const [expanded, setExpanded] = useState(false);
@@ -219,7 +232,8 @@ function SystemsTable({ t, isDark, rows, onNavigateSystem, onReviewSystem }) {
   return (
     <section className="mb-db-card mb-db-systems" aria-label="Systems">
       <div className="mb-db-systems-head">
-        <h2 className="mb-db-h2">Systems <span style={{ color: t.text4, fontWeight: FONT.weight.regular }}>{rows.length}</span></h2>
+        {note ? <div><h2 className="mb-db-h2">Systems</h2><p className="mb-db-note">{note}</p></div>
+          : <h2 className="mb-db-h2">Systems <span style={{ color: t.text4, fontWeight: FONT.weight.regular }}>{rows.length}</span></h2>}
         <div className="mb-db-seg mb-pill-track" role="group" aria-label="Filter systems">
           <PillSlider className="mb-db-segpill" />
           {SYSTEM_FILTERS.map(f => (
@@ -267,7 +281,7 @@ function readRecentCollapsed() {
   try { return localStorage.getItem(RECENT_COLLAPSED_KEY) === '1'; } catch { return false; }
 }
 
-function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
+function RecentList({ t, isDark, list, note, colorOf, onOpenEntry }) {
   const [collapsed, setCollapsed] = useState(readRecentCollapsed);
   const toggle = () => setCollapsed(c => {
     const next = !c;
@@ -278,8 +292,9 @@ function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
     <section className={`mb-db-card mb-db-recent${collapsed ? ' mb-db-recent--collapsed' : ''}`} aria-label="Recently added">
       <div className="mb-db-recent-head">
         <h2 className="mb-db-h2">
-          Recently added <span style={{ color: t.text4, fontWeight: FONT.weight.regular }}>{list.length}</span>
+          Recently added
         </h2>
+        <span className="mb-db-note">{note}</span>
         <button type="button" className="mb-db-collapse" onClick={toggle} aria-expanded={!collapsed}
           aria-controls="mb-db-recent-body" aria-label={collapsed ? 'Show recently added' : 'Hide recently added'}
           title={collapsed ? 'Show' : 'Hide'}>
@@ -291,22 +306,10 @@ function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
       <div className="mb-db-recent-list mb-stagger-sm" style={{ '--d': '320ms' }}>
         {list.map(e => {
           const color = ensureDarkContrastFloor(colorOf(e.system), isDark);
-          const img = e.images?.[0];
           return (
-            <button key={e.id} type="button" className="mb-db-entry" onClick={() => onOpenEntry(e)}>
-              <span className="mb-db-thumb" style={{ background: img ? '#fff' : t.surface2 }}>
-                {img
-                  ? <NearImage src={img} />
-                  : <span className="mb-db-dot" style={{ background: color }} />}
-              </span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span className="mb-db-ellipsis" style={{ display: 'block', fontSize: FONT.size.base, color: t.text, fontWeight: FONT.weight.medium }}>{e.title}</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, fontSize: FONT.size.sm, color: t.text3, minWidth: 0 }}>
-                  <span className="mb-db-dot" style={{ background: color, width: 6, height: 6 }} />
-                  <span className="mb-db-ellipsis">{e.system}</span>
-                  <span style={{ color: t.text4, flexShrink: 0 }}>· {shortDate(new Date(e.created_at))}</span>
-                </span>
-              </span>
+            <button key={e.id} type="button" className="mb-db-entry mb-keep-shape" onClick={() => onOpenEntry(e)}>
+              <b className="mb-db-ellipsis">{e.title}</b>
+              <span><i className="mb-db-dot" style={{ background: color }} /><span className="mb-db-ellipsis">{e.system}, {addedOn(e.created_at)}</span></span>
             </button>
           );
         })}
@@ -318,8 +321,9 @@ function RecentList({ t, isDark, list, colorOf, onOpenEntry }) {
 }
 
 export default function Dashboard({ entries, userSystems, userId, onOpenEntry, onNavigateSystem,
-  onReviewSystem, onStartReview, onAddEntry, user, onCompleteProfile }) {
+  onReviewSystem, onStartReview, onAddEntry, user, onCompleteProfile, onStartPlanned, onOpenProfile, onNotify }) {
   const { t, isDark } = useTheme();
+  const study = useStudyPlan({ userId, entries, onNotify, examOnly: true });
 
   // Today's reviews and study time, from review_log (lib/syllabusProgress.js
   // fetchDailyActivity). undefined = loading (figures show "–"), null = the
@@ -398,6 +402,10 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
   }
 
   const { forecast, overall } = model;
+  // The plan needs an exam ahead. Until it's known whether there is one, hold its
+  // place rather than show one page and swap it for another.
+  const { plan } = study, deciding = !plan && (study.upcoming ? study.status === 'loading' : study.profileStatus === 'loading' || study.profileStatus === 'idle');
+  const planned = !!plan || deciding;
   const showToday = dailyActivity !== null;
   const smallFigs = showToday ? 3 : 1;
   const loading = dailyActivity === undefined;
@@ -406,12 +414,19 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
   const shadow = isDark ? 'none' : elevation(t, 'sm');
 
   return (
-    <div className="mb-db">
+    <div className={`mb-db${planned ? ' mb-db--plan' : ''}`}>
       <style>{`
         .mb-db { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: ${SPACE.lg}px;
         }
         .mb-db-card { background: ${t.surface}; border: 1px solid ${t.border}; border-radius: ${CARD_RADIUS}px;
           box-shadow: ${shadow}; padding: ${SPACE.xl}px; min-width: 0; }
+        .mb-db--plan { container-type: inline-size; }
+        .mb-db--plan .mb-db-card { border: 0; border-radius: 22px; box-shadow: none; }
+        .mb-db-hold { min-height: 480px; }
+        .mb-db-new { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0 18px 0 14px; border: 1px solid ${t.border}; background: ${t.surface};
+          color: ${t.text}; font-size: ${fs(15)}; font-weight: ${FONT.weight.medium}; cursor: pointer; transition: transform 160ms cubic-bezier(.23,1,.32,1); }
+        .mb-db-new:active { transform: scale(.97); } .mb-db-new svg { color: ${t.text3}; }
+        .mb-db-note { margin: 2px 0 0; font-size: ${FONT.size.base}; font-weight: ${FONT.weight.regular}; color: ${mutedText(t)}; font-variant-numeric: tabular-nums; }
         .mb-db-h2 { margin: 0; font-size: ${FONT.size.md}; font-weight: ${FONT.weight.semibold}; color: ${t.text};
           display: flex; align-items: baseline; gap: 6px; }
         .mb-db-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -514,16 +529,15 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           .mb-db-col-cov { gap: ${SPACE.sm}px; }
         }
 
-        .mb-db-recent { padding: ${SPACE.xl}px ${SPACE.md}px ${SPACE.sm}px; }
+        .mb-db-recent { padding-bottom: ${SPACE.sm}px; }
         @media (min-width: 640px) and (max-width: 1023px) {
-          .mb-db-recent-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: ${SPACE.sm}px; }
+          .mb-db-recent-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: ${SPACE.xl2}px; }
         }
-        .mb-db-recent .mb-db-h2 { padding: 0 ${SPACE.sm}px; }
         .mb-db-recent-head { display: flex; align-items: center; justify-content: space-between; gap: ${SPACE.sm}px;
-          margin: -6px 0 ${SPACE.xs}px; }
-        .mb-db-collapse { width: 34px; height: 34px; flex-shrink: 0; padding: 0; border: none; border-radius: 50%;
-          background: ${t.surface2}; color: ${t.text2}; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-        .mb-db-collapse:hover { background: ${t.surface3}; color: ${t.text}; }
+          margin: -10px -12px ${SPACE.sm}px 0; } .mb-db-recent-head .mb-db-h2 { flex: 1; } .mb-db-recent-head .mb-db-note { margin: 0; }
+        .mb-db-collapse { width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; border-radius: 50%;
+          background: none; color: ${t.text3}; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .mb-db-collapse:hover { color: ${t.text}; }
         .mb-db-collapse svg { transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); }
         .mb-db-recent--collapsed .mb-db-collapse svg { transform: rotate(-90deg); }
         .mb-db-recent-body { display: grid; grid-template-rows: 1fr; opacity: 1;
@@ -532,19 +546,22 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
         .mb-db-recent--collapsed .mb-db-recent-body { grid-template-rows: 0fr; opacity: 0; }
         .mb-db-recent--collapsed { padding-bottom: ${SPACE.md}px; }
         @media (prefers-reduced-motion: reduce) { .mb-db-recent-body, .mb-db-collapse svg { transition: none; } }
-        .mb-db-entry { display: flex; align-items: center; gap: ${SPACE.md}px; width: 100%; min-height: 60px;
-          padding: ${SPACE.sm}px; border: none; border-radius: 16px; background: none; cursor: pointer; text-align: left;
-          transition: background-color ${MOTION.fast} ${MOTION.ease}; }
-        .mb-db-entry:hover { background: ${t.surface2}; }
-        .mb-db-thumb { width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0; overflow: hidden;
-          display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px ${t.border}; }
-        .mb-db-thumb img { width: 100%; height: 100%; object-fit: cover; display: block;
-          ${isDark ? 'filter: brightness(0.9) contrast(0.95);' : ''} }
+        .mb-db-entry { display: block; width: 100%; padding: 10px 0; border: none; border-top: 1px solid ${t.border}; background: none; cursor: pointer; text-align: left; line-height: 1.35; }
+        .mb-db-entry b { display: block; font-size: ${fs(15)}; font-weight: ${FONT.weight.medium}; color: ${t.text}; }
+        .mb-db-entry > span { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: ${fs(14)}; color: ${t.text2}; } .mb-db-entry .mb-db-dot { width: 7px; height: 7px; }
+        @media (hover: hover) and (pointer: fine) { .mb-db-entry:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+        .mb-db-entry:active { opacity: .7; }
       `}</style>
 
-      <Greeting user={user} onCompleteProfile={onCompleteProfile} />
+      <Greeting user={user} onCompleteProfile={onCompleteProfile}
+        action={planned && <button type="button" className="mb-db-new" onClick={onAddEntry}><IconPlus size={18} />Add entry</button>} />
+
+      {deciding && <div className="mb-db-card mb-db-hold" aria-busy="true" />}
+      {plan && <TodayPlan userId={userId} study={study} due={forecast.dueNow} onStart={onStartPlanned} onReview={onStartReview}
+        onOpenProfile={onOpenProfile} onNotify={onNotify} />}
 
       {/* 1. Today */}
+      {!planned && <>
       <section className="mb-db-card mb-db-today mb-rise" aria-label="Today">
         <DueNow t={t} forecast={forecast} dueSystems={model.dueSystems} oldestDays={model.oldestDays}
           nextDue={model.nextDue} onStartReview={onStartReview} onAddEntry={onAddEntry} />
@@ -575,12 +592,14 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           note={model.added === 1 ? 'new entry' : 'new entries'} />
       </div>
 
+      </>}
+
       {/* 3. Systems + recently added */}
       <div className="mb-db-split mb-stagger" style={{ '--d': '300ms' }}>
-        <SystemsTable t={t} isDark={isDark} rows={model.rows}
+        <SystemsTable t={t} isDark={isDark} rows={model.rows} note={planned && `${overall.reviewed.toLocaleString()} of ${overall.total.toLocaleString()} notes reviewed`}
           onNavigateSystem={onNavigateSystem} onReviewSystem={onReviewSystem} />
         {model.recent.length > 0 && (
-          <RecentList t={t} isDark={isDark} list={model.recent} colorOf={colorOf} onOpenEntry={onOpenEntry} />
+          <RecentList t={t} isDark={isDark} list={model.recent} note={`${model.added.toLocaleString()} this week`} colorOf={colorOf} onOpenEntry={onOpenEntry} />
         )}
       </div>
     </div>

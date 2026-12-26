@@ -40,14 +40,15 @@ function DayBox({ d, plan, name, tests, plans, days, api, onTest, onOff }) {
   );
 }
 
-export default function Calendar({ plan, name, tests, plans, days, api, gridRef, onTest, onOff }) {
+export default function Calendar({ plan, name, tests, plans, days, api, gridRef, onTest, onOff, openDay }) {
   const { today, exam, start, by, need, did } = plan;
-  const [sel, setSel] = useState(today);
-  const [month, setMonth] = useState(() => monthOf(today));
+  const [sel, setSel] = useState(openDay >= today ? openDay : today); // a day tapped on the Dashboard
+  const [month, setMonth] = useState(() => monthOf(sel));
   const from = Math.min(monthOf(start), monthOf(today)), to = monthOf(exam), m = Math.max(from, Math.min(to, month));
   const focus = useRef(false), ring = useRef(null), slide = useRef(0), day = useRef(null);
   const first = firstDay(m), count = firstDay(m + 1) - first;
 
+  useLayoutEffect(() => { if (openDay >= today) gridRef.current.scrollIntoView({ block: 'center' }); }, []); // on arrival only
   useLayoutEffect(() => {
     if (focus.current) { focus.current = false; gridRef.current.querySelector(`[data-d="${sel}"]`)?.focus({ preventScroll: true }); }
     const to_ = gridRef.current.querySelector('.xr-sel')?.getBoundingClientRect(), was = ring.current;

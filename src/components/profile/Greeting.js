@@ -11,7 +11,8 @@ import { mutedText, PROFILE_CSS } from './fields';
 
 export const greetingFor = (h) => (h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening');
 
-export default function Greeting({ user, onCompleteProfile }) {
+/** `action`: a button at the right; the exam and the goal then share one quiet line. */
+export default function Greeting({ user, onCompleteProfile, action }) {
   const { t, isDark } = useTheme();
   const { status, profile } = useProfile();
   const [seconds, setSeconds] = useState(null);
@@ -22,7 +23,7 @@ export default function Greeting({ user, onCompleteProfile }) {
     fetchStudySecondsToday(user.id).then(s => { if (!gone) setSeconds(s); }).catch(() => {});
     return () => { gone = true; };
   }, [user?.id]);
-  if (status !== 'ready') return null; // profiles not set up, loading or offline: the Dashboard stands on its own
+  if (status !== 'ready' && !action) return null; // profiles not set up, loading or offline: the Dashboard stands on its own
 
   const first = displayName(profile, user).trim().split(/\s+/)[0];
   const countdown = countdownText(profile);
@@ -34,13 +35,15 @@ export default function Greeting({ user, onCompleteProfile }) {
   return (
     <>
       <style>{PROFILE_CSS(t)}{`.mb-gr-goal { flex: 0 1 280px; } @media (max-width: 639px) { .mb-gr-goal { flex: 1 1 100%; } }`}</style>
-      <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px 32px', padding: '4px 0', fontFamily: 'Inter,sans-serif' }}>
+      <header style={{ display: 'flex', alignItems: action ? 'center' : 'flex-end', justifyContent: 'space-between', flexWrap: action ? 'nowrap' : 'wrap', gap: '16px 32px', padding: '4px 0', fontFamily: 'Inter,sans-serif' }}>
         <div style={{ minWidth: 0 }}>
           <h1 style={{ margin: 0, fontSize: fs(24), lineHeight: 1.2, fontWeight: FONT.weight.semibold, letterSpacing: '-0.02em', color: t.text, overflowWrap: 'anywhere' }}>
             {greetingFor(new Date().getHours())}{first ? `, ${first}` : ''}</h1>
-          {countdown && <p style={{ margin: '4px 0 0', fontSize: FONT.size.md, color: muted, fontVariantNumeric: 'tabular-nums' }}>{countdown}</p>}
+          {action ? <p style={{ margin: '4px 0 0', minHeight: '1.4em', fontSize: fs(15), color: muted, fontVariantNumeric: 'tabular-nums' }}>
+            {seconds !== null && `${formatTimeSpent(seconds)}${goal ? ` of ${goalLabel(goal)}` : ''} studied today`}</p>
+            : countdown && <p style={{ margin: '4px 0 0', fontSize: FONT.size.md, color: muted, fontVariantNumeric: 'tabular-nums' }}>{countdown}</p>}
         </div>
-        {seconds !== null && (
+        {action || (seconds !== null && (
           <div className={goal ? 'mb-gr-goal' : undefined}>
             <div style={{ display: 'flex', justifyContent: goal ? 'space-between' : 'flex-end', gap: 12, fontSize: FONT.size.base, color: t.text, fontVariantNumeric: 'tabular-nums' }}>
               <span style={{ fontWeight: FONT.weight.medium }}>{formatTimeSpent(seconds)} studied today</span>
@@ -53,9 +56,9 @@ export default function Greeting({ user, onCompleteProfile }) {
               </div>
             )}
           </div>
-        )}
+        ))}
       </header>
-      {!profile?.onboarded_at && !hiding && (
+      {status === 'ready' && !profile?.onboarded_at && !hiding && (
         <section aria-label="Complete your profile" className="mb-db-card" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px 24px', background: t.surface,
           border: `1px solid ${t.border}`, borderRadius: 14, padding: '16px 20px', fontFamily: 'Inter,sans-serif' }}>
           <div style={{ flex: '1 1 260px' }}>

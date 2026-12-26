@@ -102,6 +102,21 @@ export function buildPlan(sum, exam, today, reviewedToday = new Set(), goal = nu
   };
 }
 
+// ── The line to the exam ────────────────────────────────────────────────────
+export const bigDate = (n, today, narrow) => (n - today > 330 ? fmt(n, { month: 'short', year: 'numeric' })
+  : fmt(n, { day: 'numeric', month: narrow && fmt(n, { day: 'numeric', month: 'long' }).length > 8 ? 'short' : 'long' }));
+
+/** What the line spans: from this plan's first weeks to the exam, or to the finish date when that is later. */
+export function lineRange({ today, exam, start, wait }) {
+  const from = Math.max(start, today - 84), first = from - dow(from);
+  // A finish date years away is drawn no further than this; its date is still written in full.
+  const far = Math.max(exam, Math.min(wait || 0, today + Math.max(3 * (exam - today), 120)));
+  const squeeze = wait && wait > far ? (far - exam) / (wait - exam) : 1;
+  const see = (d) => (d <= exam ? d : exam + (d - exam) * squeeze);
+  const end = Math.max(far, exam + (exam - first) * 0.04), span = end - first;
+  return { first, end, span, see, x: (d) => (see(d) - first) / span, dayAt: (f) => { const v = first + f * span; return v <= exam ? v : exam + (v - exam) / squeeze; } };
+}
+
 // ── Mock tests ──────────────────────────────────────────────────────────────
 // What each exam offers. A score is the number of questions right, out of what
 // that test has. Never converted, never predicted. Step 1 and Step 2 CK never

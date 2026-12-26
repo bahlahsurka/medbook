@@ -8,10 +8,10 @@
 // to the review queue and are never changed here.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../../lib/theme';
-import { useProfile, examLabel, examPhrase, loadProfile, saveProfile } from '../../lib/profile';
+import { examLabel, loadProfile, saveProfile } from '../../lib/profile';
 import { downloadMyData } from '../../lib/exportData';
-import { buildPlan, DEFAULT_SETTINGS, fmt, iso, isFull, isOff, parse, plural, todayDay } from '../../lib/examRoad';
-import { useExamRoad } from '../../lib/examRoadStore';
+import { DEFAULT_SETTINGS, fmt, iso, isFull, isOff, parse, plural } from '../../lib/examRoad';
+import { useStudyPlan } from '../../lib/studyPlan';
 import { EditProfile, DeleteAccount } from './ProfileDialogs';
 import { PROFILE_CSS } from './fields';
 import Hero from './road/Hero';
@@ -20,34 +20,15 @@ import MockTests, { TestsSheet } from './road/MockTests';
 import Subjects, { AllSubjects, SubjectSheet } from './road/Subjects';
 import { bigDate, calm, createHelix, lineRange } from './road/helix';
 import { LighterSheet, ShortSheet, TestSheet } from './road/sheets';
-import Sheet, { roadVars, scrollerOf } from './road/Sheet';
+import Sheet, { scrollerOf } from './road/Sheet';
+import { roadVars } from './road/vars';
 import './road/road.css';
 
-// The finish date the user dragged to, kept on this device.
-const goalKey = (userId) => `medbook_road_goal_${userId}`;
-const readGoal = (userId) => { try { return JSON.parse(localStorage.getItem(goalKey(userId))); } catch { return null; } };
-const writeGoal = (userId, v) => { try { if (v) localStorage.setItem(goalKey(userId), JSON.stringify(v)); else localStorage.removeItem(goalKey(userId)); } catch { /* blocked */ } };
-// The exam, kept on this device so the plan still opens without a connection.
-const EXAM_KEYS = ['exam', 'exam_other', 'exam_date'];
-const examKey = (userId) => `medbook_road_exam_${userId}`;
-const readExam = (userId) => { try { return JSON.parse(localStorage.getItem(examKey(userId))); } catch { return null; } };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // What this page last showed: the full entrance plays once, later visits only show what changed.
 let visit = {};
 
-/** Today, kept right when the page is left open past midnight. */
-function useToday(onNewDay) {
-  const [today, setToday] = useState(() => todayDay());
-  useEffect(() => {
-    const look = () => { const d = todayDay(); if (d !== today) { setToday(d); onNewDay(); } };
-    const timer = setInterval(look, 60000);
-    document.addEventListener('visibilitychange', look);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
-  }, [today, onNewDay]);
-  return today;
-}
-
-function Road({ userId, sum, plan, name, tests, api, setGoal, onSheet, onStart, onReview, dealer, mocks }) {
+function Road({ userId, sum, plan, name, tests, api, setGoal, onSheet, onStart, onReview, dealer, mocks, openDay }) {
   const { t, isDark } = useTheme();
   const { today, exam, wait, goal, did, quota } = plan;
   const range = useMemo(() => lineRange(plan), [plan]);
@@ -89,55 +70,20 @@ function Road({ userId, sum, plan, name, tests, api, setGoal, onSheet, onStart, 
     <>
       <Hero plan={{ ...plan, range }} name={name} F={F} setGoal={setGoal} motion={motion} canvasRef={canvas} lineRef={line} rings={rings} sweep={sweep} onRelease={release}
         onStart={onStart} onReview={onReview} onShort={() => onSheet({ kind: 'short' })} onLighter={() => onSheet({ kind: 'lighter' })} />
-      <Calendar plan={plan} name={cap(name)} tests={tests} plans={sum.plans} days={sum.days} api={api} gridRef={grid} onTest={test => onSheet({ kind: 'test', test })} onOff={off} />
+      <Calendar openDay={openDay} plan={plan} name={cap(name)} tests={tests} plans={sum.plans} days={sum.days} api={api} gridRef={grid} onTest={test => onSheet({ kind: 'test', test })} onOff={off} />
     </>
   );
 }
 
-export default function ProfilePage({ user, entries, onOpenSystem, onOpenEntry, onAddEntry, onReview, onStartReview, onNotify }) {
+export default function ProfilePage({ user, entries, onOpenSystem, onOpenEntry, onAddEntry, onReview, onStartReview, onNotify, openDay }) {
   const { t, isDark } = useTheme();
-  const live = useProfile();
-  const kept = useMemo(() => (live.status === 'error' && !live.profile ? readExam(user.id) : null), [live.status, live.profile, user.id]);
-  const profile = live.profile || kept, profileStatus = kept ? 'ready' : live.status;
-  useEffect(() => {
-    if (live.status !== 'ready') return;
-    try { localStorage.setItem(examKey(user.id), JSON.stringify(Object.fromEntries(EXAM_KEYS.map(k => [k, live.profile?.[k] ?? null])))); } catch { /* blocked */ }
-  }, [live.status, live.profile, user.id]);
-  const api = useExamRoad(user.id, onNotify);
-  const { status, data: sum } = api;
-  const today = useToday(api.load);
+  const { profile, profileStatus, api, sum, status, today, exam, examId, upcoming, name, reviewedToday, setGoal, plan, tests } = useStudyPlan({ userId: user.id, entries, onNotify });
   const [sheet, setSheet] = useState(null);
   const [dialog, setDialog] = useState('');
   const [exporting, setExporting] = useState(false);
   const [undo, setUndo] = useState(null);
-  useEffect(() => {
-    if (!kept) return undefined;
-    const again = () => loadProfile(user.id);
-    window.addEventListener('online', again);
-    return () => window.removeEventListener('online', again);
-  }, [kept, user.id]);
   const dealer = useRef(null), [fresh] = useState(() => visit.user !== user.id);
 
-  // Notes rated on this device today, which the summary may not have yet.
-  const reviewedToday = useMemo(() => {
-    const ids = new Set();
-    Object.values(entries).flat().forEach(e => { if (e.last_reviewed && todayDay(new Date(e.last_reviewed)) === today) ids.add(e.id); });
-    return ids;
-  }, [entries, today]);
-
-  const examId = profile?.exam || 'other';
-  const exam = profile?.exam_date ? parse(profile.exam_date) : null;
-  const name = examPhrase(profile);
-  const upcoming = exam !== null && exam > today;
-  const [picked, setPicked] = useState(() => readGoal(user.id)); // { exam, day }: only for the exam date it was picked for
-  const goal = picked && upcoming && picked.exam === exam && picked.day > today && picked.day < exam ? picked.day : null;
-  const setGoal = (day) => { const v = day === null ? null : { exam, day }; setPicked(v); writeGoal(user.id, v); };
-  const plan = useMemo(() => {
-    if (!sum || !upcoming || !sum.systems.length) return null;
-    const p = buildPlan(sum, exam, today, reviewedToday, goal);
-    return p.stuck && goal !== null ? buildPlan(sum, exam, today, reviewedToday) : p; // every day before that date is off
-  }, [sum, exam, upcoming, today, reviewedToday, goal]);
-  const tests = useMemo(() => (sum ? sum.tests.filter(x => x.exam === examId) : []), [sum, examId]);
   const st = { ...DEFAULT_SETTINGS, ...(sum?.settings || {}) };
 
   // The page shows one exam's tests; the others are kept as they are.
@@ -198,7 +144,7 @@ export default function ProfilePage({ user, entries, onOpenSystem, onOpenEntry, 
       {more && offline}
       <div className="xr-panels" data-plan={(ready && !!plan) || undefined}>
         {top}
-        {ready && plan && <Road userId={user.id} sum={sum} plan={plan} name={name} tests={tests} mocks={mocks} api={testApi} setGoal={setGoal} dealer={dealer} onSheet={setSheet} onStart={start} onReview={onReview} />}
+        {ready && plan && <Road userId={user.id} sum={sum} plan={plan} name={name} tests={tests} mocks={mocks} openDay={openDay} api={testApi} setGoal={setGoal} dealer={dealer} onSheet={setSheet} onStart={start} onReview={onReview} />}
         {more && <MockTests key={examId} examId={examId} exam={exam} today={today} off={off} tests={tests} target={st.target} fresh={fresh} covered={!!sheet} onNotify={onNotify}
           change={(next, msg) => { change(next, msg); setSheet({ kind: 'tests', tab: 'mock' }); }} onAll={tab => setSheet({ kind: 'tests', tab })} onAdd={() => setSheet({ kind: 'test', test: null })} />}
         {more && <Subjects systems={sum.systems} fresh={fresh} onPick={x => setSheet({ kind: 'subject', name: x.name })} onAll={() => setSheet({ kind: 'subjects' })} />}
