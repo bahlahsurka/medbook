@@ -422,7 +422,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           box-shadow: ${shadow}; padding: ${SPACE.xl}px; min-width: 0; }
         .mb-db--plan { container-type: inline-size; }
         .mb-db--plan .mb-db-card { border: 0; border-radius: 22px; box-shadow: none; }
-        .mb-db-hold { min-height: 480px; }
+        .mb-db-hold { min-height: 270px; }
         .mb-db-new { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0 18px 0 14px; border: 1px solid ${t.border}; background: ${t.surface};
           color: ${t.text}; font-size: ${fs(15)}; font-weight: ${FONT.weight.medium}; cursor: pointer; transition: transform 160ms cubic-bezier(.23,1,.32,1); }
         .mb-db-new:active { transform: scale(.97); } .mb-db-new svg { color: ${t.text3}; }
@@ -544,7 +544,7 @@ export default function Dashboard({ entries, userSystems, userId, onOpenEntry, o
           transition: grid-template-rows 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease; }
         .mb-db-recent-inner { min-height: 0; overflow: hidden; }
         .mb-db-recent--collapsed .mb-db-recent-body { grid-template-rows: 0fr; opacity: 0; }
-        .mb-db-recent--collapsed { padding-bottom: ${SPACE.md}px; }
+        .mb-db-recent--collapsed { padding-bottom: ${SPACE.md}px; } .mb-db-recent--collapsed .mb-db-recent-head { margin-bottom: -10px; }
         @media (prefers-reduced-motion: reduce) { .mb-db-recent-body, .mb-db-collapse svg { transition: none; } }
         .mb-db-entry { display: block; width: 100%; padding: 10px 0; border: none; border-top: 1px solid ${t.border}; background: none; cursor: pointer; text-align: left; line-height: 1.35; }
         .mb-db-entry b { display: block; font-size: ${fs(15)}; font-weight: ${FONT.weight.medium}; color: ${t.text}; }
