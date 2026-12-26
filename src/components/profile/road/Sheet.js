@@ -6,15 +6,14 @@ import { createPortal } from 'react-dom';
 import { useTheme, Z } from '../../../lib/theme';
 import { useBackClose } from '../../../lib/backStack';
 import { mutedText } from '../fields';
+import { calm } from './helix';
 
 /** useTheme() tokens as the custom properties road.css reads. */
 export function roadVars(t, isDark) {
   return { '--bg': t.bg, '--sf': t.surface, '--s2': isDark ? t.surface2 : t.surface3, '--bd': t.border, '--tx': t.text, '--t2': t.text2, '--t3': mutedText(t),
     '--ac': '#2563eb', '--acT': isDark ? t.navActiveText : '#1d4ed8', '--soft': isDark ? '#41639f' : '#8fb1f3', '--red': isDark ? '#f0524f' : t.danger,
-    '--un': isDark ? '#444c59' : '#c1c8d1', '--sh': t.shadowStrong, '--ov': t.overlay, '--cs': t.name };
+    '--late': isDark ? '#f2a33a' : '#c2570c', '--sh': t.shadowStrong, '--ov': t.overlay, '--cs': t.name };
 }
-
-export const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export default function Sheet({ label, onClose, children }) {
   const { t, isDark } = useTheme();
@@ -49,7 +48,7 @@ export default function Sheet({ label, onClose, children }) {
   // Drag it away on a phone; a quick flick is enough.
   const drag = useRef(null);
   const down = (e) => {
-    if (window.innerWidth >= 660 || drag.current || ref.current.scrollTop > 0 || e.target.closest('input, select')) return;
+    if (window.innerWidth >= 660 || drag.current || ref.current.scrollTop > 0 || e.target.closest('input, select, .xr-gr')) return;
     drag.current = { y: e.clientY, at: performance.now(), dy: 0, id: e.pointerId };
   };
   const move = (e) => {
@@ -77,43 +76,8 @@ export default function Sheet({ label, onClose, children }) {
     </div>, document.body);
 }
 
-/** The element's own width, kept up to date. */
-export function useWidth() {
-  const ref = useRef(null);
-  const [w, setW] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const read = () => setW(el.clientWidth);
-    read();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const o = new ResizeObserver(read);
-    o.observe(el);
-    return () => o.disconnect();
-  }, []);
-  return [ref, w];
-}
-
 /** The app scrolls inside its own pane, not the window. */
 export function scrollerOf(el) {
   for (let p = el?.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
   return document.scrollingElement;
-}
-export const jumpTo = (el) => {
-  if (!el) return;
-  el.closest('section').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
-  el.focus({ preventScroll: true });
-};
-
-/** Reveals a section once, when it first scrolls into view. */
-export function useReveal() {
-  const ref = useRef(null);
-  const [on, setOn] = useState(() => typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    if (on || !ref.current) return undefined;
-    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setOn(true); o.disconnect(); } }, { rootMargin: '0px 0px -8% 0px' });
-    o.observe(ref.current);
-    return () => o.disconnect();
-  }, [on]);
-  return { ref, 'data-on': on || undefined };
 }

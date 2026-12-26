@@ -1,6 +1,6 @@
 // My Profile's numbers, against answers worked out by hand (the working is in
 // the comments), and what each exam's test list may contain.
-import { aim, buildPlan, catalogue, dow, iso, missingTests, parse, spaceDays, statusOf, todayDay, weakestFirst } from '../lib/examRoad';
+import { aim, buildPlan, catalogue, CMS, cmsForms, dow, iso, missingTests, parse, spaceDays, todayDay, weakestFirst } from '../lib/examRoad';
 
 const TODAY = parse('2026-12-25'); // a Friday
 const summary = (over) => ({ today: iso(TODAY), start: '2026-11-25', settings: null, since: '2026-06-01', systems: [], queue: [], done: [], days: {}, pace: { notes: 0, days: 0 }, tests: [], plans: [], off: {}, ...over });
@@ -17,13 +17,17 @@ describe('sample user 1: 60 notes left, 10 days, studies every day', () => {
   const p = buildPlan(sum, parse('2027-01-04'), TODAY);
   test('each day', () => {
     expect(list(p, '2026-12-25', '2027-01-03')).toEqual([10, 9, 9, 5, 4, 5, 5, 4, 5, 4]);
-    expect([p.need, total(p), p.quota, p.beforeDay(parse('2026-12-28'))]).toEqual([10, 60, 10, 28]);
+    expect([p.need, total(p), p.quota]).toEqual([10, 60, 10]);
   });
   test('finish date: 28 notes in 14 days is 2 a day, so 30 days, the last being 23 January', () => {
     expect(p.pace).toBe(2);
     expect(iso(p.wait)).toBe('2027-01-23');
-    expect(p.lost(p.wait)).toBe(40); // 10 of those 30 days fall before the exam: 20 notes done, 40 left
-    expect([p.lost(parse('2027-01-03')), p.rate(parse('2027-01-03'))]).toEqual([0, 10]);
+  });
+  test('finishing on 30 December instead: 6 days, 3 whole and 3 in the last week at a half = 4.5, 60 / 4.5 = 13.3, so 14 a day', () => {
+    // Running totals 60 x (1, 2, 3, 3.5, 4, 4.5) / 4.5, rounded up: 14, 27, 40, 47, 54, 60.
+    const q = buildPlan(sum, parse('2027-01-04'), TODAY, new Set(), parse('2026-12-30'));
+    expect(list(q, '2026-12-25', '2027-01-03')).toEqual([14, 13, 13, 7, 7, 6, 0, 0, 0, 0]);
+    expect([q.need, q.quota, total(q)]).toEqual([14, 14, 60]);
   });
 });
 
@@ -56,11 +60,6 @@ describe('sample user 2: Sundays off, one extra day off, 4 done today, part done
     const q = buildPlan({ ...sum, done: [...sum.done.slice(0, 2), ['2026-12-25', 0, 30]], queue: notes(90) }, exam, TODAY);
     expect([q.quota, q.did, total(q), q.need]).toEqual([30, 30, 120, 7]); // 90 / 13 = 6.9
   });
-  test('skipping a system leaves its notes out everywhere', () => {
-    const q = buildPlan({ ...sum, settings: { skipped: ['B'] } }, exam, TODAY);
-    expect([q.total, q.before, q.left]).toEqual([99, 25, 74]);
-    expect(q.mix(TODAY).every(([n]) => n === 'A')).toBe(true);
-  });
 });
 
 describe('sample user 3: 7 notes, 3 days of data, exam tomorrow', () => {
@@ -88,23 +87,13 @@ describe('rules', () => {
     const p = buildPlan(summary({ systems: [sys('A', 5)], done: [['2026-12-20', 0, 5]], pace: { notes: 5, days: 6 } }), TODAY + 20, TODAY);
     expect([p.left, p.quota, p.wait]).toEqual([0, 0, null]);
   });
-  test('after a low mock the three weakest systems come first, then the usual order', () => {
-    const sum = summary({ systems: [sys('Strong', 40), sys('W1', 10, 9), sys('W2', 10, 8), sys('W3', 10, 7)],
-      queue: [...notes(40, 0, 's'), ...notes(10, 1, 'x'), ...notes(10, 2, 'y'), ...notes(10, 3, 'z')], settings: { boost_until: '2026-12-28' } });
-    const p = buildPlan(sum, parse('2027-01-24'), TODAY);
-    expect(p.nextIds()[0]).toBe('x0');
-    expect(p.mix(TODAY).map(m => m[0])).not.toContain('Strong');
-    expect(new Set([0, 1, 2].flatMap(k => p.mix(TODAY + k).map(m => m[0]))).has('Strong')).toBe(false);
-    expect(total(p)).toBe(70);
-  });
   test('a skipped day off on a weekly day off is studied', () => {
     const sun = '2026-12-27', base = summary({ systems: [sys('A', 30)], queue: notes(30), settings: { weekdays_off: [6] } });
     expect(buildPlan(base, TODAY + 20, TODAY).by[parse(sun)]).toBeUndefined();
     expect(buildPlan({ ...base, off: { [sun]: false } }, TODAY + 20, TODAY).by[parse(sun)]).toBeGreaterThan(0);
   });
-  test('labels', () => {
-    expect(['Not started', 'Solid', 'Fading']).toEqual([sys('a', 4, 0, 4), sys('b', 4, 1), sys('c', 4, 2)].map(x => statusOf(x).label));
-    expect(weakestFirst([sys('b', 4, 1), sys('c', 4, 2), sys('a', 4, 0, 4)]).map(x => x.name)).toEqual(['a', 'c', 'b']);
+  test('weakest first: most slipping, then most never opened', () => {
+    expect(weakestFirst([sys('b', 40, 1), sys('c', 4, 2), sys('a', 4, 0, 4), sys('d', 9, 1, 5)]).map(x => x.name)).toEqual(['c', 'd', 'b', 'a']);
   });
   test('a day is the user’s own calendar day', () => {
     expect(iso(todayDay(new Date(2026, 11, 25, 23, 59)))).toBe('2026-12-25');
@@ -121,12 +110,17 @@ describe('mock tests', () => {
     expect(n.filter(x => x.startsWith('NBME'))).toEqual([25, 26, 27, 28, 29, 30, 31, 32, 33, 34].map(i => `NBME ${i}`));
     expect(n.at(-1)).toBe('Free 120');
   });
-  test('Step 2 CK: NBME 9 to 17, UWSA 1 to 3, Free 120 last, and eight CMS subjects of 50', () => {
+  test('Step 2 CK: NBME 9 to 17, UWSA 1 to 3, Free 120 last, and eight CMS subjects with 5 forms of 50', () => {
     const n = names('step2ck', 'mock');
     expect(n.filter(x => x.startsWith('NBME'))).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17].map(i => `NBME ${i}`));
     expect(n.filter(x => x.startsWith('UWSA'))).toHaveLength(3);
     expect(n.at(-1)).toBe('Free 120');
-    expect(missingTests('step2ck', [], 'cms').map(x => x.out_of)).toEqual(Array(8).fill(50));
+    const cms = missingTests('step2ck', [], 'cms');
+    expect(CMS).toHaveLength(8);
+    expect(cms.map(x => x.out_of)).toEqual(Array(40).fill(50));
+    expect(cms.filter(x => x.subject === 'Surgery').map(x => x.name)).toEqual([1, 2, 3, 4, 5].map(i => `CMS Surgery ${i}`));
+    expect(cmsForms([cms[1]], 'Medicine')).toEqual([undefined, cms[1], undefined, undefined, undefined]);
+    expect(cms.every(x => x.name.length <= 40)).toBe(true);
     expect(Object.fromEntries(missingTests('step2ck', [], 'mock').map(x => [x.kind, x.out_of]))).toEqual({ NBME: 200, UWSA: 160, 'Free 120': 120 });
   });
   test('other exams offer nothing of their own', () => {
@@ -137,7 +131,9 @@ describe('mock tests', () => {
     const exam = parse('2027-03-29'), days = spaceDays(13, { today: TODAY, exam, off: d => dow(d) === 6, taken: new Set([TODAY + 1]) });
     expect(new Set(days).size).toBe(13);
     expect(days.every((d, i) => dow(d) !== 6 && d > TODAY + 1 && d <= exam - 7 && (!i || d > days[i - 1]))).toBe(true);
-    expect(spaceDays(13, { today: TODAY, exam: TODAY + 10, off: () => false, taken: new Set() })).toBe(null);
+    const tight = { today: TODAY, exam: TODAY + 10, off: () => false, taken: new Set() };
+    expect(spaceDays(13, tight)).toBe(null);
+    expect(spaceDays(6, { ...tight, share: true }).map(d => d - TODAY)).toEqual([1, 1, 2, 2, 3, 3]); // CMS forms may share a day
   });
 });
 

@@ -1,120 +1,131 @@
 // components/profile/road/Hero.js — when you'll finish, and what to do today.
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { num, plural, short } from '../../../lib/examRoad';
-import { chartRange } from './dotField';
-import { useWidth } from './Sheet';
+import { calm, earliest, play } from './helix';
 
-const RINGS = [58, 43, 28];
+const RINGS = [59, 44, 29], TURN = 2 * Math.PI;
 
-function Rings({ rows }) {
+function Rings({ rows, sweep, delay }) {
+  const ref = useRef(null), was = useRef(sweep);
+  const key = rows.map(r => r.join()).join();
+  useEffect(() => { // from where each ring stood last to where it is now
+    const now = rows.map(([, a, b]) => (b ? Math.min(1, a / b) : 0)), from = was.current || now;
+    was.current = now;
+    ref.current.querySelectorAll('.v').forEach((el, i) => {
+      if (from[i] === now[i]) return;
+      play(el, [{ strokeDashoffset: TURN * RINGS[i] * (1 - (from[i] || 0)), opacity: 1 }, {}], { delay: delay + i * 90, duration: 900 });
+    });
+  }, [key]);
   return (
-    <div className="xr-rg" role="group" aria-label="Progress">
-      <svg viewBox="0 0 132 132" aria-hidden="true">
+    <div className="xr-rg">
+      <svg ref={ref} viewBox="0 0 132 132" aria-hidden="true">
         {rows.map(([name, a, b, colour], i) => {
-          const r = RINGS[i], len = 2 * Math.PI * r;
+          const r = RINGS[i], len = TURN * r;
           return (
             <g key={name}>
-              <circle cx="66" cy="66" r={r} strokeWidth="11" stroke="var(--s2)" />
-              <circle className="v" cx="66" cy="66" r={r} strokeWidth="11" stroke={colour} strokeDasharray={len}
-                strokeDashoffset={len * (1 - (b ? Math.min(1, a / b) : 0))} opacity={a ? 1 : 0} />
-            </g>
-          );
+              <circle cx="66" cy="66" r={r} stroke="var(--s2)" />
+              <circle className="v" cx="66" cy="66" r={r} stroke={colour} strokeDasharray={len} strokeDashoffset={len * (1 - (b ? Math.min(1, a / b) : 0))} opacity={a ? 1 : 0} transform="rotate(-90 66 66)" />
+            </g>);
         })}
       </svg>
-      <ul>{rows.map(([name, a, b, colour, go]) => (
-        <li key={name}><button type="button" onClick={go}><i style={{ background: colour }} />{name}<b>{num(a)} of {num(b)}</b></button></li>
-      ))}</ul>
+      <ul aria-label="Progress">{rows.map(([name, a, b, colour]) => <li key={name}><i style={{ background: colour }} />{name}<b>{num(a)} of {num(b)}</b></li>)}</ul>
     </div>
   );
 }
 
-export default function Hero({ plan, name, title, F, setFinish, dragging, setDragging, dateRef, trackRef, hint, rings, onStart, onReview, onShort, onToday, onLighter, onEdit }) {
-  const { today, exam, left, did, quota, total, pace, wait } = plan;
-  const [boxRef, width] = useWidth();
-  const [touched, setTouched] = useState(false);
-  const grab = useRef(null);
-  const range = chartRange(plan);
-  const at = (d) => `calc((100% - 20px) * ${range.x(d)})`;
-  const px = (d) => (width - 20) * range.x(d);
+export default function Hero({ plan, name, F, setGoal, motion, canvasRef, lineRef, rings, sweep, onRelease, onStart, onReview, onShort, onLighter }) {
+  const { today, exam, left, did, quota, total, pace, wait, goal, range } = plan;
+  const grab = useRef(null), ignore = useRef(false);
+  const allDone = left - did <= 0, own = goal === null, late = F >= exam, lo = earliest(plan);
+  const canPull = !allDone && !plan.stuck && (lo < exam - 1 || late);
 
-  const allDone = left - did <= 0;
-  const late = F !== null && F >= exam;
-  const lo = wait === null ? null : Math.min(exam - 1, wait);
-  const canPull = !allDone && wait !== null && wait > lo;
-  const lateBy = late ? Math.max(1, F - exam) : 0;
+  const spare = exam - F, dated = !allDone && !plan.stuck && !(own && wait === null);
+  const pre = allDone ? 'You’ve done them all' : !dated ? `To finish before ${name}` : own ? 'At your pace, you’ll finish' : `At ${num(plan.need)} a day, you’ll finish`;
   const cap = allDone ? `${plural(total, 'note')} reviewed, ${plural(exam - today, 'day')} to spare`
     : plan.stuck ? 'Every day left is a day off'
-    : F === null ? 'Review on 5 different days and your finish date shows here'
-    : late ? `${plural(lateBy, 'day')} too late, ${plural(plan.lost(F), 'note')} left behind` : `In time for ${name}`;
-  const pre = allDone ? 'You’ve done them all' : F === null ? `To finish before ${name}` : `At ${F === wait ? 'your pace' : `${plan.rate(F)} a day`}, you’ll finish`;
+    : !dated ? 'Study on 5 different days and your finish date shows here'
+    : late ? `${plural(Math.max(1, F - exam), 'day')} too late. ${num(plan.need)} a day gets you there.` : `${plural(spare, 'day')} to spare`;
 
-  const pull = (d) => { setTouched(true); let n = Math.max(lo, Math.min(wait, Math.round(d))); if (n - (exam - 1) < 4) n = lo; setFinish(n); };
+  // Between the exam and the user's own pace there is nothing useful, so it snaps.
+  const pull = (d) => {
+    const n = Math.round(d);
+    setGoal(wait !== null && wait >= exam && n >= (exam + wait) / 2 ? null : Math.max(lo, Math.min(exam - 1, n)));
+  };
+  const at = (e, off = 0) => { const b = lineRef.current.getBoundingClientRect(); return range.dayAt((e.clientX - b.left - off) / b.width); };
+  // Press or tap to take hold, move, let go. A cursor passing over does nothing.
   const down = (e) => {
-    if (grab.current !== null) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    grab.current = e.clientX - e.currentTarget.getBoundingClientRect().left - 24;
-    setDragging(true);
+    if (e.button || grab.current) return;
+    e.preventDefault();
+    const b = lineRef.current.getBoundingClientRect();
+    grab.current = { id: e.pointerId, off: e.clientX - b.left - range.x(F) * b.width, goal, el: e.currentTarget };
+    ignore.current = true;
+    lineRef.current.setPointerCapture(e.pointerId);
+    e.currentTarget.setAttribute('data-held', '');
+    e.currentTarget.focus({ preventScroll: true });
+    motion.current.hold(true);
+  };
+  const drop = () => {
+    const g = grab.current;
+    if (!g) return;
+    grab.current = null;
+    g.el.removeAttribute('data-held');
+    motion.current.hold(false);
+    setTimeout(() => { ignore.current = false; }, 50); // the click that ends a drag
+    onRelease(g.goal);
   };
   const move = (e) => {
-    if (grab.current === null) return;
-    const x = e.clientX - grab.current - boxRef.current.getBoundingClientRect().left;
-    pull(range.dayAt(x / (width - 20)) - 1);
+    const g = grab.current;
+    if (!g || e.pointerId !== g.id) return;
+    if (e.pointerType === 'mouse' && !e.buttons) drop(); else pull(at(e, g.off));
   };
-  const up = () => { grab.current = null; setDragging(false); };
+  const tap = (e) => {
+    if (ignore.current || !canPull) { ignore.current = false; return; }
+    motion.current.nudge(900);
+    pull(at(e));
+    onRelease(goal, 260);
+    lineRef.current.querySelector('.xr-knob').focus({ preventScroll: true });
+  };
   const key = (e) => {
-    const step = { ArrowLeft: -7, ArrowDown: -7, ArrowRight: 7, ArrowUp: 7, PageDown: -28, PageUp: 28 }[e.key], end = { Home: lo, End: wait }[e.key];
+    const step = { ArrowLeft: -7, ArrowDown: -7, ArrowRight: 7, ArrowUp: 7, PageDown: -28, PageUp: 28 }[e.key], end = { Home: lo, End: Math.max(wait || 0, exam - 1) }[e.key];
     if (step === undefined && end === undefined) return;
     e.preventDefault();
-    pull(end ?? F + step);
+    motion.current.nudge(420);
+    pull(end ?? (late && step < 0 ? exam - 1 : step > 0 && F === exam - 1 && wait >= exam ? wait : F + step));
   };
 
-  const mix = plan.mix(today), doneMix = plan.doneMix();
-  const busy = pace !== null && !allDone && plan.need > 2 * pace;
-  const start = quota === 0 ? 'Rest today' : did >= quota ? 'Done for today' : did ? `Continue, ${quota - did} left` : `Start today’s ${num(quota)}`;
-  const showPull = canPull && late && F === wait && px(F + 1) - px(exam) > 116;
+  const start = quota === 0 ? 'Rest today' : did >= quota ? 'Done for today' : did ? `Continue, ${num(quota - did)} left` : `Start today’s ${num(quota)}`;
 
   return (
-    <section className={`xr-hero${late || plan.stuck ? '' : ' xr-safe'}`} aria-label="Where you stand">
-      <div className="xr-top"><h1>{title}</h1>{onEdit}</div>
+    <section className="xr-p xr-hero" aria-label="Where you stand" data-late={late || plan.stuck || undefined}>
       <div className="xr-say">
-        <p className="xr-pre">{pre}</p>
-        {allDone ? <div className="xr-big">Done</div> : F === null || plan.stuck ? <div className="xr-big">{num(plan.need)} a day</div> : <div className="xr-big" ref={dateRef} />}
-        <p className="xr-cap">{cap}</p>
-      </div>
-      <div className="xr-track" ref={(el) => { boxRef.current = el; trackRef.current = el; }}>
-        <div className="xr-exm" style={{ left: at(exam) }} />
-        <div className="xr-line" style={{ left: 0, width: at(F === null ? today : Math.min(exam, F + 1)) }} />
-        {late && <div className="xr-line xr-line--late" style={{ left: at(exam), width: `calc((100% - 20px) * ${range.x(F + 1) - range.x(exam)})` }} />}
-        <button type="button" className="xr-exl" style={{ left: `max(44px, ${at(exam)})` }} disabled={!canPull} onClick={() => pull(lo)}>Exam {short(exam)}</button>
-        {showPull && <span className="xr-pull" aria-hidden="true" style={{ left: at(F + 1) }}>Pull it back</span>}
-        {canPull && (
-          <div className="xr-knob" role="slider" tabIndex={0} aria-label="Your finish date" aria-valuemin={lo} aria-valuemax={wait} aria-valuenow={F}
-            aria-valuetext={`${short(F)}, ${pre.split(',')[0]}, ${cap}`} data-hint={(hint && !touched) || undefined} style={{ left: at(F + 1) }}
-            onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7l-5 5 5 5" /></svg>
+        <div className="xr-head">
+          <div>
+            <p className="xr-pre">{pre}</p>
+            {allDone ? <div className="xr-big">Done</div> : dated ? <div className="xr-big" data-date="" /> : <div className="xr-big">{num(plan.need)} a day</div>}
+            <p className="xr-cap">{cap}</p>
           </div>
-        )}
+          <div className="xr-act">
+            {allDone ? <button type="button" className="xr-btn" onClick={onReview}>Open the review queue</button>
+              : <button type="button" className="xr-btn" disabled={quota === 0 || did >= quota} onClick={onStart}>{start}</button>}
+            {!own ? <button type="button" className="xr-link" onClick={() => { motion.current.nudge(500); setGoal(null); onRelease(goal, 240); }}>Reset</button>
+              : plan.stuck || (pace !== null && !allDone && plan.need > 2 * pace) ? <button type="button" className="xr-link" onClick={onLighter}>{plan.stuck ? 'Pick study days' : 'Make it lighter'}</button>
+              : !allDone && plan.canCap && quota > did && <button type="button" className="xr-link" onClick={onShort}>Short on time?</button>}
+          </div>
+        </div>
+        <div ref={lineRef} className="xr-line" data-pull={canPull || undefined} onClick={tap} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}>
+          <canvas ref={canvasRef} aria-hidden="true" />
+          <div className="xr-l xr-l1" /><div className="xr-l xr-l2" />
+          <div className="xr-exm" style={{ left: `${range.x(exam) * 100}%` }} />
+          {range.x(exam) - range.x(today) > 0.36 && <span className="xr-lb" style={{ left: `max(20px, ${range.x(today) * 100}%)` }}>Today</span>}
+          <span className="xr-lb" style={{ left: `min(100% - 34px, ${range.x(exam) * 100}%)` }}>Exam {short(exam)}</span>
+          {canPull && (
+            <div className="xr-knob" role="slider" tabIndex={0} aria-label="Your finish date" aria-valuemin={lo} aria-valuemax={Math.max(wait || 0, exam - 1)} aria-valuenow={F}
+              aria-valuetext={`${short(F)}, ${cap}`} onPointerDown={down} onKeyDown={key}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" /></svg>
+            </div>)}
+        </div>
       </div>
-      <div className="xr-go">
-        {allDone ? <button type="button" className="xr-btn" onClick={onReview}>Open the review queue</button>
-          : <button type="button" className="xr-btn" disabled={quota === 0 || did >= quota} onClick={onStart}>{start}</button>}
-        {!allDone && plan.canCap && quota > did && <button type="button" className="xr-btn xr-btn--quiet" onClick={onShort}>Short on time?</button>}
-      </div>
-      {quota > 0 && (
-        <button type="button" className="xr-now mb-keep-shape" onClick={onToday}>
-          {mix.slice(0, 4).map(([sys, k]) => {
-            const n = Math.min(k, doneMix.get(sys) || 0), text = `${sys} ${k}`;
-            return <span key={sys}>{n >= k ? <s>{text}</s> : text}{k <= 24 && <em aria-hidden="true">{Array.from({ length: k }, (_, i) => <i key={i} data-k={i < n || undefined} />)}</em>}</span>;
-          })}
-          {mix.length > 4 && <span>{mix.length - 4} more</span>}
-        </button>
-      )}
-      {(busy || plan.stuck) && (
-        <button type="button" className="xr-note xr-busy" onClick={onLighter}>
-          {plan.stuck ? 'Pick a day to study' : `That’s more than twice your usual ${num(Math.max(1, pace))} a day. Make it lighter`}
-        </button>
-      )}
-      <Rings rows={rings} />
+      <Rings rows={rings} sweep={sweep} delay={calm() ? 0 : 380} />
     </section>
   );
 }

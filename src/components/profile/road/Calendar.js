@@ -1,91 +1,104 @@
 // components/profile/road/Calendar.js
 //
-// Every note has a day. The month grid and its keyboard movement follow the
-// calendar in BoardUI (boardui.com, MIT, © 2026 Mertcan Dundar Esmergul).
-import React, { useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { byDate, dow, fmt, iso, isFull, LIGHT_DAYS, num, parse, plural, short } from '../../../lib/examRoad';
-import { chartRange } from './dotField';
-import { scrollerOf } from './Sheet';
+// One month at a time: darker means more notes. Tapping a day shows it below.
+// The month grid and its keyboard movement follow the calendar in BoardUI
+// (boardui.com, MIT, © 2026 Mertcan Dundar Esmergul).
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { dayOf, dow, fmt, iso, isFull, num, parse, plural } from '../../../lib/examRoad';
+import { play } from './helix';
 
-const FITS = 25; // more notes than this in one day are written as a number
+const Arrow = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
+const monthOf = (d) => { const x = new Date(d * 86400000); return x.getUTCFullYear() * 12 + x.getUTCMonth(); };
+const firstDay = (m) => dayOf(Math.floor(m / 12), (m % 12) + 1, 1);
 
-export default function Calendar({ plan, name, tests, plans, days, selected, fold, setFold, view, setView, onDay }) {
-  const { today, exam, start, total, by, off } = plan;
-  const { early, full } = view;
-  const [at, setAt] = useState(today);
-  const box = useRef(null), more = useRef(null);
-  const thisWeek = today - dow(today), w0 = chartRange(plan).w0;
-  const from = early && !fold ? w0 : thisWeek;
-  const cut = fold ? thisWeek + (thisWeek + 6 - today < 2 ? 14 : 7) : full ? Infinity : thisWeek + 28;
-  const onDayTests = (d) => tests.filter(x => x.test_date === iso(d)).sort((a, b) => isFull(b) - isFull(a));
-  const hasPlan = (d) => plans.some(p => p.day === iso(d));
-  const reviewed = (d) => days[iso(d)] || 0;
+function DayBox({ d, plan, name, tests, plans, days, api, onTest, onOff }) {
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState('');
+  const { today, exam, by, did, off } = plan, past = d < today;
+  const n = past ? days[iso(d)] || 0 : by[d] || 0, day = d === today ? 'Today' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  const mine = tests.filter(x => x.test_date === iso(d)), written = plans.filter(p => p.day === iso(d));
+  const mix = past || d >= exam ? [] : plan.mix(d), more = mix.slice(2).reduce((a, x) => a + x[1], 0);
+  const what = d === exam ? name : d > exam ? 'after your exam' : past ? (n ? `${plural(n, 'note')} reviewed` : 'nothing reviewed') : d === today && did ? `${did} of ${plural(n, 'note')} done` : n ? plural(n, 'note') : 'day off';
+  const add = (e) => { e.preventDefault(); const v = text.trim(); setAdding(false); setText(''); if (v) api.addPlan(iso(d), v); };
+  if (adding) {
+    return (
+      <form className="xr-dayb" onSubmit={add} onKeyDown={e => { if (e.key === 'Escape') setAdding(false); }}>
+        <input type="text" autoFocus value={text} onChange={e => setText(e.target.value)} aria-label={`Your plan for ${day}`} placeholder="Renal, 2 hours" maxLength={80} autoComplete="off" enterKeyHint="done" />
+        <button className="xr-btn">Add</button></form>);
+  }
+  return (
+    <div className="xr-dayb">
+      <div className="xr-dayt" aria-live="polite">
+        <p><b>{day}</b>, {what}</p>
+        {mine.map(x => <button key={x.id} type="button" className="xr-dayl mb-keep-shape" onClick={() => onTest(x)}><i />{x.name}{x.score !== null && `, ${x.score} of ${x.out_of}`}</button>)}
+        {written.map(p => <p key={p.id} className="xr-dayl">{p.body}<button type="button" aria-label={`Remove ${p.body}`} onClick={() => api.removePlan(p.id)}><Arrow d="M7 7l10 10M17 7L7 17" /></button></p>)}
+        {!mine.length && !written.length && mix.length > 0 && <p className="xr-dayl">{mix.slice(0, 2).map(([s, k]) => `${s} ${k}`).join(', ')}{more ? ` and ${more} more` : ''}</p>}
+      </div>
+      {!past && d < exam && <div className="xr-dayg"><button type="button" className="xr-link" onClick={() => setAdding(true)}>Add plan</button>
+        <button type="button" className="xr-link" onClick={() => onOff(d, !off(d))}>{off(d) ? 'Study' : 'Day off'}</button></div>}
+    </div>
+  );
+}
 
-  const toggle = () => {
-    const y = more.current.getBoundingClientRect().top, first = thisWeek + 28;
-    flushSync(() => setView({ early, full: !full }));
-    if (!full) { setAt(first); box.current.querySelector(`[data-d="${first}"]`)?.focus({ preventScroll: true }); return; }
-    scrollerOf(box.current).scrollTop += more.current.getBoundingClientRect().top - y; // the button stays under the finger
-    more.current.focus({ preventScroll: true });
-  };
+export default function Calendar({ plan, name, tests, plans, days, api, gridRef, onTest, onOff }) {
+  const { today, exam, start, by, need, did } = plan;
+  const [sel, setSel] = useState(today);
+  const [month, setMonth] = useState(() => monthOf(today));
+  const from = Math.min(monthOf(start), monthOf(today)), to = monthOf(exam), m = Math.max(from, Math.min(to, month));
+  const focus = useRef(false), ring = useRef(null), slide = useRef(0), day = useRef(null);
+  const first = firstDay(m), count = firstDay(m + 1) - first;
+
+  useLayoutEffect(() => {
+    if (focus.current) { focus.current = false; gridRef.current.querySelector(`[data-d="${sel}"]`)?.focus({ preventScroll: true }); }
+    const to_ = gridRef.current.querySelector('.xr-sel')?.getBoundingClientRect(), was = ring.current;
+    ring.current = null;
+    if (was && to_) { // the ring glides to the day that was tapped
+      play(gridRef.current.querySelector('.xr-sel'), [{ transform: `translate(${was.left - to_.left}px, ${was.top - to_.top}px)` }, {}], { duration: 260 });
+      play(day.current, [{ opacity: 0, transform: 'translateY(4px)' }, {}], { duration: 200 });
+    }
+  }, [sel, m, gridRef]);
+  useLayoutEffect(() => {
+    const dx = slide.current;
+    slide.current = 0;
+    if (dx) gridRef.current.querySelectorAll('.xr-d').forEach((el, i) => { const c = i % 7; play(el, [{ opacity: 0, transform: `translateX(${dx * 14}px) scale(.92)` }, {}], { delay: (dx > 0 ? c : 6 - c) * 16 + Math.floor(i / 7) * 22, duration: 280 }); });
+  }, [m, gridRef]);
+
+  const pick = (d) => { ring.current = gridRef.current.querySelector('.xr-sel')?.getBoundingClientRect() || null; setSel(d); };
+  const turn = (dx) => { slide.current = dx; setMonth(m + dx); };
   const key = (e) => {
     const d = +e.target.dataset.d;
     if (!d) return;
-    const n = { ArrowRight: d + 1, ArrowLeft: d - 1, ArrowDown: d + 7, ArrowUp: d - 7, Home: d - dow(d), End: d - dow(d) + 6 }[e.key];
-    const to = n !== undefined && box.current.querySelector(`[data-d="${n}"]`);
-    if (to) { e.preventDefault(); setAt(n); to.focus(); }
+    const n = { ArrowRight: d + 1, ArrowLeft: d - 1, ArrowDown: d + 7, ArrowUp: d - 7, Home: d - dow(d), End: d - dow(d) + 6, PageUp: d - 28, PageDown: d + 28 }[e.key];
+    if (n === undefined) return;
+    e.preventDefault();
+    if (n < firstDay(from) || n >= firstDay(to + 1)) return;
+    focus.current = true; setSel(n); setMonth(monthOf(n));
   };
 
+  const past_ = Object.values(days).filter(Boolean), usual = past_.reduce((a, b) => a + b, 0) / Math.max(1, past_.length);
+  const inView = sel >= first && sel < first + count;
   const cell = (d) => {
-    if (d < start) return <span key={d} />;
-    const past = d < today, free = !past && off(d), n = past ? plan.doneBy[d] || 0 : by[d] || 0, test = onDayTests(d)[0];
-    const date = +fmt(d, { day: 'numeric' }), first = date === 1 || d === from || (d === start && early);
-    const label = `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${free && !n ? 'day off' : past ? `${plural(reviewed(d), 'note')} reviewed` : `${plural(n, 'note')} planned`}${test ? `, ${test.name}` : ''}${hasPlan(d) ? ', has a plan' : ''}`;
+    const past = d < today, n = past ? days[iso(d)] || 0 : d < exam ? by[d] || 0 : 0, doneNow = d === today && did >= n && n > 0;
+    const test = tests.find(x => isFull(x) && parse(x.test_date) === d), written = plans.some(p => p.day === iso(d));
+    // Done days in full colour, against a usual study day; planned ones in a tint, against the plan.
+    const v = n / Math.max(1, past || doneNow ? usual : need), tone = !n ? '' : past || doneNow ? (v < 0.6 ? 'p1' : v < 0.95 ? 'p2' : 'p3') : v < 0.75 ? 'f1' : v <= 1.2 ? 'f2' : 'f3';
+    const label = `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}, ${d === exam ? name : d > exam ? 'after your exam' : past ? `${plural(n, 'note')} reviewed` : n ? `${plural(n, 'note')} planned` : 'day off'}${test ? `, ${test.name}` : ''}${written ? ', has a plan' : ''}`;
     return (
-      <button key={d} type="button" className={`xr-day mb-keep-shape${d === today ? ' xr-day--today' : ''}`} data-d={d} data-dots={n && n <= FITS ? d : undefined}
-        data-sel={selected === d || undefined} tabIndex={d === at ? 0 : -1} aria-label={label} onFocus={() => setAt(d)} onClick={() => onDay(d)}>
-        <span>{d === today ? 'Today' : first ? <b>{date} {fmt(d, { month: 'short' })}</b> : date}
-          {test ? <i className={isFull(test) ? 't' : 'c'} /> : hasPlan(d) ? <i /> : null}</span>
-        {free && !n ? <em>Off</em> : n > FITS ? <em>{num(n)}</em> : null}
-      </button>
-    );
+      <button key={d} type="button" className={`xr-d mb-keep-shape ${tone}`} data-d={d} data-n={!past && n && !doneNow ? n : undefined} data-exam={d === exam || undefined} aria-current={d === today ? 'date' : undefined}
+        aria-pressed={d === sel} aria-label={label} tabIndex={d === (inView ? sel : first) ? 0 : -1} onClick={() => pick(d)}>
+        {num(+fmt(d, { day: 'numeric' }))}{d !== exam && (test ? <i /> : written ? <i className="w" /> : null)}{d === sel && <b className="xr-sel" />}
+      </button>);
   };
-
-  const rows = [];
-  for (let w = from; w <= exam; w += 7) {
-    if (w >= cut && w + 7 <= exam) {
-      const skipped = Math.floor((exam - w) / 7), next = tests.filter(x => isFull(x) && x.score === null).sort(byDate);
-      const marks = (fold ? next.filter(x => parse(x.test_date) >= today && parse(x.test_date) < exam).slice(0, 1)
-        : next.filter(x => parse(x.test_date) >= w && parse(x.test_date) < exam).slice(0, 3)).map(x => [parse(x.test_date), x.name, false]);
-      if (!fold && exam - LIGHT_DAYS >= w) marks.push([exam - LIGHT_DAYS, 'Lighter last week', true]);
-      if (marks.length) {
-        rows.push(
-          <div key="marks" className="xr-cps">{marks.sort((a, b) => a[0] - b[0]).map(([d, label, light]) => (
-            <button key={d + label} type="button" className="xr-cp mb-keep-shape" onClick={() => onDay(d)}><i className={light ? 'w' : undefined} />
-              <span>{label}<small>{short(d)}, {num(plan.beforeDay(d))} of {num(total)} notes done</small></span></button>))}
-          </div>);
-      }
-      if (!fold) rows.push(<button key="more" ref={more} type="button" className="xr-more" onClick={toggle}>Show all {plural(skipped, 'week')}</button>);
-      w += (skipped - 1) * 7;
-      continue;
-    }
-    const cells = [];
-    for (let d = w; d < Math.min(w + 7, exam); d++) cells.push(cell(d));
-    if (cells.length) rows.push(<div key={w} className="xr-wk">{cells}</div>);
-    if (exam < w + 7) rows.push(<div key="exam" className="xr-exam"><span>{name}</span><span>{short(exam)}</span></div>);
-  }
-  if (full && !fold && exam >= thisWeek + 35) rows.push(<button key="more" ref={more} type="button" className="xr-more" onClick={toggle}>Show fewer weeks</button>);
+  const y = Math.floor(m / 12);
 
   return (
-    <section className="xr-road" aria-label="Study calendar">
-      <div className="xr-hd">
-        <h2><button type="button" className="xr-foldbtn" aria-expanded={!fold} aria-controls="xr-days" onClick={() => setFold(!fold)}>Every note has a day
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button></h2>
-        {!fold && w0 < thisWeek && <button type="button" className="xr-quiet" aria-label={early ? 'Hide earlier weeks' : 'Show earlier weeks'} onClick={() => setView({ early: !early, full })}>{early ? 'Hide' : 'Earlier'}</button>}
-      </div>
-      <div className="xr-wd" aria-hidden="true">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x, i) => <span key={i}>{x}</span>)}</div>
-      <div id="xr-days" ref={box} onKeyDown={key}>{rows}</div>
+    <section className="xr-p xr-cal" aria-label="Study calendar">
+      <div className="xr-hd"><h2 aria-live="polite">{fmt(first, { month: 'long', ...(y === Math.floor(monthOf(today) / 12) || to - from < 12 ? {} : { year: 'numeric' }) })}</h2>
+        <div className="xr-mv"><button type="button" aria-label="Previous month" disabled={m <= from} onClick={() => turn(-1)}><Arrow d="M14 6l-6 6 6 6" /></button>
+          <button type="button" aria-label="Next month" disabled={m >= to} onClick={() => turn(1)}><Arrow d="M10 6l6 6-6 6" /></button></div></div>
+      <div className="xr-wk xr-wk--h" aria-hidden="true">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x, i) => <span key={i}>{x}</span>)}</div>
+      <div ref={gridRef} className="xr-wk xr-grid" onKeyDown={key}>{Array.from({ length: dow(first) }, (_, i) => <span key={`s${i}`} />)}{Array.from({ length: count }, (_, i) => cell(first + i))}</div>
+      <div ref={day}><DayBox key={sel} d={sel} plan={plan} name={name} tests={tests} plans={plans} days={days} api={api} onTest={onTest} onOff={onOff} /></div>
     </section>
   );
 }

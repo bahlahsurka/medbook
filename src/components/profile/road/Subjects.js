@@ -1,64 +1,46 @@
-// components/profile/road/Subjects.js — every system, weakest first, and the
-// exact notes slipping in each.
-import React, { useRef, useState } from 'react';
-import { num, plural, statusOf, weakestFirst } from '../../../lib/examRoad';
-import { useReveal } from './Sheet';
+// components/profile/road/Subjects.js — every system as a bar, weakest first,
+// and the exact notes slipping in each.
+import React, { useEffect, useRef } from 'react';
+import { num, plural, weakestFirst } from '../../../lib/examRoad';
+import { play } from './helix';
 
 const why = ([, , rating, late]) => (rating ? `Rated ${rating[0].toUpperCase()}${rating.slice(1)}` : late > 0 ? `${plural(late, 'day')} late` : 'Due today');
+const parts = (x) => [['late', x.slip, 'Slipping'], ['ac', x.n - x.slip - x.unseen, 'Solid'], ['s2', x.unseen, 'New']];
+const Legend = () => <div className="xr-lg" aria-hidden="true">{[['late', 'Slipping'], ['ac', 'Solid'], ['s2', 'New']].map(([c, w]) => <span key={c}><i style={{ background: `var(--${c})` }} />{w}</span>)}</div>;
 
-function Row({ x, open, onToggle, onOpenNote, onOpenSystem }) {
-  const s = statusOf(x), more = x.slip - x.top.length;
+function Rows({ list, onPick }) {
+  const most = Math.max(...list.map(x => x.n));
+  return list.map(x => (
+    <button key={x.name} type="button" className="xr-su mb-keep-shape" onClick={() => onPick(x)} aria-label={`${x.name}: ${parts(x).map(([, n, w]) => `${num(n)} ${w.toLowerCase()}`).join(', ')}`}>
+      <span>{x.name}</span><b>{num(x.slip)}</b>
+      <span className="xr-br" style={{ width: `${Math.max(8, (x.n / most) * 100)}%` }}>{parts(x).filter(p => p[1]).map(([c, n]) => <i key={c} style={{ flex: `${n} 1 0`, background: `var(--${c})` }} />)}</span>
+    </button>));
+}
+
+export default function Subjects({ systems, fresh, onPick, onAll }) {
+  const list = weakestFirst(systems), ref = useRef(null);
+  useEffect(() => {
+    if (fresh) ref.current.querySelectorAll('.xr-br').forEach((el, i) => play(el, [{ clipPath: 'inset(0 100% 0 0 round 4px)' }, { clipPath: 'inset(0 0 0 0 round 4px)' }], { delay: 380 + i * 55, duration: 720 }));
+  }, [fresh]);
   return (
-    <div className="xr-row">
-      <button type="button" className="xr-rowb mb-keep-shape" aria-expanded={open} onClick={onToggle}>
-        <span>{x.name}</span><span className={`xr-stt xr-stt--${s.key}`}>{s.label}</span></button>
-      <div className="xr-fold" data-on={open || undefined}><div>
-        <p>{s.why}</p>
-        <ul>
-          {x.top.map(n => <li key={n[0]}><button type="button" className="mb-keep-shape" onClick={() => onOpenNote(n[0])}><span>{n[1]}</span><span>{why(n)}</span></button></li>)}
-          <li><button type="button" className="mb-keep-shape" onClick={() => onOpenSystem(x.name)}><span>{more > 0 ? `${num(more)} more slipping` : `Open ${plural(x.n, 'note')}`}</span></button></li>
-        </ul>
-      </div></div>
-    </div>
+    <section className="xr-p xr-subs" aria-label="Weakest subjects">
+      <div className="xr-hd"><h2>Weakest subjects</h2>{list.length > 5 && <button type="button" className="xr-link" onClick={onAll}>See all</button>}</div>
+      <div ref={ref} className="xr-ls"><Rows list={list.slice(0, 8)} onPick={onPick} /></div>
+      <Legend />
+    </section>
   );
 }
 
-export default function Subjects({ systems, barRef, onOpenNote, onOpenSystem }) {
-  const list = weakestFirst(systems);
-  const [i, setI] = useState(0);
-  const [all, setAll] = useState(false);
-  const [open, setOpen] = useState(() => new Set());
-  const down = useRef(false);
-  const reveal = useReveal();
-  const at = Math.min(i, list.length - 1), x = list[at];
-  const go = (k) => { setI(Math.max(0, Math.min(list.length - 1, k))); setAll(false); };
-  const pick = (e) => {
-    const k = [...e.currentTarget.children].findIndex(c => e.clientX < c.getBoundingClientRect().right + 1.5);
-    go(k < 0 ? list.length - 1 : k);
-  };
-  const key = (e) => {
-    const k = { ArrowRight: at + 1, ArrowUp: at + 1, ArrowLeft: at - 1, ArrowDown: at - 1, Home: 0, End: list.length - 1 }[e.key];
-    if (k !== undefined) { e.preventDefault(); go(k); }
-  };
-  const toggle = (name) => setOpen(o => { const n = new Set(o); if (!n.delete(name)) n.add(name); return n; });
-  const row = (s) => <Row key={s.name} x={s} open={open.has(s.name)} onToggle={() => toggle(s.name)} onOpenNote={onOpenNote} onOpenSystem={onOpenSystem} />;
-  const key3 = [['--ac', x.n - x.slip - x.unseen, 'solid'], ['--red', x.slip, 'slipping'], ['--un', x.unseen, 'never opened']].filter(k => k[1]);
+export const AllSubjects = ({ systems, onPick }) => <><h2>All subjects</h2><div className="xr-lsa"><Rows list={weakestFirst(systems)} onPick={onPick} /></div><Legend /></>;
 
+export function SubjectSheet({ x, onOpenNote, onOpenSystem }) {
+  const more = x.slip - x.top.length;
   return (
-    <section {...reveal} className="xr-s xr-in" aria-label="Weakest first">
-      <div className="xr-hd"><h2>Weakest first</h2>{list.length > 1 && <button type="button" className="xr-quiet" onClick={() => setAll(!all)}>{all ? 'Show one' : `See all ${list.length}`}</button>}</div>
-      <div ref={barRef} className="xr-lb" role="slider" tabIndex={0} aria-label="Your systems, weakest first" aria-valuemin={1} aria-valuemax={list.length} aria-valuenow={at + 1}
-        aria-valuetext={`${x.name}, ${statusOf(x).label}`} onKeyDown={key} onPointerDown={e => { down.current = true; pick(e); }}
-        onPointerMove={e => { if (down.current && e.buttons) pick(e); }} onPointerUp={() => { down.current = false; }} onPointerCancel={() => { down.current = false; }}>
-        {list.map((s, k) => (
-          <div key={s.name} data-on={k === at || undefined} style={{ flex: `${s.n} 1 0` }}>
-            <b style={{ flex: `${s.unseen} 0 0` }} /><b className="r" style={{ flex: `${s.slip} 0 0` }} /><b className="a" style={{ flex: `${s.n - s.slip - s.unseen} 0 0` }} />
-          </div>))}
-      </div>
-      <div className={all ? 'xr-subs--all' : undefined}>
-        {all ? list.map(row) : <>{row(x)}
-          <div className="xr-key">{key3.map(([c, n, w]) => <span key={w}><i style={{ background: `var(${c})` }} />{num(n)} {w}</span>)}</div></>}
-      </div>
-    </section>
+    <>
+      <h2>{x.name}</h2>
+      <p className="xr-sub">{x.slip ? 'Slipping means you rated it Again or Hard, or it’s overdue.' : x.unseen ? `${plural(x.unseen, 'note')} not opened yet, none slipping.` : 'Nothing is slipping here.'}</p>
+      {x.top.map(n => <button key={n[0]} type="button" className="xr-ln mb-keep-shape" onClick={() => onOpenNote(n[0])}>{n[1]}<span>{why(n)}</span></button>)}
+      <button type="button" className="xr-btn" onClick={() => onOpenSystem(x.name)}>{more > 0 ? `See the other ${num(more)}` : `Open all ${plural(x.n, 'note')}`}</button>
+    </>
   );
 }
