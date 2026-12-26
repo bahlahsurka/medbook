@@ -20,3 +20,7 @@ Don't react to routine Vercel bot build-status comments (Building → Ready) —
 - **emil-design-eng**: animations, transitions and interaction polish.
 - **design-taste-frontend** (not installed in this repo; install it first if needed): only for new pages such as the landing page. Never use it to redesign existing screens.
 - **ponytail**: bug fixes and plumbing.
+
+## Animation
+
+anime.js (`animejs`) is installed for UI motion. Use it through `src/lib/anime.js`, which respects reduced motion and animates only opacity and transform; add a helper there rather than importing `animejs` in a screen. Simple hover/press states stay in CSS.

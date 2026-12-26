@@ -129,3 +129,15 @@ test('if Google rejects the thinking setting, the same request is sent once with
   expect(g[0].body.generationConfig.thinkingConfig).toBeDefined();
   expect(g[1].body.generationConfig.thinkingConfig).toBeUndefined();
 });
+
+test("Flashcards ask Groq's larger model first, then the smaller one; other features keep the usual order", async () => {
+  queue.groq.push(() => R.groqOk(OK));
+  expect(await runAI({ feature: 'flashcards', task: TASK })).toMatchObject({ provider: 'groq_large', fallback: false, fallbackReason: null });
+  expect(calls[0].body).toMatchObject({ model: 'openai/gpt-oss-120b', reasoning_effort: 'medium' });
+  calls = []; queue.groq.push(() => R.groq413(), () => R.groqOk(OK));
+  expect((await runAI({ feature: 'flashcards', task: TASK })).provider).toBe('groq');
+  expect(calls.map(c => c.body.model)).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+  calls = []; queue.groq.push(() => R.groqOk(OK));
+  await runAI({ feature: 'keyPoints', task: TASK });
+  expect(calls[0].body.model).toBe('openai/gpt-oss-20b');
+});

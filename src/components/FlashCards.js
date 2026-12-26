@@ -27,6 +27,7 @@ import WeakSpotsPanel from './WeakSpotsPanel';
 import { renderOwnCardText, stripOwnCardSyntax, findSimilarCard } from '../lib/ownCards/cardText';
 import { OWN_CARDS_DEFAULTS, studyMinutesToCardBudget } from '../lib/ownCards/settings';
 import { mergeOutboxIntoRows } from '../lib/ratingOutbox';
+import { syncEntryCard } from '../lib/entryDeck';
 import ClearInputButton from './ClearInputButton';
 
 // Sentinel key for cards with no system assigned (legacy cards, or anything
@@ -166,7 +167,7 @@ function Btn({ t, tone='primary', icon, children, ...props }) {
   );
 }
 
-export default function FlashCards({ userId, userSystems }) {
+export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
   const { t } = useTheme();
 
   // Critical Bug Fix Batch 1 — "no automatic navigation to Flashcards
@@ -521,8 +522,15 @@ export default function FlashCards({ userId, userSystems }) {
       .update({ question: editQ.trim(), answer: editA.trim(), system: editSystem || null })
       .eq('id', editId).select().single();
     if (error) { setErr(error.message); setES(false); return; }
+    const old = cards.find(c => c.id === editId);
     setCards(p => p.map(c => c.id === editId ? data : c));
     setES(false); setFormView(null);
+    // The entry this card came from shows the same text (and so still
+    // recognises it as in the deck).
+    if (old && data.source_entry_id && (old.question !== data.question || old.answer !== data.answer)) {
+      syncEntryCard({ entryId: data.source_entry_id, oldQuestion: old.question, question: data.question, answer: data.answer })
+        .then(patch => { if (patch) onEntriesPatched?.([patch]); });
+    }
   };
 
   // Fast path for re-filing legacy/Uncategorized cards without opening the

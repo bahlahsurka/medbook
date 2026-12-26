@@ -82,7 +82,7 @@ describe('Groq answers first, for every feature and every note length', () => {
     expect(seen).toEqual({
       'diagram/100': 'low:8192', 'diagram/800': 'low:16384', 'diagram/3700': 'low:24576',
       'keyPoints/100': 'medium:4096', 'keyPoints/800': 'medium:8192', 'keyPoints/3700': 'medium:12288',
-      'flashcards/3700': 'low:4096', 'recommend/3700': 'low:2048',
+      'flashcards/3700': 'medium:6144', 'recommend/3700': 'low:2048',
     });
     expect(Object.keys(GROQ_SETTINGS).sort()).toEqual(Object.keys(FEATURE_LIMITS).sort());
   });
@@ -256,14 +256,14 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
   };
   const notes = '{{lg}}Hyperkalemia{{/lg}}\n• Give calcium gluconate first to stabilize the myocardium.';
 
-  test('Groq answers with the light flashcards settings and the compressed notes; only flashcards come back', async () => {
+  test('Groq answers with the flashcards settings and the compressed notes; only flashcards come back', async () => {
     queue.groq.push(() => R.groqOk(SECTIONS));
     const s = notes.indexOf('calcium');
     const { status, body } = await call({ reviewText: notes, highlights: [{ start: s, end: s + 17, color: {} }] });
     expect(status).toBe(200);
     expect(body).toMatchObject({ provider: 'groq', fallback: false, requestCountToday: 3, sections: { flashcards: [{ front: 'Q', back: 'A' }] } });
     expect(Object.keys(body.sections)).toEqual(['flashcards']);
-    expect(calls[0].body).toMatchObject({ reasoning_effort: 'low', max_completion_tokens: 2048 });
+    expect(calls[0].body).toMatchObject({ reasoning_effort: 'medium', max_completion_tokens: 3072 });
     expect(calls[0].body.messages[0].content).toMatch(/^You write Anki-style flashcards/);
     const groqUser = calls[0].body.messages[1].content;
     expect(groqUser).toContain('## Hyperkalemia\n- Give ==calcium gluconate== first');
@@ -285,6 +285,17 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
     expect(gem.generationConfig.responseSchema.type).toBe('OBJECT');
     expect(gem.systemInstruction.parts[0].text).toBe(calls[0].body.messages[0].content);
     expect(Object.keys(gem.generationConfig.responseSchema.properties)).toEqual(['flashcards']);
+  });
+
+  test('"this patient" cards: the next provider is asked; if it is busy, the good card already written is used', async () => {
+    const mixed = JSON.stringify({ flashcards: [{ front: 'Hyperkalemia: first drug?', back: 'Calcium gluconate' }, { front: 'What next for this patient?', back: 'Insulin' }] });
+    const full = JSON.stringify({ flashcards: ['One', 'Two', 'Three'].map(x => ({ front: `${x} question about topic${x}?`, back: `answer${x}` })) });
+    queue.groq.push(() => R.groqOk(mixed)); queue.openrouter.push(() => R.openrouterOk(full));
+    expect((await call({ reviewText: notes })).body.sections.flashcards).toHaveLength(3);
+    queue.groq.push(() => R.groqOk(mixed)); queue.openrouter.push(R.openrouter429); queue.gemini.push(R.gemini429);
+    const { status, body } = await call({ reviewText: notes });
+    expect(status).toBe(200);
+    expect(body.sections.flashcards).toEqual([{ front: 'Hyperkalemia: first drug?', back: 'Calcium gluconate' }]);
   });
 
   test('every provider busy → plain message only', async () => {

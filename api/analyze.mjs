@@ -24,7 +24,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { limitsFor } from '../src/services/ai/PromptBuilder.js';
 import {
-  FLASHCARDS_SYSTEM_INSTRUCTION, FLASHCARDS_SCHEMA, buildFlashcardsPrompt, flashcardTarget, parseFlashcards,
+  FLASHCARDS_SYSTEM_INSTRUCTION, FLASHCARDS_SCHEMA, buildFlashcardsPrompt, flashcardTarget, flashcardsParser,
 } from '../src/services/ai/FlashcardsPromptBuilder.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
@@ -64,6 +64,7 @@ export default async function handler(req, res) {
   const aiText = compressNotesForAI(String(reviewText || ''), Array.isArray(highlights) ? highlights : []);
   const target = flashcardTarget(text.length);
 
+  const parser = flashcardsParser(target + 2, text);
   let flashcards, provider, model, fallback, fallbackReason;
   try {
     ({ value: flashcards, provider, model, fallback, fallbackReason } = await runAI({
@@ -77,17 +78,15 @@ export default async function handler(req, res) {
         responseSchema: FLASHCARDS_SCHEMA,
         schemaName: 'medbook_flashcards',
       },
-      parse: (raw) => {
-        const cards = parseFlashcards(raw, target + 2);
-        if (!cards.length) { const e = new Error('No usable flashcards'); e.kind = 'invalid_output'; throw e; }
-        return cards;
-      },
+      parse: parser.parse,
     }));
   } catch (e) {
-    if (e instanceof AIRouteError) {
+    if (!(e instanceof AIRouteError)) throw e;
+    flashcards = parser.best(); // good cards from an answer that was one of too few
+    if (!flashcards.length) {
       return res.status(statusForRouteKind(e.kind)).json({ error: USER_MESSAGE_FOR_KIND[e.kind] || e.message, kind: e.kind });
     }
-    throw e;
+    provider = 'groq'; model = null; fallback = false; fallbackReason = null;
   }
   const sections = { flashcards };
 
@@ -97,7 +96,7 @@ export default async function handler(req, res) {
       process.env.REACT_APP_SUPABASE_URL || process.env.SUPABASE_URL,
       process.env.SUPABASE_SERVICE_ROLE_KEY
     );
-    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider });
+    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider === 'groq_large' ? 'groq' : provider });
     if (!error) requestCountToday = data;
   } catch {
     // Usage counting is informational only — never fail a successful
