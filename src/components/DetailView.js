@@ -23,7 +23,8 @@ import { isKeyPointsStale, keyPointsRecord } from '../lib/keyPoints';
 import VisualLearningPanel from './visualization/VisualLearningPanel';
 import VisualizationService from '../services/visualization';
 import useMediaQuery from '../lib/useMediaQuery';
-import { useAdaptiveImagePlacement, planEntryGallery, entryImageMaxH, GALLERY_GAP } from '../lib/entryLayout';
+import { useColumnBalance } from '../lib/columnBalance';
+import { useAdaptiveImagePlacement, planEntryGallery, entryImageMaxH, GALLERY_GAP, CARD_GAP } from '../lib/entryLayout';
 import useImageDims from '../lib/useImageDims';
 import AIService, { normalizeSections } from '../services/ai';
 import { handleBulletKeyDown, handleRichPaste, handlePlainPaste,
@@ -953,6 +954,23 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     enabled: isWide && !editing, count: entry.images?.length || 0, dims: imageDims,
   });
   const imagesLeft = hasImages && imgPlan.side === 'left';
+  // A study panel (Key Points + Flashcards) longer than the Review gets a
+  // wider column until both end level. Not while the images share that column.
+  const balances = isWide && !editing && (!hasImages || imagesLeft);
+  useColumnBalance(() => {
+    const root = entryLayoutRef.current;
+    const rail = root?.querySelector('.mb-e-rail');
+    if (!balances || !rail) return null;
+    const notes = root.querySelector('.mb-e-notes');
+    const vl = vizTop ? null : root.querySelector('.mb-e-vl');
+    const card = root.querySelector('.mb-e-img--left .mb-detail-card');
+    const grid = card?.querySelector('.mb-detail-images');
+    const chrome = grid ? card.offsetHeight - grid.offsetHeight + CARD_GAP : 0;
+    const inset = grid ? card.offsetWidth - grid.clientWidth : 0;
+    return { root, left: [notes], right: vl ? [rail, vl] : [rail], leftBox: notes, rightBox: rail,
+      extraLeft: (w) => (grid ? chrome + planEntryGallery(imageDims, w - inset, entryImageMaxH(window.innerHeight), GALLERY_GAP).height : 0)
+        - (vl ? CARD_GAP : 0) };
+  }, [entry.id, balances, vizTop, !!entry.notes, imageDims.map(d => (d ? `${d.w}x${d.h}` : '-'))].join('|'));
 
   // Returns '' on success, or the error message. The saved row replaces the
   // in-memory entry, with any rating still waiting in the outbox laid back

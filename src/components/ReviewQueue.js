@@ -39,7 +39,8 @@ import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
 import useImageDims, { preloadImageDims } from '../lib/useImageDims';
 import { useElementWidth, useViewportHeight } from '../lib/useElementSize';
-import { planReviewLayout, planImagesUnderCard, imagesBelongUnderCard, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
+import { atNormalWidths, useColumnBalance } from '../lib/columnBalance';
+import { planReviewLayout, planImagesUnderCard, imagesBelongUnderCard, galleryForWidth, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
 import { useBackClose } from '../lib/backStack';
 import { imageSrc } from '../lib/imageUrl';
 
@@ -725,13 +726,45 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   const [imagesUnder, setImagesUnder] = useState(false);
   useLayoutEffect(() => {
     if (!cardColEl || !keyPointsColEl) { setImagesUnder(false); return undefined; }
-    const read = () => setImagesUnder(was => imagesBelongUnderCard(cardColEl.offsetHeight, keyPointsColEl.offsetHeight, was));
+    // Judged at the normal widths, so widening Key Points can't undo it.
+    const read = () => {
+      const [cardH, kpH] = atNormalWidths(cardColEl.parentElement, () => [cardColEl.offsetHeight, keyPointsColEl.offsetHeight]);
+      setImagesUnder(was => imagesBelongUnderCard(cardH, kpH, was));
+    };
     read(); // before first paint, so the gap never flashes
     if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(read);
     ro.observe(cardColEl); ro.observe(keyPointsColEl);
     return () => ro.disconnect();
   }, [cardColEl, keyPointsColEl]);
+  // Revealed card with images: plan the image-aware layout (null otherwise,
+  // which keeps the existing card / card + Key Points layout).
+  const planInput = { dims: imageDims, count: cardImages.length, containerWidth: contentWidth,
+    viewportHeight, hasKeyPoints: cardHasKeyPoints };
+  const basePlan = flipped && cardHasImages && contentWidth > 0 ? planReviewLayout(planInput) : null;
+  const plan = basePlan && imagesUnder && cardHasKeyPoints ? planImagesUnderCard(basePlan, planInput) : basePlan;
+  const G = IMG_LAYOUT.gap;
+  // Key Points longer than the card beside them get a wider column, until both
+  // end level (lib/columnBalance.js). In the 'side' layout the images share
+  // that column and set its width, so it stays as planned.
+  const balances = flipped && cardHasKeyPoints && (plan ? !!plan.sideWidth && plan.mode !== 'side' : !cardHasImages);
+  const findColumns = () => {
+    const kp = balances && contentEl && (keyPointsColEl || contentEl.querySelector('.mb-rq-side-col'));
+    if (!kp || !cardColEl) return null;
+    const heading = plan?.mode === 'left' && contentEl.querySelector('section[aria-label="Images"] > div');
+    return { root: contentEl, left: [cardColEl], right: [kp],
+      leftBox: cardColEl.firstElementChild, rightBox: kp.lastElementChild,
+      extraLeft: heading ? (w) => {
+        const { rows } = galleryForWidth(planInput, w);
+        return 24 + heading.offsetHeight + 10 + rows.reduce((sum, r) => sum + r.items[0].height, 0) + (rows.length - 1) * IMG_LAYOUT.imgGap;
+      } : null };
+  };
+  const keyPointsWidth = useColumnBalance(findColumns, [idx, balances, !!contentEl, !!cardColEl, !!keyPointsColEl,
+    plan?.mode, plan?.textWidth, plan?.sideWidth, plan?.gallery.naturalWidth].join());
+  const galleryRows = plan && plan.mode === 'left' && keyPointsWidth
+    ? galleryForWidth(planInput, Math.min(plan.textWidth, contentWidth - G - keyPointsWidth)).rows
+    : plan?.gallery.rows;
+
   // Measure the current and next couple of cards' images ahead of time, so
   // the layout is already right the moment an answer is revealed.
   useEffect(() => {
@@ -1298,7 +1331,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
        with, matching every other responsive grid in this app (Dashboard). */
     .mb-rq-content { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.xl}px; align-items:start; }
     @media (min-width:${BREAKPOINT.tablet}px) {
-      .mb-rq-content.has-side { grid-template-columns:minmax(0,1fr) 320px; gap:${SPACE.xl2+4}px; }
+      .mb-rq-content.has-side { grid-template-columns:minmax(0,1fr) var(--mb-side, 320px); gap:${SPACE.xl2+4}px; }
     }
 
     /* Scrollable study surface — the only part of the active-review screen
@@ -1623,21 +1656,14 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // empty panel reserving dead space.
   const showSide = flipped && (cardHasImages || cardHasKeyPoints);
 
-  // Revealed card with images: plan the image-aware layout (null otherwise,
-  // which keeps the existing card / card + Key Points layout).
-  const planInput = { dims: imageDims, count: cardImages.length, containerWidth: contentWidth,
-    viewportHeight, hasKeyPoints: cardHasKeyPoints };
-  const basePlan = flipped && cardHasImages && contentWidth > 0 ? planReviewLayout(planInput) : null;
-  const plan = basePlan && imagesUnder && cardHasKeyPoints ? planImagesUnderCard(basePlan, planInput) : basePlan;
   // Side by side, one column holds the images and the other a lone block that
   // spans both rows; the second row takes up any extra height.
   const besideKeyPoints = !!plan?.sideWidth && cardHasKeyPoints;
-  const G = IMG_LAYOUT.gap;
   const planGrid = !plan ? null
     : plan.mode === 'stacked'
       ? { display:'grid', gridTemplateColumns:'minmax(0,1fr)', rowGap:20, columnGap:0 }
       : plan.sideWidth
-        ? { display:'grid', gridTemplateColumns:`minmax(0, ${plan.textWidth}px) ${plan.sideWidth}px`,
+        ? { display:'grid', gridTemplateColumns:`minmax(0, ${plan.textWidth}px) var(--mb-side, ${plan.sideWidth}px)`,
             columnGap:G, rowGap:24, justifyContent:'center', alignItems:'start',
             ...(besideKeyPoints && plan.mode !== 'below' ? { gridTemplateRows:'auto 1fr' } : null) }
         : { display:'grid', gridTemplateColumns:'minmax(0,1fr)', rowGap:24, columnGap:0, alignItems:'start' };
@@ -1654,7 +1680,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     ? <ReviewKeyPoints sections={cardAiSections} keyPoints={cardKeyPoints} isStale={cardKeyPointsStale} />
     : null;
   const galleryEl = plan
-    ? <ReviewImageGallery rt={rt} images={cardImages} rows={plan.gallery.rows} onImageClick={setLightboxIdx}
+    ? <ReviewImageGallery rt={rt} images={cardImages} rows={galleryRows} onImageClick={setLightboxIdx}
         centered={plan.mode === 'below' || plan.mode === 'stacked'} />
     : null;
   // Review controls — shared by the app's top bar (normal) and the slim

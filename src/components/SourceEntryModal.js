@@ -22,6 +22,7 @@ import ReviewKeyPoints, { hasKeyPoints } from './ReviewKeyPoints';
 import { ReviewCardDiagram } from './ReviewVisualLearning';
 import { Lightbox } from './ReviewQueue';
 import useImageDims from '../lib/useImageDims';
+import { useColumnBalance } from '../lib/columnBalance';
 import { arrangeGallery, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
 import { imageSrc } from '../lib/imageUrl';
 
@@ -82,6 +83,15 @@ function Body({ entry, onImage }) {
   const images = Array.isArray(entry.images) ? entry.images : [];
   const label = { fontSize: FONT.size.sm, fontWeight: FONT.weight.medium, color: t.text3, marginBottom: SPACE.sm };
 
+  // Key Points longer than the notes get a wider column until both end level.
+  const gridRef = useRef(null);
+  useColumnBalance(() => {
+    const root = gridRef.current;
+    if (!showKp || !root) return null;
+    const [notes, side] = root.children;
+    return { root, left: [notes], right: [side], leftBox: notes, rightBox: side.firstElementChild };
+  }, `${entry.id}|${showKp}`);
+
   return (
     <>
       <h1 className="mb-se-title" style={{ fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.25,
@@ -89,7 +99,7 @@ function Body({ entry, onImage }) {
         {entry.title}
       </h1>
 
-      <div className={`mb-se-grid${showKp ? '' : ' mb-se-grid--single'}`}>
+      <div ref={gridRef} className={`mb-se-grid${showKp ? '' : ' mb-se-grid--single'}`}>
         <section aria-label="Review notes" className="mb-se-panel">
           <div style={label}>Review notes</div>
           {entry.notes ? (
@@ -158,7 +168,7 @@ export default function SourceEntryModal({ entryId, onClose }) {
         .mb-se-title { font-size:${fs(24)}; }
         .mb-se-body { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:${SPACE.xl2}px ${SPACE.xl3}px ${SPACE.xl3}px; }
         .mb-se-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.xl}px; align-items:start; }
-        @media (min-width:900px) { .mb-se-grid { grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr); }
+        @media (min-width:900px) { .mb-se-grid { grid-template-columns:minmax(0,1.55fr) var(--mb-side, minmax(300px,1fr)); }
           .mb-se-grid--single { grid-template-columns:minmax(0,1fr); }
           .mb-se-side { position:sticky; top:0; } }
         .mb-se-panel { background:${t.surface}; border:1px solid ${t.border}; border-radius:${RADIUS.lg}px; padding:20px 24px 24px; min-width:0; }
