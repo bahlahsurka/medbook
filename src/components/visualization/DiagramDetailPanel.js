@@ -3,9 +3,10 @@
 // Read-only detail for a selected node/cell/highlight, shared by all six
 // renderers: the name as a heading and its explanation as subtext — nothing
 // else. Presented as one of the app's own cards: the selected node's accent
-// colour as a stripe, the app's type scale, an icon close button; a sheet
-// along the bottom when the canvas is narrow (phones), a card in the top
-// right otherwise.
+// colour as a stripe, the app's type scale, an icon close button; top
+// right by default, or wherever `position` says (graph diagrams pick the
+// spot that covers the least: cardPlacement.js).
+import { forwardRef } from 'react';
 import { useTheme, RADIUS, FONT, elevation, fs } from '../../lib/theme';
 import { IconX } from '../../lib/icons';
 import { conceptKey, humanizeLabel } from '../../services/ai/diagramLabels';
@@ -15,11 +16,10 @@ import { conceptKey, humanizeLabel } from '../../services/ai/diagramLabels';
  *   node: {label, explanation?, sourceRef?}|null,
  *   onClose: () => void,
  *   accent?: string,   // the selected node's accent colour (defaults to the app accent)
- *   compact?: boolean, // narrow canvas: show as a bottom sheet
- *   side?: 'right'|'left', // which side of the canvas (away from the selected node)
+ *   position?: object, // style placing the card in its canvas
  * }} props
  */
-export default function DiagramDetailPanel({ node, onClose, accent, compact = false, side = 'right' }) {
+const DiagramDetailPanel = forwardRef(function DiagramDetailPanel({ node, onClose, accent, position }, ref) {
   const { t } = useTheme();
   if (!node) return null;
   const title = humanizeLabel(node.label, { sourceRef: node.sourceRef });
@@ -27,15 +27,11 @@ export default function DiagramDetailPanel({ node, onClose, accent, compact = fa
   const explanation = String(node.explanation || '').trim();
   const showExplanation = !!explanation && conceptKey(explanation) !== conceptKey(title);
 
-  const placement = compact
-    ? { left: 10, right: 10, bottom: 10, maxHeight: '48%' }
-    : side === 'left'
-      // Below the canvas toolbar, which sits top-left.
-      ? { top: 60, left: 12, width: 340, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 72px)' }
-      : { top: 12, right: 12, width: 340, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)' };
+  const placement = position
+    || { top: 12, right: 12, width: 340, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)' };
 
   return (
-    <div className="mb-viz-pop" role="dialog" aria-label={title} style={{
+    <div ref={ref} className="mb-viz-pop" role="dialog" aria-label={title} style={{
       position: 'absolute', zIndex: 6, ...placement, overflowY: 'auto', boxSizing: 'border-box',
       background: t.surface, border: `1px solid ${t.border}`, borderLeft: `3px solid ${accent || t.accent}`,
       borderRadius: RADIUS.lg, boxShadow: elevation(t, 'lg'), fontFamily: 'Inter,sans-serif',
@@ -57,4 +53,6 @@ export default function DiagramDetailPanel({ node, onClose, accent, compact = fa
       )}
     </div>
   );
-}
+});
+
+export default DiagramDetailPanel;

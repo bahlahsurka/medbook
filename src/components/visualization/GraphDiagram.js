@@ -21,7 +21,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useTheme, SPACE, RADIUS, FONT, Z } from '../../lib/theme';
 import GraphNode from './GraphNode';
-import DiagramToolbar from './DiagramToolbar';
+import DiagramToolbar, { TOOLBAR_HEIGHT } from './DiagramToolbar';
+import { placeCard, obstaclesFor, visibleBand } from './cardPlacement';
 import DiagramDetailPanel from './DiagramDetailPanel';
 import EditableDiagramDetailPanel from './EditableDiagramDetailPanel';
 import { EDGE_TYPES } from './diagramEdges';
@@ -35,11 +36,14 @@ import { useBackClose } from '../../lib/backStack';
 import useMediaQuery from '../../lib/useMediaQuery';
 import { DiagramScrollContext } from './diagramContext';
 
+const COLUMN = { display: 'flex', flexDirection: 'column', boxSizing: 'border-box' };
+const CANVAS = { position: 'relative', width: '100%', flex: 1, minHeight: 0, overflow: 'hidden' };
 const NODE_TYPES = { graphNode: GraphNode, mindMapNode: GraphNode };
 
 function insetsFor(width, hasLegend) {
   const side = width && width < 560 ? 12 : 22;
-  return { top: 60, right: side, bottom: hasLegend ? 46 : side, left: side };
+  // Top: clear of the "Fit shows everything" hint.
+  return { top: 40, right: side, bottom: hasLegend ? 46 : side, left: side };
 }
 
 function useElementSize(ref) {
@@ -70,7 +74,7 @@ function LoadingFill({ t }) {
   );
 }
 
-function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds, isFullscreen, onToggleFullscreen }) {
+function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size, onBounds, isFullscreen, onToggleFullscreen }) {
   const { t, isDark } = useTheme();
   const rf = useReactFlow();
   const [selectedId, setSelectedId] = useState(null);
@@ -83,7 +87,7 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
   if (!optsRef.current && size) {
     const width = size.width || 760;
     optsRef.current = {
-      container: { width, height: maxCanvasHeight(window.innerHeight), insets: insetsFor(width, false) },
+      container: { width, height: maxCanvasHeight(window.innerHeight) - TOOLBAR_HEIGHT, insets: insetsFor(width, false) },
       ...(config.layoutOptionsFor ? config.layoutOptionsFor(width) : {}),
     };
   }
@@ -154,6 +158,9 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
   const onMoveStart = useCallback((event) => {
     if (event) { userMoved.current = true; setExplored(true); } // null = programmatic
   }, []);
+  // Zoom buttons, Fit and Reset move the view under an open detail card.
+  const [viewTick, setViewTick] = useState(0);
+  const onMoveEnd = useCallback((event) => { if (!event) setViewTick(n => n + 1); }, []);
   const fitAll = useCallback(() => { userMoved.current = false; applyView('all', true); }, [applyView]);
   const reset = useCallback(() => { userMoved.current = false; applyView('initial', true); }, [applyView]);
 
@@ -178,14 +185,32 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
   // The selected node's own colours, so its detail card carries the same accent.
   const selectedFlow = selectedId && base ? base.flowNodes.find(n => n.id === selectedId) : null;
   const selectedFlowStyle = selectedFlow?.data?.style || null;
-  // Show the detail card on the side of the canvas away from the selected
-  // node, so it never covers what was just tapped.
-  const detailSide = (() => {
-    if (!selectedFlow || !size?.width) return 'right';
+  // The detail card goes where it covers the least of the diagram, within
+  // the part of the canvas that's on screen. Measured before paint.
+  const cardRef = useRef(null);
+  const [cardAt, setCardAt] = useState(null);
+  useLayoutEffect(() => {
+    const card = cardRef.current, canvas = canvasRef.current;
+    if (!card || !canvas || !view || !selectedFlow) { setCardAt(null); return; }
     const vp = rf.getViewport();
-    const cx = (selectedFlow.position.x + (selectedFlow.data?.width || 0) / 2) * vp.zoom + vp.x;
-    return cx > size.width / 2 ? 'left' : 'right';
-  })();
+    const obstacles = obstaclesFor(view.flowNodes, view.flowEdges, selectedId, vp);
+    const anchor = obstacles[view.flowNodes.findIndex(n => n.id === selectedId)];
+    const band = visibleBand(canvas, Math.min(Math.max(anchor.x + anchor.w / 2, 4), canvas.clientWidth - 4));
+    const area = { x0: 10, x1: canvas.clientWidth - 10, y0: band.top + 10, y1: band.bottom - 10 };
+    // A narrower card is tried only when the usual width would cover something.
+    let best = null;
+    for (const w of [340, 280, 240]) {
+      const width = Math.min(w, canvas.clientWidth - 20);
+      card.style.width = `${width}px`;
+      const h = card.offsetHeight;
+      const at = placeCard({ card: { w: width, h }, anchor, obstacles, area });
+      if (!best || at.covered < best.covered) best = { ...at, width, h };
+      if (!best.covered) break;
+    }
+    card.style.width = `${best.width}px`;
+    // A card taller than the visible part still stays inside the canvas.
+    setCardAt({ left: best.left, width: best.width, top: Math.max(10, Math.min(best.top, canvas.clientHeight - best.h - 10)) });
+  }, [selectedId, selectedFlow, view, size, viewTick, rf, canvasRef]);
 
   // Phones and tablets, inline: one finger scrolls the PAGE straight past
   // the diagram instead of getting caught panning it. Exploring (drag and
@@ -199,11 +224,13 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
   const shownNodes = useMemo(() => (touchScroll && viewNodes ? viewNodes.map(n => (n.draggable ? { ...n, draggable: false } : n)) : viewNodes),
     [touchScroll, viewNodes]);
 
-  if (!base) return <LoadingFill t={t} />;
+  // Both branches keep the same canvas element, so its size stays observed.
+  if (!base) return <><div ref={canvasRef} style={CANVAS}><LoadingFill t={t} /></div><div style={{ height: TOOLBAR_HEIGHT }} /></>;
 
   const roomForMiniMap = (size?.width || 0) >= 600 && (size?.height || 0) >= 380;
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+    <>
+    <div ref={canvasRef} style={CANVAS}>
       <ReactFlow
         className={`mb-viz-flow${editable ? ' mb-viz-editing' : ''}${connecting ? ' mb-viz-connecting' : ''}${touchScroll ? ' mb-viz-touchscroll' : ''}`}
         style={{ opacity: shown ? 1 : 0 }}
@@ -221,6 +248,10 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
         onConnectEnd={() => setConnecting(false)}
         onPaneClick={onPaneClick}
         onMoveStart={onMoveStart}
+        onMoveEnd={onMoveEnd}
+        // Lines, then labels, then nodes. Lifting a selected node would also
+        // lift its lines above their own labels.
+        elevateNodesOnSelect={false}
         nodesDraggable={!!editable}
         nodesConnectable={!!editable}
         elementsSelectable
@@ -249,8 +280,6 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
             nodeStrokeWidth={0} maskColor={isDark ? 'rgba(0,0,0,.55)' : 'rgba(238,240,243,.72)'} />
         )}
       </ReactFlow>
-      <DiagramToolbar isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} onFit={fitAll} onReset={reset}
-        onAddNode={editable ? handleAddNode : undefined} animate={!reduced} />
       {partial && !explored && shown && (
         <div className="mb-viz-fade" style={{
           position: 'absolute', zIndex: 4, pointerEvents: 'none',
@@ -276,14 +305,17 @@ function GraphCanvas({ diagram, editable, onDraftChange, config, size, onBounds,
         />
       ) : (
         <DiagramDetailPanel
+          ref={cardRef}
           node={selectedNode}
           accent={selectedFlowStyle?.rule || selectedFlowStyle?.border}
-          compact={(size?.width || 0) < 560}
-          side={detailSide}
+          position={{ width: cardAt?.width ?? 240, maxHeight: '60%', left: cardAt?.left ?? 0, top: cardAt?.top ?? 0, visibility: cardAt ? 'visible' : 'hidden' }}
           onClose={() => setSelectedId(null)}
         />
       )}
     </div>
+    <DiagramToolbar isFullscreen={isFullscreen} onToggleFullscreen={onToggleFullscreen} onFit={fitAll} onReset={reset}
+      onAddNode={editable ? handleAddNode : undefined} animate={!reduced} />
+    </>
   );
 }
 
@@ -295,8 +327,8 @@ export default function GraphDiagram({ diagram, editable = false, onDraftChange,
   const { t, isDark } = useTheme();
   const [isFullscreen, setFullscreen] = useState(false);
   useBackClose(isFullscreen, () => setFullscreen(false)); // Back leaves full screen
-  const frameRef = useRef(null);
-  const size = useElementSize(frameRef);
+  const canvasRef = useRef(null); // the drawing area, without the control strip
+  const size = useElementSize(canvasRef);
   const [bounds, setBounds] = useState(null);
   const onBounds = useCallback((b) => setBounds(prev => (prev && prev.width === b.width && prev.height === b.height ? prev : b)), []);
   const toggleFullscreen = useCallback(() => setFullscreen(f => !f), []);
@@ -309,19 +341,20 @@ export default function GraphDiagram({ diagram, editable = false, onDraftChange,
   }, [isFullscreen]);
 
   const height = bounds && size?.width
-    ? preferredCanvasHeight({ bounds, width: size.width, insets: insetsFor(size.width, false), viewportHeight: window.innerHeight, minZoom: config.minInitialZoom })
+    ? Math.min(maxCanvasHeight(window.innerHeight), TOOLBAR_HEIGHT
+      + preferredCanvasHeight({ bounds, width: size.width, insets: insetsFor(size.width, false), viewportHeight: window.innerHeight, minZoom: config.minInitialZoom }))
     : 340;
 
   // The SAME element switches between inline and fullscreen styling, so the
   // canvas (and the user's view) is never remounted by toggling fullscreen.
   return (
-    <div ref={frameRef} className="mb-viz" data-mb-viz-fullscreen={isFullscreen ? 'true' : undefined}
+    <div className="mb-viz" data-mb-viz-fullscreen={isFullscreen ? 'true' : undefined}
       style={isFullscreen
-        ? { position: 'fixed', inset: 0, zIndex: Z.lightbox, background: isDark ? t.bg : t.surface2, paddingTop: 'env(safe-area-inset-top)' }
-        : { position: 'relative', width: '100%', height, borderRadius: RADIUS.lg, overflow: 'hidden', border: `1px solid ${t.border}`, background: isDark ? t.bg : t.surface2 }}>
+        ? { position: 'fixed', inset: 0, zIndex: Z.lightbox, background: isDark ? t.bg : t.surface2, paddingTop: 'env(safe-area-inset-top)', ...COLUMN }
+        : { position: 'relative', width: '100%', height, borderRadius: RADIUS.lg, overflow: 'hidden', border: `1px solid ${t.border}`, background: isDark ? t.bg : t.surface2, ...COLUMN }}>
       <style>{diagramCss(t, isDark)}</style>
       <ReactFlowProvider>
-        <GraphCanvas diagram={diagram} editable={editable} onDraftChange={onDraftChange} config={config}
+        <GraphCanvas canvasRef={canvasRef} diagram={diagram} editable={editable} onDraftChange={onDraftChange} config={config}
           size={size} onBounds={onBounds} isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} />
       </ReactFlowProvider>
     </div>
