@@ -118,6 +118,9 @@ export const RADIUS = { sm:12, md:16, lg:20, xl:24, xl2:28, pill:999, circle:'50
 // FONT_PX keeps the raw numbers for the rare place that needs arithmetic.
 export const fs = (px) => `calc(${px}px * var(--mb-fs, 1))`;
 export const FONT_PX = { micro:10, xs:11, sm:12, base:13, md:14, lg:16, xl:18, xl2:22, xl3:28, display:40 };
+// The six text sizes the app is moving to, one screen at a time (the note
+// page first). They go through fs(), so the reader's text size still applies.
+export const TYPE = { xs:fs(12), sm:fs(14), md:fs(16), lg:fs(20), xl:fs(28), xxl:fs(40) };
 export const FONT = {
   size: Object.fromEntries(Object.entries(FONT_PX).map(([k, v]) => [k, fs(v)])),
   weight: { regular:400, medium:500, semibold:600, bold:700 },

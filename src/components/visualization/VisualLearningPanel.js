@@ -17,7 +17,7 @@
 // Exceptions (table reads only, never a generation): every mode reads the
 // entry's already-saved rows on mount, so saved diagrams show straight away.
 import { useState, useRef, useEffect, lazy, Suspense, useCallback, useMemo } from 'react';
-import { useTheme, SPACE, RADIUS, FONT, elevation } from '../../lib/theme';
+import { useTheme, SPACE, RADIUS, FONT, TYPE, elevation } from '../../lib/theme';
 import { IconSparkle, IconNetwork, IconEdit, IconRepeat, IconCheck, IconChevronDown, IconMoreVertical } from '../../lib/icons';
 import { VISUALIZATION_TYPES, TYPE_BY_KEY, RENDERER_BY_TYPE } from './rendererRegistry';
 import VisualizationService, { VisualizationServiceError } from '../../services/visualization';
@@ -417,11 +417,11 @@ function VisualLearningPanelContent({ entryId, mode = 'full', notes, collapsible
 
       {!bare && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: collapsed && canCollapse ? 0 : SPACE.lg }}>
-          <div style={{ fontSize: FONT.size.xs, color: t.text3, letterSpacing: .8, fontWeight: FONT.weight.bold,
-            textTransform: 'uppercase', flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ fontSize: TYPE.sm, color: t.text2, fontWeight: FONT.weight.semibold,
+            flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
             <IconNetwork size={15} style={{ color: t.text3, flexShrink: 0 }} /> Visual Learning
             {collapsed && canCollapse && loaded && (
-              <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.semibold, color: t.text2, fontSize: FONT.size.base }}>
+              <span style={{ fontWeight: FONT.weight.medium, color: t.text3 }}>
                 · {currentMeta.label}
               </span>
             )}

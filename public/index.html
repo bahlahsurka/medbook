@@ -261,6 +261,11 @@
       @media (min-width: 768px) {
         .mb-detail-card { padding: 26px 28px; }
       }
+      /* The notes are what this page is for: they get the most text width on
+         phones and the most room on big screens. */
+      .mb-detail-card.mb-e-notes { padding: 16px; }
+      @media (min-width: 768px) { .mb-detail-card.mb-e-notes { padding: 24px; } }
+      @media (min-width: 1024px) { .mb-detail-card.mb-e-notes { padding: 32px; } }
       /* Key Points sits in the entry page's side column (280-480px wide):
          slimmer side padding there keeps its text column comfortable. */
       @media (min-width: 768px) and (max-width: 1023px) {
@@ -268,6 +273,13 @@
       }
       @media (min-width: 1024px) {
         .mb-detail-card.mb-kp-card { padding: 24px 22px; }
+      }
+
+      /* The entry toolbar (DetailView.js ActionButton): one strip of icons. */
+      .mb-e-tool { color: var(--mb-tool); background: transparent; }
+      .mb-e-tool:active:not(:disabled) { color: var(--mb-tool-hover); background: var(--mb-tool-bg); }
+      @media (hover: hover) {
+        .mb-e-tool:hover:not(:disabled) { color: var(--mb-tool-hover); background: var(--mb-tool-bg); }
       }
 
       /* Key Points section headings (KeyPointsContent.js): quiet hover. */

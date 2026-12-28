@@ -12,7 +12,7 @@
 // `keyPoints` key) and must be the one place that merges a write to either
 // without clobbering the other (see DetailView.js's own comment on this).
 import { useState } from 'react';
-import { useTheme, SPACE, RADIUS, FONT, elevation, MOTION, fs } from '../lib/theme';
+import { useTheme, SPACE, RADIUS, FONT, TYPE, elevation, MOTION } from '../lib/theme';
 import { IconBrainSpark, IconChevronRight } from '../lib/icons';
 import KeyPointsContent from './KeyPointsContent';
 
@@ -49,16 +49,16 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
           onClick={() => hasContent && setCollapsed(c => !c)}
           aria-expanded={hasContent ? !collapsed : undefined}
           disabled={!hasContent}
-          style={{ fontSize: FONT.size.micro, color: t.text4, letterSpacing: .8, fontWeight: FONT.weight.semibold,
-            textTransform: 'uppercase', flex: 1, display: 'flex', alignItems: 'center', gap: 7, minHeight: 32,
+          style={{ fontSize: TYPE.sm, color: t.text2, fontWeight: FONT.weight.semibold,
+            flex: 1, display: 'flex', alignItems: 'center', gap: 7, minHeight: 32,
             background: 'none', border: 'none', padding: 0, fontFamily: 'Inter,sans-serif', textAlign: 'left',
             cursor: hasContent ? 'pointer' : 'default', userSelect: 'none' }}>
-          <IconBrainSpark size={13} style={{ color: t.text4, flexShrink: 0 }} /> Key Points
+          <IconBrainSpark size={14} style={{ color: t.text4, flexShrink: 0 }} /> Key Points
           {hasContent && collapsed && (
-            <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.medium }}>· {bullets.length}</span>
+            <span style={{ color: t.text3, fontWeight: FONT.weight.medium }}>· {bullets.length}</span>
           )}
           {hasContent && collapsed && redFlags > 0 && (
-            <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: FONT.weight.semibold, color: t.danger,
+            <span style={{ fontWeight: FONT.weight.semibold, color: t.danger,
               display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: t.danger }} />
               {redFlags} red flag{redFlags !== 1 ? 's' : ''}
@@ -70,13 +70,13 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
           )}
         </button>
         {isStale && !collapsed && (
-          <span style={{ fontSize: FONT.size.micro, color: t.warn, background: t.warnBg, border: `1px solid ${t.warnBorder}`,
+          <span style={{ fontSize: TYPE.xs, color: t.warn, background: t.warnBg, border: `1px solid ${t.warnBorder}`,
             borderRadius: RADIUS.sm, padding: '2px 8px', fontWeight: FONT.weight.semibold }}>
             Review changed since this was generated
           </span>
         )}
         <button className="mb-detailbtn" onClick={onGenerate} disabled={busy} style={{
-          fontSize: FONT.size.base, fontWeight: FONT.weight.semibold, fontFamily: 'Inter,sans-serif',
+          fontSize: TYPE.sm, fontWeight: FONT.weight.semibold, fontFamily: 'Inter,sans-serif',
           background: busy ? t.surface3 : t.navActiveBg, border: `1px solid ${busy ? t.border : t.navActiveBorder}`,
           color: busy ? t.text4 : t.navActiveText, borderRadius: RADIUS.md, padding: '0 16px', height: 38, boxSizing: 'border-box',
           cursor: busy ? 'default' : 'pointer', display: 'flex', alignItems: 'center', gap: 6,
@@ -95,9 +95,9 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
         <div>
           {error && (
             <div style={{ background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, borderRadius: RADIUS.md,
-              padding: '10px 14px', fontSize: fs(12.5), color: t.danger, marginBottom: SPACE.md }}>
+              padding: '10px 14px', fontSize: TYPE.sm, color: t.danger, marginBottom: SPACE.md }}>
               {error}
-              <div style={{ marginTop: 6, fontSize: FONT.size.xs }}>Your Review and any existing Key Points are untouched. You can retry.</div>
+              <div style={{ marginTop: 6, fontSize: TYPE.xs }}>Your Review and any existing Key Points are untouched. You can retry.</div>
             </div>
           )}
 
@@ -106,7 +106,7 @@ export default function KeyPointsPanel({ keyPoints, isStale, busy, error, onGene
               <KeyPointsContent sections={keyPoints.sections} idPrefix="mb-kp-entry" />
             </>
           ) : !busy && !error && (
-            <div style={{ fontSize: fs(12.5), color: t.text4, lineHeight: 1.6 }}>
+            <div style={{ fontSize: TYPE.sm, color: t.text4, lineHeight: 1.6 }}>
               Click <strong>Generate</strong> for a concise, exam-oriented summary of this entry — key findings, mechanisms,
               investigations, treatments, and any red flags, organized under short headings.
             </div>

@@ -25,7 +25,7 @@ import SystemIcon, { SYSTEM_ICON_CSS } from './systemHeader/SystemIcon';
 import useAmbientRunning, { useScrolling } from './systemHeader/useAmbientRunning';
 import EditCoverSheet, { coverModeOf } from './systemHeader/EditCoverSheet';
 import { SYSTEM_BLURBS } from '../lib/systemContent';
-import RichRuns from '../lib/RichRuns';
+import { splitRich } from '../lib/highlights';
 import FilterChips from './FilterChips';
 import ClearInputButton from './ClearInputButton';
 import NearImage from './NearImage';
@@ -279,7 +279,8 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
       aria-label={`${entry.title}${isDue ? ', due for review' : ''}${entry.pinned ? ', pinned' : ''}`}
       className={`mb-sh-card${isSelected ? ' mb-sh-card--sel' : ''}${pressed ? ' mb-sh-card--pressed' : ''}`}
       style={{ '--mb-i': Math.min(index, STAGGER_MAX),
-        padding: isMobile ? 12 : '12px 16px', gap: isMobile ? 12 : 16 }}
+        // Rows with and without a photo are the same height.
+        padding: isMobile ? 12 : '12px 16px', gap: isMobile ? 12 : 16, minHeight: Math.round(thumbW * 0.75) + 24 }}
       onClick={handleClick} onKeyDown={onKeyDown}
       onContextMenu={e=>{e.preventDefault();fired.current=true;onStartBulk(entry.id);}}
       onMouseDown={()=>setPressed(true)} onMouseUp={()=>setPressed(false)} onMouseLeave={()=>setPressed(false)}
@@ -309,9 +310,9 @@ const EntryCard = React.memo(function EntryCard({ t, entry, color, isDark, index
         </div>
         {entry.notes && (
           <div className="mb-sh-notes" style={{ color:t.text3 }}>
-            {/* Strips/renders the rich-paste markers (bold, italic, size —
-                see lib/RichRuns.js) left in the raw text. */}
-            <RichRuns text={entry.notes} />
+            {/* Plain words only: a note that opens with a heading or bold
+                text must not make its row louder or taller than the rest. */}
+            {splitRich(entry.notes.slice(0, 400)).map(r => r.t).join('').replace(/\s+/g, ' ').trim()}
           </div>
         )}
       </div>

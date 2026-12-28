@@ -66,7 +66,7 @@ export default function KeyPointsContent({ sections, compact = false, idPrefix =
   const { t, isDark } = useTheme();
   const [closed, setClosed] = useState(() => new Set());
   const showHighYield = highYieldIsSelective(sections);
-  const bodySize = fs(compact ? 13 : 13.5);
+  const bodySize = fs(compact ? 13 : 14);
   const toggle = (i) => setClosed(prev => {
     const next = new Set(prev);
     if (next.has(i)) next.delete(i); else next.add(i);
@@ -94,7 +94,7 @@ export default function KeyPointsContent({ sections, compact = false, idPrefix =
                 cursor: 'pointer', fontFamily: 'Inter,sans-serif', textAlign: 'left' }}>
               <span aria-hidden style={{ width: 3, alignSelf: 'stretch', minHeight: 14, maxHeight: 18, margin: 'auto 0',
                 borderRadius: 2, background: accent, flexShrink: 0 }} />
-              <span style={{ flex: 1, minWidth: 0, fontSize: fs(compact ? 13 : 13.5), fontWeight: FONT.weight.semibold,
+              <span style={{ flex: 1, minWidth: 0, fontSize: fs(compact ? 13 : 14), fontWeight: FONT.weight.semibold,
                 color: accent, lineHeight: 1.35, letterSpacing: 0.1, overflowWrap: 'anywhere' }}>
                 {heading}
               </span>
@@ -133,7 +133,7 @@ export default function KeyPointsContent({ sections, compact = false, idPrefix =
                         fontWeight: FONT.weight.regular,
                         overflowWrap: 'break-word', hyphens: 'manual' }}>
                         {redLabel ? (
-                          <span style={{ fontSize: fs(compact ? 10.5 : 11), fontWeight: FONT.weight.semibold, color: t.danger,
+                          <span style={{ fontSize: fs(compact ? 10.5 : 12), fontWeight: FONT.weight.semibold, color: t.danger,
                             letterSpacing: 0.4, textTransform: 'uppercase', marginRight: 7, whiteSpace: 'nowrap' }}>Red flag</span>
                         ) : marked && <span className="mb-sr-only">{`${marker.label}: `}</span>}
                         <BulletText text={b.text} strong={t.text} />
