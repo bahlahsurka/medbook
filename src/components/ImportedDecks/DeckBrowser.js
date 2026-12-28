@@ -580,14 +580,6 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
       {isOpen && (
         <div className="mb-deck-children" style={{ marginTop: 6, position: 'relative',
           display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {/* Subtle vertical guide connecting this deck to its subdecks —
-              a folder-like hierarchy cue instead of indentation alone, so
-              the relationship reads at a glance without any extra chrome.
-              It runs 8px left of where the subdeck rows' content starts
-              (their 10px padding + indent), so it never crosses a button. */}
-          <div aria-hidden className="mb-deck-guide" style={{ position: 'absolute', left: `calc(var(--mb-deck-indent) * ${Math.min(depth + 1, MAX_INDENT_DEPTH)} + 2px)`, top: 0, bottom: 8, zIndex: 1,
-            width: 1, background: t.border }} />
-
           {!hasKidsLoaded && (
             <div style={{ marginLeft: `calc(var(--mb-deck-indent) * ${Math.min(depth + 1, MAX_INDENT_DEPTH)})`,
               fontSize: fs(12), color: t.text4, padding: '6px 0' }}>
