@@ -34,11 +34,12 @@ export function EdgeLabelPill({ x, y, label, labelStyle, dimmed, width }) {
         pointerEvents: 'none', width, maxWidth: 170, boxSizing: 'border-box', textAlign: 'center',
         fontFamily: 'Inter,sans-serif', fontSize: labelStyle?.fontSize || 11, fontWeight: labelStyle?.fontWeight || 600,
         color: labelStyle?.fill || 'var(--mb-viz-label-fg)', lineHeight: 1.3,
-        background: 'var(--mb-viz-label-bg)', border: '1px solid var(--mb-viz-label-border)',
-        borderRadius: 6, padding: '2px 6px', opacity: dimmed ? 0.25 : 1, transition: 'opacity 160ms ease',
+        // Faded: the words fade but the backing stays solid, so the line under it never shows through.
+        background: dimmed ? 'var(--mb-viz-canvas)' : 'var(--mb-viz-label-bg)',
+        border: `1px solid ${dimmed ? 'transparent' : 'var(--mb-viz-label-border)'}`, borderRadius: 6, padding: '2px 6px',
         overflowWrap: 'anywhere',
       }}>
-        {label}
+        <span style={{ opacity: dimmed ? 0.3 : 1, transition: 'opacity 160ms ease' }}>{label}</span>
       </div>
     </EdgeLabelRenderer>
   );

@@ -14,6 +14,7 @@ export function diagramCss(t, isDark) {
     --mb-viz-label-bg: ${t.surface};
     --mb-viz-label-border: ${t.border};
     --mb-viz-label-fg: ${t.text3};
+    --mb-viz-canvas: ${isDark ? t.bg : t.surface2};
   }
   .mb-viz .react-flow__pane { cursor: grab; }
   .mb-viz .react-flow__pane.dragging { cursor: grabbing; }

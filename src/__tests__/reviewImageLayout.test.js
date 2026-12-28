@@ -1,4 +1,4 @@
-import { planReviewLayout, arrangeGallery, LAYOUT } from '../lib/reviewImageLayout';
+import { planReviewLayout, planImagesUnderCard, imagesBelongUnderCard, arrangeGallery, LAYOUT } from '../lib/reviewImageLayout';
 
 const VH = 900; // maxH = 702
 const plan = (dims, containerWidth, hasKeyPoints = false) =>
@@ -99,5 +99,41 @@ describe('arrangeGallery', () => {
   test('does not pair when the cells would be too narrow', () => {
     const g = arrangeGallery([{ w: 400, h: 600 }, { w: 400, h: 600 }], 280, 700);
     expect(g.rows.map(r => r.items.length)).toEqual([1, 1]);
+  });
+});
+
+describe('images under a short card', () => {
+  const under = (dims, containerWidth) => {
+    const input = { dims, count: dims.length, containerWidth, viewportHeight: VH, hasKeyPoints: true };
+    const base = planReviewLayout(input);
+    return { base, left: planImagesUnderCard(base, input) };
+  };
+
+  test('only when the card leaves a real gap, and back once it is the taller one', () => {
+    expect(imagesBelongUnderCard(500, 1100, false)).toBe(true);
+    expect(imagesBelongUnderCard(500, 520, false)).toBe(false);
+    expect(imagesBelongUnderCard(500, 520, true)).toBe(true); // stays: no flicker
+    expect(imagesBelongUnderCard(900, 500, true)).toBe(false);
+    expect(imagesBelongUnderCard(0, 500, false)).toBe(false); // not measured yet
+  });
+
+  test.each([1165, 1480, 1000, 760])('fits %ipx and never narrows the card or widens Key Points', (W) => {
+    [[{ w: 660, h: 700 }], [{ w: 1600, h: 900 }], [{ w: 300, h: 400 }, { w: 300, h: 400 }], [null]].forEach(d => {
+      const { base, left } = under(d, W);
+      expect(left.mode).toBe('left');
+      expect(left.totalWidth).toBeLessThanOrEqual(W);
+      expect(left.textWidth).toBeGreaterThanOrEqual(base.textWidth);
+      expect(left.sideWidth).toBeLessThanOrEqual(base.sideWidth);
+      items(left).forEach(it => {
+        expect(it.width).toBeLessThanOrEqual(left.textWidth);
+        if (d[it.index]) expect(it.width).toBeLessThanOrEqual(d[it.index].w);
+      });
+    });
+  });
+
+  test('one-column and no-Key-Points layouts are left alone', () => {
+    const input = { dims: [{ w: 2400, h: 900 }], count: 1, containerWidth: 600, viewportHeight: VH, hasKeyPoints: true };
+    const stacked = planReviewLayout(input);
+    expect(planImagesUnderCard(stacked, input)).toBe(stacked);
   });
 });

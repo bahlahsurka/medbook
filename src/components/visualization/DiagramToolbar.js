@@ -1,6 +1,7 @@
 // components/visualization/DiagramToolbar.js
 //
-// One floating control group shared by every graph diagram (and, via
+// One control strip, docked under the canvas so it never covers the diagram,
+// shared by every graph diagram (and, via
 // `toolbarButtonStyle`, the header controls of Comparison Map / Visual
 // Summary), so all six types share the same controls and touch sizes.
 // Must render inside a <ReactFlowProvider>.
@@ -33,17 +34,20 @@ export function toolbarGroupStyle(t) {
 
 const Divider = ({ t }) => <span aria-hidden style={{ width: 1, alignSelf: 'stretch', margin: '6px 2px', background: t.border }} />;
 
+/** Height of the docked strip (plus the iPhone home indicator in fullscreen). */
+export const TOOLBAR_HEIGHT = 52;
+
 export default function DiagramToolbar({ isFullscreen, onToggleFullscreen, onFit, onReset, onAddNode, animate = true }) {
   const { t } = useTheme();
   const { zoomIn, zoomOut } = useReactFlow();
   const d = animate ? 160 : 0;
+  const group = { ...toolbarGroupStyle(t), border: 'none', boxShadow: 'none' };
   return (
-    // Floating at the bottom centre, clear of the diagram's top (where it
-    // starts) and above the iPhone home indicator in fullscreen.
-    <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', zIndex: 5,
-      bottom: isFullscreen ? 'calc(14px + env(safe-area-inset-bottom))' : 12,
-      display: 'flex', gap: 6, flexWrap: 'nowrap', maxWidth: 'calc(100% - 24px)' }}>
-      <div style={toolbarGroupStyle(t)}>
+    <div style={{ flexShrink: 0, boxSizing: 'content-box', height: TOOLBAR_HEIGHT,
+      paddingBottom: isFullscreen ? 'env(safe-area-inset-bottom)' : 0,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+      background: t.surface, borderTop: `1px solid ${t.border}` }}>
+      <div style={group}>
         <button className="mb-viz-btn" style={toolbarButtonStyle(t)} onClick={() => zoomOut({ duration: d })} title="Zoom out" aria-label="Zoom out">−</button>
         <button className="mb-viz-btn" style={toolbarButtonStyle(t)} onClick={() => zoomIn({ duration: d })} title="Zoom in" aria-label="Zoom in">+</button>
         <Divider t={t} />
@@ -56,7 +60,7 @@ export default function DiagramToolbar({ isFullscreen, onToggleFullscreen, onFit
         </button>
       </div>
       {onAddNode && (
-        <div style={toolbarGroupStyle(t)}>
+        <div style={group}>
           <button className="mb-viz-btn" style={toolbarButtonStyle(t, { active: true })} onClick={onAddNode} title="Add a new node">+ Add node</button>
         </div>
       )}

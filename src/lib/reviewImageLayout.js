@@ -7,7 +7,10 @@
 //               the images (never wider than they need, never upscaled);
 //   - 'below'   images would have to shrink below MIN_SCALE of their real
 //               size beside the text, so they go full width under it;
-//   - 'stacked' narrow content area: one readable column.
+//   - 'stacked' narrow content area: one readable column;
+//   - 'left'    the card is shorter than the Key Points beside it, so the
+//               images go straight under the card instead of leaving a gap
+//               there (planImagesUnderCard, chosen from measured heights).
 // and lays the images out as an adaptive gallery: wide images get a row of
 // their own, portrait/square images pair up at a shared height. Every image
 // keeps its aspect ratio and is shown at most at its real size.
@@ -25,6 +28,7 @@ export const LAYOUT = {
   minScale: 0.7,      // images beside the text must keep >= 70% of real size
   imgGap: 12,         // gap between images in the gallery
   maxHeightRatio: 0.78, // tallest an image may be, as a share of the viewport
+  leftGap: 48,        // empty space under the card worth moving the images into
   pairMinCell: 150,   // a paired image cell must be at least this wide
 };
 
@@ -137,4 +141,32 @@ export function planReviewLayout({ dims, count, containerWidth, viewportHeight, 
     textWidth = Math.min(L.textMax, W);
   }
   return { mode: 'below', textWidth, sideWidth, galleryWidth: W, gallery, totalWidth: W };
+}
+
+/**
+ * Does the card leave a gap beside taller Key Points? The images move under
+ * it when that gap is real, and move back only once the card is the taller
+ * one (its text grew, or Key Points were collapsed), so they never flicker.
+ */
+export function imagesBelongUnderCard(cardHeight, keyPointsHeight, isUnder) {
+  if (!cardHeight || !keyPointsHeight) return false;
+  return keyPointsHeight - cardHeight > (isUnder ? 0 : LAYOUT.leftGap);
+}
+
+/**
+ * The 'left' layout: card with the images right under it, Key Points alone on
+ * the right. The left column is only ever as wide or wider than in `base`, and
+ * Key Points as narrow or narrower, so switching can't undo its own reason.
+ */
+export function planImagesUnderCard(base, { dims, count, containerWidth, viewportHeight }) {
+  if (!base || !base.sideWidth) return base;
+  const L = LAYOUT;
+  const W = Math.floor(containerWidth);
+  const maxH = Math.max(240, Math.floor((viewportHeight || 800) * L.maxHeightRatio));
+  const d = normDims(dims, count);
+  const sideWidth = Math.min(base.sideWidth, Math.floor(clamp(W * 0.3, L.kpBelowMin, L.kpBelowMax)));
+  const natural = arrangeGallery(d, Number.MAX_SAFE_INTEGER, maxH).naturalWidth;
+  const textWidth = Math.floor(Math.min(W - L.gap - sideWidth, Math.max(L.textMax, natural)));
+  return { mode: 'left', textWidth, sideWidth, galleryWidth: textWidth,
+    gallery: arrangeGallery(d, textWidth, maxH), totalWidth: textWidth + L.gap + sideWidth };
 }
