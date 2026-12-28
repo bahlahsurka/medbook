@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useCallback, useEffect, memo } from 'react';
+import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, memo } from 'react';
 import { useLightboxKeys } from '../lib/useLightboxKeys';
 import PillSlider from './PillSlider';
 import { createPortal } from 'react-dom';
@@ -39,7 +39,7 @@ import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
 import useImageDims, { preloadImageDims } from '../lib/useImageDims';
 import { useElementWidth, useViewportHeight } from '../lib/useElementSize';
-import { planReviewLayout, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
+import { planReviewLayout, planImagesUnderCard, imagesBelongUnderCard, LAYOUT as IMG_LAYOUT } from '../lib/reviewImageLayout';
 import { useBackClose } from '../lib/backStack';
 import { imageSrc } from '../lib/imageUrl';
 
@@ -719,6 +719,19 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   const [contentEl, setContentEl] = useState(null);
   const contentWidth = useElementWidth(contentEl);
   const viewportHeight = useViewportHeight();
+  // Images go under the card when it's shorter than the Key Points beside it.
+  const [cardColEl, setCardColEl] = useState(null);
+  const [keyPointsColEl, setKeyPointsColEl] = useState(null);
+  const [imagesUnder, setImagesUnder] = useState(false);
+  useLayoutEffect(() => {
+    if (!cardColEl || !keyPointsColEl) { setImagesUnder(false); return undefined; }
+    const read = () => setImagesUnder(was => imagesBelongUnderCard(cardColEl.offsetHeight, keyPointsColEl.offsetHeight, was));
+    read(); // before first paint, so the gap never flashes
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(cardColEl); ro.observe(keyPointsColEl);
+    return () => ro.disconnect();
+  }, [cardColEl, keyPointsColEl]);
   // Measure the current and next couple of cards' images ahead of time, so
   // the layout is already right the moment an answer is revealed.
   useEffect(() => {
@@ -1612,28 +1625,37 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
 
   // Revealed card with images: plan the image-aware layout (null otherwise,
   // which keeps the existing card / card + Key Points layout).
-  const plan = flipped && cardHasImages && contentWidth > 0
-    ? planReviewLayout({ dims: imageDims, count: cardImages.length, containerWidth: contentWidth,
-        viewportHeight, hasKeyPoints: cardHasKeyPoints })
-    : null;
+  const planInput = { dims: imageDims, count: cardImages.length, containerWidth: contentWidth,
+    viewportHeight, hasKeyPoints: cardHasKeyPoints };
+  const basePlan = flipped && cardHasImages && contentWidth > 0 ? planReviewLayout(planInput) : null;
+  const plan = basePlan && imagesUnder && cardHasKeyPoints ? planImagesUnderCard(basePlan, planInput) : basePlan;
+  // Side by side, one column holds the images and the other a lone block that
+  // spans both rows; the second row takes up any extra height.
+  const besideKeyPoints = !!plan?.sideWidth && cardHasKeyPoints;
   const G = IMG_LAYOUT.gap;
   const planGrid = !plan ? null
     : plan.mode === 'stacked'
       ? { display:'grid', gridTemplateColumns:'minmax(0,1fr)', rowGap:20, columnGap:0 }
       : plan.sideWidth
         ? { display:'grid', gridTemplateColumns:`minmax(0, ${plan.textWidth}px) ${plan.sideWidth}px`,
-            columnGap:G, rowGap:24, justifyContent:'center', alignItems:'start' }
+            columnGap:G, rowGap:24, justifyContent:'center', alignItems:'start',
+            ...(besideKeyPoints && plan.mode !== 'below' ? { gridTemplateRows:'auto 1fr' } : null) }
         : { display:'grid', gridTemplateColumns:'minmax(0,1fr)', rowGap:24, columnGap:0, alignItems:'start' };
   const planCardCol = !plan ? null
     : plan.mode === 'below' && !plan.sideWidth
       ? { minWidth:0, maxWidth:plan.textWidth, width:'100%', margin:'0 auto' }
-      : { minWidth:0 };
+      : { minWidth:0, ...(besideKeyPoints && plan.mode === 'side' ? { gridColumn:1, gridRow:'1 / span 2' } : null) };
+  const keyPointsPlace = besideKeyPoints ? { gridColumn:2, gridRow: plan.mode === 'left' ? '1 / span 2' : 1 } : null;
+  const galleryPlace = !plan ? null
+    : plan.mode === 'left' ? { gridColumn:1, gridRow:2 }
+      : plan.mode === 'side' ? { gridColumn:2, gridRow: besideKeyPoints ? 2 : 1 }
+        : { gridColumn:'1 / -1' };
   const keyPointsEl = cardHasKeyPoints
     ? <ReviewKeyPoints sections={cardAiSections} keyPoints={cardKeyPoints} isStale={cardKeyPointsStale} />
     : null;
   const galleryEl = plan
     ? <ReviewImageGallery rt={rt} images={cardImages} rows={plan.gallery.rows} onImageClick={setLightboxIdx}
-        centered={plan.mode !== 'side'} />
+        centered={plan.mode === 'below' || plan.mode === 'stacked'} />
     : null;
   // Review controls — shared by the app's top bar (normal) and the slim
   // strip shown in fullscreen, where they're larger. Edit only appears once
@@ -1825,7 +1847,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             edge to edge with nothing beside it. */}
         <div ref={setContentEl} className={`mb-rq-content${showSide && !plan ? ' has-side' : ''}`}
           style={{ paddingTop:SPACE.lg, paddingBottom:SPACE.md, ...(planGrid || {}) }}>
-          <div className="mb-rq-card-col" style={plan ? planCardCol : (showSide ? undefined : { maxWidth:760, margin:'0 auto', width:'100%' })}>
+          <div ref={setCardColEl} className="mb-rq-card-col" style={plan ? planCardCol : (showSide ? undefined : { maxWidth:760, margin:'0 auto', width:'100%' })}>
 
             {/* Card — an index card: a quiet raised surface with the
                 system's colour as a tab on its top edge (the same tab as the
@@ -1892,20 +1914,15 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
               hasKeyPoints={cardHasKeyPoints} onImageClick={setLightboxIdx} />
           )}
 
-          {/* Image-aware layout: Key Points sit above the images in the
-              right column ('side'); in 'below' mode Key Points keep the
-              right column and the images take the full width under both;
-              'stacked' is one column: card, Key Points, images. */}
-          {plan && plan.mode === 'side' && (
-            <div key={idx} className="mb-rise" style={{ minWidth:0, display:'flex', flexDirection:'column', gap:24, '--d':'120ms' }}>
-              {keyPointsEl}
-              {galleryEl}
-            </div>
+          {/* Image-aware layout. 'side': Key Points above the images in the
+              right column. 'left': images under a card that's shorter than
+              its Key Points. 'below': images full width under both.
+              'stacked': one column, in this order. */}
+          {plan && keyPointsEl && (
+            <div key={`kp-${idx}`} ref={setKeyPointsColEl} className="mb-rise" style={{ minWidth:0, '--d':'120ms', ...keyPointsPlace }}>{keyPointsEl}</div>
           )}
-          {plan && plan.mode === 'below' && keyPointsEl && <div className="mb-rq-fade" style={{ minWidth:0 }}>{keyPointsEl}</div>}
-          {plan && plan.mode === 'stacked' && keyPointsEl}
-          {plan && plan.mode !== 'side' && (
-            <div key={idx} className="mb-rise" style={{ gridColumn:'1 / -1', minWidth:0, '--d':'160ms' }}>{galleryEl}</div>
+          {plan && (
+            <div key={`img-${idx}`} className="mb-rise" style={{ minWidth:0, '--d':'160ms', ...galleryPlace }}>{galleryEl}</div>
           )}
         </div>
 
