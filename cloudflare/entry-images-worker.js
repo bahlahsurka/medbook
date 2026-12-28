@@ -5,8 +5,9 @@
 //
 // Reading: only one exact image at a time. The full address
 // (<user id>/<random file name>) has to be known, as it does in Supabase
-// today. There is no way to list files, and imported deck media, which sits
-// one folder deeper in the same bucket, is never served.
+// today. There is no way to list files. Imported deck images, which sit one
+// folder deeper (<user id>/<deck id>/<hash>), are sent only to the signed-in
+// person they belong to.
 //
 // Saving (POST /, the image itself as the body): signed-in users only. Supabase
 // says who the session belongs to, and that alone decides the folder. The name
@@ -16,6 +17,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const FOREVER = 'public, max-age=31536000, immutable'; // file names are never reused
 const USER = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const IMAGE = new RegExp(`^/(${USER}/[A-Za-z0-9_-][A-Za-z0-9._-]*)$`);
+const DECK_IMAGE = new RegExp(`^/((${USER})/${USER}/[0-9a-f]{64})$`);
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
 const text = (body, status) => new Response(body, { status, headers: CORS });
@@ -41,6 +43,35 @@ async function signedInUser(request, env) {
   return new RegExp(`^${USER}$`).test(id) ? id : null;
 }
 
+// Asking Supabase about every image would be slow, so an answer is kept for 5 minutes.
+const known = new Map();
+async function rememberedUser(request, env) {
+  const token = request.headers.get('Authorization');
+  const hit = known.get(token);
+  if (hit && hit.until > Date.now()) return hit.id;
+  const id = await signedInUser(request, env);
+  if (known.size > 500) known.clear();
+  if (id) known.set(token, { id, until: Date.now() + 5 * 60 * 1000 });
+  return id;
+}
+
+async function deckImage(request, env, key, owner) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'authorization, apikey', 'Access-Control-Max-Age': '86400' } });
+  if (request.method !== 'GET') return text('Not allowed', 405);
+  if (await rememberedUser(request, env) !== owner) return text('Not found', 404);
+  const file = await env.MEDIA.get(key);
+  if (!file || !/^image\//.test(file.httpMetadata?.contentType)) return text('Not found', 404);
+  return new Response(file.body, { headers: {
+    'Content-Type': file.httpMetadata.contentType,
+    'Content-Length': String(file.size),
+    'Cache-Control': 'private, no-store', // the app keeps its own copy
+    'Access-Control-Allow-Origin': '*',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'X-Content-Type-Options': 'nosniff',
+    'X-Robots-Tag': 'noindex',
+  } });
+}
+
 async function save(request, env, origin) {
   const size = Number(request.headers.get('Content-Length'));
   if (size > MAX_BYTES) return json({ error: 'This image is too large. The limit is 10 MB' }, 413);
@@ -62,7 +93,7 @@ async function status(request, env) {
   if (!env.MEDIA) return text('MedBook images: the R2 bucket is not connected yet (binding MEDIA)', 200);
   const start = Date.now();
   await env.MEDIA.head('speed-check');
-  return text(`MedBook images: ready (version 2). Storage answered in ${Date.now() - start} ms from ${request.cf?.colo || 'here'}`, 200);
+  return text(`MedBook images: ready (version 3). Storage answered in ${Date.now() - start} ms from ${request.cf?.colo || 'here'}`, 200);
 }
 
 export default {
@@ -73,6 +104,8 @@ export default {
       if (request.method === 'POST') return save(request, env, origin).catch(() => json({ error: 'The image could not be saved. Try again' }, 502));
       if (request.method === 'GET') return status(request, env);
     }
+    const deck = DECK_IMAGE.exec(pathname);
+    if (deck) return deckImage(request, env, deck[1], deck[2]).catch(() => text('Not found', 404));
     if (request.method !== 'GET' && request.method !== 'HEAD') return text('Not allowed', 405);
     const key = IMAGE.exec(pathname)?.[1];
     const file = key && await env.MEDIA[request.method === 'HEAD' ? 'head' : 'get'](key);

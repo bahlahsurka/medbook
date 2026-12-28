@@ -61,6 +61,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme, fs, Z, RADIUS, FONT } from '../../lib/theme';
 import * as api from '../../lib/importedDecks/api';
+import { useCardContent } from '../../lib/importedDecks/cardContent';
 import * as favoritesApi from '../../lib/importedDecks/favorites';
 import * as ownCardsApi from '../../lib/ownCards/api';
 import { renderOwnCardText } from '../../lib/ownCards/cardText';
@@ -74,7 +75,7 @@ import { useReviewKeyboard } from '../../lib/useReviewKeyboard';
 import { FLAGS, FLAG_COLORS, FLAG_NAMES } from '../../lib/importedDecks/flags';
 import { IconChevronLeft, IconPause, IconX, IconMaximize, IconMinimize, IconSearch, IconStar, IconPlay } from '../../lib/icons';
 import RatingStrip from '../RatingStrip';
-import CardRenderer, { cardMediaFilenames, cardSideImages } from './CardRenderer';
+import CardRenderer, { cardSideImages } from './CardRenderer';
 import { deckKeyFor, newSessionId, loadSession, saveSession, clearSession } from '../../lib/importedDecks/studySessionStore';
 import { enqueueRating, newRatingId, flushNow, getPendingRating, dropPendingRating, subscribeSynced, mergeOutboxIntoRows } from '../../lib/ratingOutbox';
 import { useBackClose } from '../../lib/backStack';
@@ -105,7 +106,6 @@ export default function StudySession({ deck, userId, onExit }) {
   const [idx, setIdx] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [resolvedMedia, setResolvedMedia] = useState({});
   const [err, setErr] = useState('');
 
   // Batch 4 — favorite state for the WHOLE session, loaded once as a Set
@@ -396,45 +396,13 @@ export default function StudySession({ deck, userId, onExit }) {
 
   const card = queue?.[idx];
 
-  // Note + model for the current card — never the whole deck's, one card
-  // at a time. Async because the real path is a fetch (api.getNoteAndModel),
-  // not a synchronous mock lookup.
-  const [noteModel, setNoteModel] = useState({ note: null, model: null });
-  useEffect(() => {
-    // My Cards cards are plain question/answer text, not an Anki note+
-    // model — nothing to fetch here. note/model stay permanently null for
-    // an own-cards session, which also makes the media-resolve effect
-    // below a no-op for free (it only runs once note+model are both set).
-    if (!card || deck.isOwnCards) { setNoteModel({ note: null, model: null }); return; }
-    let cancelled = false;
-    api.getNoteAndModel(card.note_id)
-      .then(nm => { if (!cancelled) setNoteModel(nm); })
-      .catch(e => { if (!cancelled) { setErr(e.message || 'Could not load card content'); setNoteModel({ note: null, model: null }); } });
-    return () => { cancelled = true; };
-  }, [card, deck.isOwnCards]);
-  const { note, model } = noteModel;
-
-  // Resolve this card's media before rendering — never the whole deck's.
-  //
-  // Scoped by the CARD's own deck_id, not the static `deck` prop — the
-  // media-resolve endpoint walks up from whatever id it's given to that
-  // card's real root deck (api/imported-media-resolve.mjs's own comment),
-  // so either id reaches the same root in a normal single-deck session.
-  // Study Favorites is exactly the case where they can differ: its cards
-  // can come from entirely different decks, and the static `deck` prop
-  // there is a virtual favorites placeholder with no real row at all — the
-  // endpoint would 403 on it immediately. card.deck_id is always a real
-  // deck this specific card actually belongs to, regardless of which
-  // session pulled it in.
-  useEffect(() => {
-    if (!card || !note || !model) return;
-    let cancelled = false;
-    const filenames = cardMediaFilenames({ card, note, model });
-    if (!filenames.length) { setResolvedMedia({}); return; }
-    api.resolveMedia(card.deck_id || deck.id, filenames).then(map => { if (!cancelled) setResolvedMedia(map); })
-      .catch(() => { if (!cancelled) setResolvedMedia({}); });
-    return () => { cancelled = true; };
-  }, [card, note, model, deck.id]);
+  // Note, model and images for the current card, with the next few made ready
+  // in the background, never the whole deck's (lib/importedDecks/cardContent.js).
+  // My Cards cards are plain question/answer text: nothing to load.
+  const { note, model, media } = useCardContent(deck.isOwnCards ? null : card, {
+    next: queue?.slice(idx + 1, idx + 5),
+    onError: e => setErr(e.message || 'Could not load card content'),
+  });
 
   const intervals = useMemo(() => card ? scheduler.previewIntervals(card) : null, [card, scheduler]);
 
@@ -444,8 +412,8 @@ export default function StudySession({ deck, userId, onExit }) {
   // "whichever image was tapped" — the sandboxed iframe has no channel to
   // tell the parent that.
   const sideImages = useMemo(
-    () => (card && note && model) ? cardSideImages({ card, note, model, resolvedMedia, revealed }) : [],
-    [card, note, model, resolvedMedia, revealed]
+    () => (card && note && model) ? cardSideImages({ card, note, model, resolvedMedia: media, revealed }) : [],
+    [card, note, model, media, revealed]
   );
 
   const advance = useCallback(() => {
@@ -1116,7 +1084,7 @@ export default function StudySession({ deck, userId, onExit }) {
         // specifically so this gets the majority of the viewport.
         <div key={idx} className="mb-slide-next" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
           ...(card.flag ? { borderLeft: `4px solid ${FLAG_COLORS[card.flag]}`, borderRadius: 4, paddingLeft: 10 } : {}) }}>
-          <CardRenderer card={card} note={note} model={model} resolvedMedia={resolvedMedia} revealed={revealed} fill />
+          <CardRenderer card={card} note={note} model={model} resolvedMedia={media} revealed={revealed} fill />
         </div>
       )}
 

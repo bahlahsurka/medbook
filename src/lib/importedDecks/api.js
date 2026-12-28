@@ -583,6 +583,7 @@ async function refreshDeckCountsForSubtree(rootId, userId) {
  * (not even gated on MOCK_MODE) — meaning real cards would render against
  * mock content. Centralized here to match every other real/mock branch.
  */
+const models = new Map(); // a deck has a few note types; each is fetched once
 export async function getNoteAndModel(noteId) {
   if (MOCK_MODE) {
     const n = mock.notes.find(n => n.id === noteId) || null;
@@ -590,11 +591,13 @@ export async function getNoteAndModel(noteId) {
     return { note: n, model: m };
   }
   const { data: note, error: nErr } = await supabase.from('imported_notes')
-    .select('id, fields, tags, model_id').eq('id', noteId).single();
+    .select('id, fields, tags, model_id, root_deck_id').eq('id', noteId).single();
   if (nErr) throw new Error(nErr.message);
+  if (models.has(note.model_id)) return { note, model: models.get(note.model_id) };
   const { data: model, error: mErr } = await supabase.from('imported_models')
     .select('id, field_names, templates, css, is_cloze').eq('id', note.model_id).single();
   if (mErr) throw new Error(mErr.message);
+  models.set(model.id, model);
   return { note, model };
 }
 

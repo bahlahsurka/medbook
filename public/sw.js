@@ -5,6 +5,7 @@ const CACHE = 'medbook-__PWA_ASSET_VERSION__';
 // Entry images, kept apart so app updates never delete them. Every upload gets
 // its own filename, so a saved image never goes stale.
 const IMAGE_CACHE = 'medbook-entry-images';
+const DECK_IMAGE_CACHE = 'medbook-deck-images'; // filled by src/lib/importedDecks/cardContent.js
 const IMAGE_PATH = '/storage/v1/object/public/entry-images/';
 // Filled in at build time (scripts/stamp-pwa-assets.js); '' when not set.
 const IMAGE_BASE = '__IMAGE_BASE_URL__'; // where R2 images are served
@@ -33,7 +34,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE && k !== IMAGE_CACHE).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => ![CACHE, IMAGE_CACHE, DECK_IMAGE_CACHE].includes(k)).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -72,6 +73,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
 
+  // Imported deck images (one folder deeper) are sent with the session; the page saves them itself.
+  if (IMAGE_BASE && url.origin === IMAGE_BASE && url.pathname.split('/').length > 3) return;
   const key = imageKey(url);
   if (key) {
     e.respondWith(entryImage(e, key));

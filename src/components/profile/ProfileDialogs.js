@@ -102,7 +102,9 @@ export function EditProfile({ user, onClose, onSaved, onExport, exporting, onDel
 async function forgetThisDevice(userId) {
   await clearPendingImport(userId).catch(() => {});
   try { localStorage.clear(); sessionStorage.clear(); } catch { /* storage blocked */ }
-  try { window.caches?.delete('medbook-entry-images').catch(() => {}); } catch { /* storage blocked */ } // images saved by public/sw.js
+  for (const name of ['medbook-entry-images', 'medbook-deck-images']) { // saved by public/sw.js and cardContent.js
+    try { window.caches?.delete(name).catch(() => {}); } catch { /* storage blocked */ }
+  }
 }
 
 export function DeleteAccount({ user, entryCount, onExport, exporting, onClose }) {

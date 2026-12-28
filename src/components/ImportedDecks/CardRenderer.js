@@ -78,6 +78,8 @@ const RESET_CSS = `
   img{max-width:100%;height:auto;-webkit-touch-callout:none;-webkit-user-drag:none;}
   .cloze-blank{font-weight:700;color:#2563eb;border-bottom:2px solid #2563eb;padding:0 2px;}
   .cloze-reveal{font-weight:700;color:#16a34a;background:#f0fdf4;padding:0 3px;border-radius:3px;}
+  .media-loading{display:block;padding:48px 10px;border-radius:12px;background:#f3f4f6;color:#6b7280;
+    text-align:center;font-size:13px;font-family:sans-serif;}
   .media-missing{display:inline-block;background:#f3f4f6;color:#9ca3af;border:1px dashed #d1d5db;
     border-radius:6px;padding:6px 10px;font-size:12px;font-family:sans-serif;}
 `;
