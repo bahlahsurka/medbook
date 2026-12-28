@@ -80,8 +80,8 @@ const SOUND_RE = /\[sound:([^\]]+)\]/gi;
 /**
  * Substitutes Anki media references with resolved URLs (Phase J3/J4).
  * resolvedMap is exactly MediaService.resolveMany()'s shape: filename -> url|null.
- * A null/missing entry degrades gracefully (Phase J4) rather than leaving a
- * broken reference or crashing the card.
+ * A null entry degrades gracefully (Phase J4) rather than leaving a broken
+ * reference or crashing the card; an image with no entry is still loading.
  */
 export function substituteMedia(html, resolvedMap) {
   let out = String(html || '');
@@ -89,6 +89,7 @@ export function substituteMedia(html, resolvedMap) {
   out = out.replace(IMG_RE, (full, src) => {
     const url = resolvedMap[src];
     if (url) return full.replace(src, url);
+    if (url === undefined) return '<span class="media-loading">Loading image…</span>';
     return `<span class="media-missing" title="${escapeAttr(src)}">🖼 image unavailable</span>`;
   });
 

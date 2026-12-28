@@ -99,3 +99,9 @@ test('never touches data, sign-in, uploads or private files', async () => {
   expect(await sw.get(IMG, 'POST')).toBeUndefined();
   expect(sw.fetch).not.toHaveBeenCalled();
 });
+
+test('imported deck images are left to the page, which sends the session', async () => {
+  const sw = load(async () => res(200));
+  expect(await sw.get(`${R2}/u1/d1/abc`)).toBeUndefined();
+  expect(sw.fetch).not.toHaveBeenCalled();
+});
