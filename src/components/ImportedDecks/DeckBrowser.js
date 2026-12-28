@@ -259,6 +259,7 @@ export default function DeckBrowser({ userId, onStudy, onBrowse, onImportClick, 
     }
     @media (max-width: 640px) {
       .mb-deck-row { align-items: flex-start; }
+      .mb-deck-info { flex-basis: 90px; } /* keeps ⋯ on the name line when deeply indented */
       .mb-deck-menu-wrap { order: 3; margin-left: auto; }
       .mb-deck-primary-actions { order: 5; flex-basis: 100%; margin-top: 2px; }
       .mb-deck-primary-actions .mb-deck-study-btn { flex: 1; }
@@ -484,14 +485,6 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
         background: 'transparent', borderTop: `1px solid ${t.border}`,
         padding: '12px 16px 12px 10px', paddingLeft: `calc(10px + ${indent})`,
         opacity: busy ? 0.6 : 1,
-        // The parent's vertical guide line (an absolutely-positioned sibling
-        // one level up, in .mb-deck-children) paints above normal-flow
-        // content regardless of DOM order — without this the line visibly
-        // cut across indented rows' Study button instead of stopping at
-        // their left edge. `position:relative` (no z-index needed) gives
-        // this row its own stacking box so it paints over the line, same as
-        // the un-indented root cards already visually occlude nothing since
-        // they sit outside any .mb-deck-children container at all.
         position: 'relative' }}>
 
         {/* Hierarchy control — a deliberately roomy, standalone tap target
@@ -518,18 +511,20 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
               flex/gap spans — the old per-stat spans had no whiteSpace of
               their own, so under mobile width pressure a single stat like
               "2587 new" could wrap BETWEEN its number and its word ("2587"
-              / "new" stacked). Plain text wraps as a whole phrase if it
-              ever truly has to, never mid-stat. Large decks get thousands
+              / "new" stacked). Each stat is unbreakable, so a wrap only
+              ever falls between two of them. Large decks get thousands
               separators (deck.new_cards.toLocaleString()) for the same
               scannability reason the spec's own mobile example uses them.
               Due gets a restrained color-only emphasis (not a badge) when
               there's actually something due — it's the one number that
               means "something to act on right now". */}
           <div style={{ fontSize: fs(13), color: t.text4, marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
-            {(deck.new_cards ?? 0).toLocaleString()} new · <span style={{
+            <span style={{ whiteSpace: 'nowrap' }}>{(deck.new_cards ?? 0).toLocaleString()} new ·</span>{' '}
+            <span style={{ whiteSpace: 'nowrap' }}><span style={{
               color: hasDue ? t.accent : t.text4, fontWeight: hasDue ? 700 : 400 }}>
               {deck.due_cards == null ? '-' : deck.due_cards.toLocaleString()} due
-            </span> · {(deck.total_cards ?? 0).toLocaleString()} total
+            </span> ·</span>{' '}
+            <span style={{ whiteSpace: 'nowrap' }}>{(deck.total_cards ?? 0).toLocaleString()} total</span>
           </div>
         </div>
 
@@ -585,12 +580,6 @@ function DeckNode({ deck, depth, expanded, childrenMap, onToggleExpand, onStudy,
       {isOpen && (
         <div className="mb-deck-children" style={{ marginTop: 6, position: 'relative',
           display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {/* Subtle vertical guide connecting this deck to its subdecks —
-              a folder-like hierarchy cue instead of indentation alone, so
-              the relationship reads at a glance without any extra chrome. */}
-          <div aria-hidden style={{ position: 'absolute', left: `calc(${indent} + 30px)`, top: 0, bottom: 8, zIndex: 1,
-            width: 1, background: t.border }} />
-
           {!hasKidsLoaded && (
             <div style={{ marginLeft: `calc(var(--mb-deck-indent) * ${Math.min(depth + 1, MAX_INDENT_DEPTH)})`,
               fontSize: fs(12), color: t.text4, padding: '6px 0' }}>
