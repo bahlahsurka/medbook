@@ -8,7 +8,7 @@ import { adjustHighlights, matchHighlightShortcutView, matchRichShortcut, toggle
   isRangeFullyMarked, richMarkersToHtml, markedTextToHtml } from '../lib/highlights';
 import RichRuns from '../lib/RichRuns';
 import { useHighlight, clearRange } from '../lib/useHighlight';
-import { useTheme, SPACE, RADIUS, FONT, Z, MOTION, elevation, fs } from '../lib/theme';
+import { useTheme, SPACE, RADIUS, FONT, TYPE, Z, MOTION, elevation, fs } from '../lib/theme';
 import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, IconPin,
   IconImages, IconSparkle, IconX, IconDownload, IconListBullet, IconShare, IconCards, IconLayers } from '../lib/icons';
 import HLToolbar from './HLToolbar';
@@ -222,7 +222,7 @@ function Lightbox({ images, start, onClose }) {
 // async save just completed. Purely visual — always driven by a useFlash().
 function SavedChip({ t, children='Saved' }) {
   return (
-    <span style={{display:'flex',alignItems:'center',gap:4,fontSize:FONT.size.xs,
+    <span style={{display:'flex',alignItems:'center',gap:4,fontSize:TYPE.xs,
       fontWeight:FONT.weight.semibold,color:t.ok,background:t.okBg,
       border:`1px solid ${t.okBorder}`,borderRadius:RADIUS.pill,padding:'2px 9px',
       animation:'medbook-fade-in 200ms ease'}}>
@@ -231,31 +231,19 @@ function SavedChip({ t, children='Saved' }) {
   );
 }
 
-// Quiet icon-only entry-toolbar button. Colour comes entirely from the
-// theme's semantic tokens (t.ok/t.accent/t.warn/t.danger/t.text3 +
-// t.surface2/t.border), so dark mode is correct by construction rather
-// than an ad hoc `${color}22` approximation. No visible label — the
-// tooltip/aria-label carries it, deliberately: a row of five bold
-// coloured pills reads as loud "dashboard" chrome, working against the
-// reading-workspace direction this polish pass asked for. Sized to match
-// the Prev/Next nav buttons elsewhere on this screen. The same shape can
-// take future actions (bookmark, AI Analyze, …) later without a redesign.
-function ActionButton({ t, icon, label, onClick, tone='neutral', disabled, pulse }) {
-  const map = {
-    ok:      { color:t.ok,     bg:t.surface2, border:t.border },
-    accent:  { color:t.accentText, bg:t.surface2, border:t.border },
-    warn:    { color:t.warn,   bg:t.warnBg,   border:t.warnBorder },
-    danger:  { color:t.danger, bg:t.surface2, border:t.border },
-    neutral: { color:t.text3,  bg:t.surface2, border:t.border },
-  };
-  const c = map[tone] || map.neutral;
+// One icon of the entry toolbar strip; the tooltip/aria-label names it. All
+// of them are the same grey, so the strip never competes with the notes.
+// Colour means a state (pinned, open), and Delete turns red under the pointer
+// (.mb-e-tool in public/index.html).
+function ActionButton({ t, icon, label, onClick, tone, danger, disabled, pulse }) {
+  const color = { accent:t.accentText, warn:t.warn }[tone] || t.text3;
   return (
-    <button className="mb-detailbtn" onClick={onClick} disabled={disabled}
+    <button className="mb-detailbtn mb-e-tool" onClick={onClick} disabled={disabled}
       title={label} aria-label={label} style={{
-      width:34, height:34, flexShrink:0,
+      '--mb-tool':color, '--mb-tool-hover':danger?t.danger:tone?color:t.text, '--mb-tool-bg':t.surface3,
+      width:36, flexShrink:1, minWidth:0, height:36, padding:0,
       display:'flex', alignItems:'center', justifyContent:'center',
-      background:c.bg, border:`1px solid ${c.border}`, color:c.color,
-      borderRadius:RADIUS.sm+2, cursor:disabled?'not-allowed':'pointer',
+      border:'none', borderRadius:RADIUS.pill, cursor:disabled?'not-allowed':'pointer',
       opacity:disabled?.5:1,
       animation:pulse?'medbook-pulse-once 320ms ease':'none'}}>
       {icon}
@@ -337,7 +325,7 @@ function HighlightToggle({ t, on, onClick }) {
     <button className="mb-detailbtn"
       onMouseDown={e=>e.preventDefault()} onTouchStart={e=>e.preventDefault()}
       onClick={onClick}
-      style={{fontSize:FONT.size.xs,background:on?t.hlBtnBg:t.surface3,
+      style={{fontSize:TYPE.xs,background:on?t.hlBtnBg:t.surface3,
         border:`1px solid ${on?t.hlBtnBorder:t.border}`,
         borderRadius:RADIUS.sm-1,padding:'3px 10px',cursor:'pointer',
         display:'flex',alignItems:'center',gap:5,flexShrink:0,
@@ -1494,11 +1482,11 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       <div className="mb-detail-card" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.lg,
         boxShadow:elevation(t,'sm')}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:SPACE.sm,marginBottom:SPACE.md}}>
-          <div style={{display:'flex',alignItems:'center',gap:6,fontSize:FONT.size.micro,color:t.text4,
-            letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>
-            <IconImages size={11} style={{flexShrink:0}} /> Images · {entry.images.length}
+          <div style={{display:'flex',alignItems:'center',gap:6,fontSize:TYPE.sm,color:t.text2,
+            fontWeight:FONT.weight.semibold}}>
+            <IconImages size={14} style={{flexShrink:0}} /> Images · {entry.images.length}
           </div>
-          <div style={{fontSize:FONT.size.xs,color:t.text4}}>Tap an image to expand</div>
+          <div style={{fontSize:TYPE.xs,color:t.text4}}>Tap an image to expand</div>
         </div>
         <EntryGallery t={t} images={entry.images} dims={imageDims} wide={isWide} onOpen={setLb} />
       </div>
@@ -1584,64 +1572,58 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       <div className="mb-detail-card mb-e-notes" style={{background:t.surface,
         border:`1px solid ${t.border}`,borderRadius:RADIUS.md}}>
 
-        {/* Title row: the title with its date beside it (the system name
-            and Back already sit in the top bar). The date wraps under the
-            title on a narrow phone. */}
-        <div style={{display:'flex',alignItems:'flex-start',gap:SPACE.md,flexWrap:'wrap',marginBottom:SPACE.md}}>
-          <div style={{flex:'1 1 240px',minWidth:0,fontSize:FONT.size.xl3,fontWeight:FONT.weight.bold,color:t.text,
-            lineHeight:FONT.leading.tight,overflowWrap:'anywhere'}}>
+        {/* The system name and Back already sit in the top bar. */}
+        <div style={{fontSize:TYPE.xl,fontWeight:FONT.weight.bold,color:t.text,
+            lineHeight:FONT.leading.tight,overflowWrap:'anywhere',textWrap:'pretty'}}>
             {entry.title}
             {entry.pinned && <IconPin size={16} style={{marginLeft:8,color:t.warn,verticalAlign:-2}} />}
-          </div>
-          <div style={{display:'flex',alignItems:'center',gap:10,flexShrink:0,marginLeft:'auto',minHeight:34,paddingTop:4}}>
-            {savedFlash && <SavedChip t={t} />}
-            <span style={{fontSize:FONT.size.sm,color:t.text4,whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}}>
-              {fmt(entry.created_at)}
-            </span>
-          </div>
         </div>
 
         {/* Difficulty is intentionally not shown here — see the same note
-            in EntryCard.js. It's still fully editable in Edit mode. Meta
-            and the entry toolbar share a row: compact, and it keeps the
-            header short enough to start reading without much scrolling. */}
-        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}>
-          <span style={{fontSize:FONT.size.xs,color:t.text4}}>
+            in EntryCard.js. It's still fully editable in Edit mode. The
+            dates share one line, with the entry toolbar beside it where
+            there's room, so the title and the notes are what you see first. */}
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginTop:8}}>
+          <span style={{display:'flex',alignItems:'center',flexWrap:'wrap',columnGap:16,rowGap:4,minHeight:24,
+            fontSize:TYPE.xs,color:t.text3,fontVariantNumeric:'tabular-nums'}}>
+            <span>{fmt(entry.created_at)}</span>
             {entry.review_count>0 && (
               <span style={{color:t.ok,fontWeight:FONT.weight.semibold}}>
                 Reviewed {entry.review_count}×{entry.last_reviewed&&` · Last: ${fmt(entry.last_reviewed)}`}
               </span>
             )}
+            {savedFlash && <SavedChip t={t} />}
           </span>
 
-          <div style={{display:'flex',gap:6,flexShrink:0}}>
-            <ActionButton t={t} tone="ok" icon={<IconCheck size={14} />} label="Mark reviewed"
+          <div className="mb-e-tools" role="group" aria-label="Entry actions" style={{display:'flex',minWidth:0,padding:2,
+            background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.pill}}>
+            <ActionButton t={t} icon={<IconCheck size={16} />} label="Mark reviewed"
               onClick={markReviewed} pulse={reviewedFlash} />
-            <ActionButton t={t} tone="accent" icon={<IconEdit size={14} />} label="Edit entry"
+            <ActionButton t={t} icon={<IconEdit size={16} />} label="Edit entry"
               onClick={openEdit} />
-            <ActionButton t={t} tone="neutral" label={addingImgs ? `Adding ${addingImgs} image${addingImgs > 1 ? 's' : ''}…` : 'Add images'}
+            <ActionButton t={t} label={addingImgs ? `Adding ${addingImgs} image${addingImgs > 1 ? 's' : ''}…` : 'Add images'}
               onClick={() => addImgRef.current?.click()} disabled={!!addingImgs}
               icon={addingImgs
                 ? <span style={{display:'inline-block',width:12,height:12,border:`2px solid ${t.border}`,
                     borderTop:`2px solid ${t.accent}`,borderRadius:RADIUS.circle,animation:'medbook-spin .7s linear infinite'}} />
-                : <IconImages size={14} />} />
+                : <IconImages size={16} />} />
             {onMoved && moveTargets.length > 0 && (
-              <ActionButton t={t} tone={moveOpen ? 'accent' : 'neutral'} icon={<IconLayers size={14} />}
+              <ActionButton t={t} tone={moveOpen ? 'accent' : undefined} icon={<IconLayers size={16} />}
                 label="Move to another system" onClick={() => setMoveOpen(o => !o)} />
             )}
-            <ActionButton t={t} tone={entry.pinned?'warn':'neutral'} icon={<IconPin size={14} />}
+            <ActionButton t={t} tone={entry.pinned?'warn':undefined} icon={<IconPin size={16} />}
               label={entry.pinned?'Unpin entry':'Pin entry'} onClick={togglePin} />
-            <ActionButton t={t} tone="neutral" icon={<IconShare size={14} />} label="Share entry"
+            <ActionButton t={t} icon={<IconShare size={16} />} label="Share entry"
               onClick={()=>setSharing(true)} />
-            <ActionButton t={t} tone="neutral" icon={<IconDownload size={14} />} label="Export as PDF"
+            <ActionButton t={t} icon={<IconDownload size={16} />} label="Export as PDF"
               onClick={exportPDF} />
-            <ActionButton t={t} tone="danger" label={deleting?'Deleting…':'Delete entry'}
+            <ActionButton t={t} danger label={deleting?'Deleting…':'Delete entry'}
               onClick={deleteEntry} disabled={deleting}
               icon={deleting
                 ? <span style={{display:'inline-block',width:12,height:12,border:`2px solid ${t.border}`,
                     borderTop:`2px solid ${t.danger}`,borderRadius:RADIUS.circle,
                     animation:'medbook-spin .7s linear infinite'}} />
-                : <IconTrash size={14} />} />
+                : <IconTrash size={16} />} />
           </div>
         </div>
         <input ref={addImgRef} type="file" accept="image/*" multiple style={{display:'none'}}
@@ -1671,11 +1653,11 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
 
         {entry.notes && (
           <>
-            <div style={{height:1,background:t.border,margin:`${SPACE.lg}px 0`}} />
+            <div style={{height:1,background:t.border,margin:`${SPACE.md}px 0`}} />
 
             <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',
-              marginBottom:SPACE.md,flexWrap:'wrap',gap:8}}>
-              <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>
+              marginBottom:SPACE.sm,flexWrap:'wrap',gap:8}}>
+              <div style={{fontSize:TYPE.sm,color:t.text2,fontWeight:FONT.weight.semibold}}>
                 Review Notes
               </div>
               <HighlightToggle t={t} on={hlViewOn} onClick={()=>setHVOn(p=>!p)} />
@@ -1694,7 +1676,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                   isBold={selIsBold}
                   isUnderline={selIsUnderline}
                 />
-                <div style={{fontSize:FONT.size.xs,color:t.text4,marginBottom:SPACE.sm}}>
+                <div style={{fontSize:TYPE.xs,color:t.text4,marginBottom:SPACE.sm}}>
                   Select text, then tap a colour here, or use the bar that pops up above your selection.
                 </div>
               </>
@@ -1722,7 +1704,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               className={`${STUDY_SCOPE_CLASS} mb-notes-measure`}
               data-selectable="true"
               onContextMenu={suppressContextMenu}
-              style={{lineHeight:1.9,fontSize:FONT.size.lg,color:t.text}}>
+              style={{lineHeight:1.75,fontSize:TYPE.md,color:t.text}}>
               <RenderedNotes text={entry.notes} highlights={viewHL} />
             </div>
           </>
@@ -1774,13 +1756,13 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
               onClick={() => hasFlashcards && setFcCollapsed(!fcCollapsed)}
               aria-expanded={hasFlashcards ? !fcIsCollapsed : undefined}
               disabled={!hasFlashcards}
-              style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,
-                textTransform:'uppercase',flex:1,display:'flex',alignItems:'center',gap:7,minHeight:32,
+              style={{fontSize:TYPE.sm,color:t.text2,fontWeight:FONT.weight.semibold,
+                flex:1,display:'flex',alignItems:'center',gap:7,minHeight:32,
                 background:'none',border:'none',padding:0,fontFamily:'Inter,sans-serif',textAlign:'left',
                 cursor:hasFlashcards?'pointer':'default',userSelect:'none'}}>
-              <IconCards size={13} style={{color:t.text4,flexShrink:0}} /> Flashcards
+              <IconCards size={14} style={{color:t.text4,flexShrink:0}} /> Flashcards
               {fcIsCollapsed && (
-                <span style={{textTransform:'none',letterSpacing:0,fontWeight:FONT.weight.medium}}>
+                <span style={{color:t.text3,fontWeight:FONT.weight.medium}}>
                   · {ai.flashcards.length}
                 </span>
               )}
@@ -1792,14 +1774,14 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             {aiSavedFlash && <SavedChip t={t} />}
             {aiDirty && (
               <button className="mb-detailbtn" onClick={saveAiEdits} disabled={aiBusy} style={{
-                fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
+                fontSize:TYPE.sm,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
                 background:t.okBg,border:`1px solid ${t.okBorder}`,color:t.ok,
                 borderRadius:RADIUS.md,padding:'0 16px',height:38,boxSizing:'border-box',cursor:aiBusy?'default':'pointer'}}>
                 Save changes
               </button>
             )}
             <button className="mb-detailbtn" onClick={startGenerate} disabled={aiBusy || !!replacing} style={{
-              fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
+              fontSize:TYPE.sm,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
               background:aiBusy?t.surface3:t.navActiveBg,
               border:`1px solid ${aiBusy?t.border:t.navActiveBorder}`,
               color:aiBusy?t.text4:t.navActiveText,
@@ -1818,7 +1800,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           {replacing && (
             <div role="alertdialog" aria-label="Replace this entry's flashcards?" style={{background:t.surface2,border:`1px solid ${t.border}`,
               borderRadius:18,padding:'14px 16px',margin:fcIsCollapsed?`${SPACE.md}px 0 0`:`0 0 ${SPACE.lg}px`,
-              fontFamily:'Inter,sans-serif',fontSize:fs(13),lineHeight:1.5,color:t.text}}>
+              fontFamily:'Inter,sans-serif',fontSize:TYPE.sm,lineHeight:1.5,color:t.text}}>
               {replacing.ids.length > 0
                 ? <>New cards will replace the old ones. {replacing.ids.length === 1 ? 'The card' : `The ${replacing.ids.length} cards`} from
                     this entry in your deck will be deleted, with {replacing.ids.length === 1 ? 'its' : 'their'} review
@@ -1826,12 +1808,12 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 : 'New cards will replace the old ones, including the ones you edited.'}
               <div style={{display:'flex',justifyContent:'flex-end',flexWrap:'wrap',gap:SPACE.sm,marginTop:12}}>
                 <button type="button" className="mb-detailbtn" onClick={() => setReplacing(null)} style={{
-                  fontSize:fs(12.5),fontWeight:600,fontFamily:'Inter,sans-serif',background:'none',color:t.text2,
+                  fontSize:TYPE.sm,fontWeight:600,fontFamily:'Inter,sans-serif',background:'none',color:t.text2,
                   border:`1px solid ${t.border}`,borderRadius:RADIUS.md,padding:'0 14px',height:36,cursor:'pointer'}}>
                   Keep old cards
                 </button>
                 <button type="button" className="mb-detailbtn" onClick={() => { setReplacing(null); runAnalyze({ replaceIds: replacing.ids }); }} style={{
-                  fontSize:fs(12.5),fontWeight:600,fontFamily:'Inter,sans-serif',background:t.dangerBg,color:t.danger,
+                  fontSize:TYPE.sm,fontWeight:600,fontFamily:'Inter,sans-serif',background:t.dangerBg,color:t.danger,
                   border:`1px solid ${t.dangerBorder}`,borderRadius:RADIUS.md,padding:'0 14px',height:36,cursor:'pointer'}}>
                   Replace cards
                 </button>
@@ -1843,16 +1825,16 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           <div>
             {aiErr && (
               <div style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,
-                borderRadius:RADIUS.md,padding:'10px 14px',fontSize:fs(12.5),color:t.danger,marginBottom:SPACE.md}}>
+                borderRadius:RADIUS.md,padding:'10px 14px',fontSize:TYPE.sm,color:t.danger,marginBottom:SPACE.md}}>
                 {aiErr}
-                <div style={{marginTop:6,fontSize:FONT.size.xs}}>
+                <div style={{marginTop:6,fontSize:TYPE.xs}}>
                   Your Review and notes are untouched. You can retry.
                 </div>
               </div>
             )}
             {aiNote && (
               <div style={{background:t.warnBg,border:`1px solid ${t.warnBorder}`,
-                borderRadius:RADIUS.md,padding:'10px 14px',fontSize:fs(12.5),color:t.warn,marginBottom:SPACE.md}}>
+                borderRadius:RADIUS.md,padding:'10px 14px',fontSize:TYPE.sm,color:t.warn,marginBottom:SPACE.md}}>
                 {aiNote}
               </div>
             )}
@@ -1869,7 +1851,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 arrived={arrived}
               />
             ) : !aiBusy && !aiErr && (
-              <div style={{fontSize:fs(12.5),color:t.text4,lineHeight:1.6}}>
+              <div style={{fontSize:TYPE.sm,color:t.text4,lineHeight:1.6}}>
                 Click <strong>Generate</strong> for a few flashcard suggestions built from this Review, which you can
                 add to your permanent deck.
               </div>

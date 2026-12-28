@@ -73,12 +73,12 @@ export function FlashcardSection({ cards, deck, onChange, onSaveCard, onAddToDec
     padding: '8px 10px', lineHeight: 1.5, outline: 'none', fontFamily: 'Inter,sans-serif' };
   const text = { overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', lineHeight: 1.5 };
 
-  if (!cards.length) return <div style={{ fontSize: fs(12.5), color: t.text4 }}>No flashcards generated from this Review.</div>;
+  if (!cards.length) return <div style={{ fontSize: fs(12), color: t.text4 }}>No flashcards generated from this Review.</div>;
 
   return (
     <div className={STUDY_SCOPE_CLASS} onContextMenu={suppressContextMenu} style={{ fontFamily: 'Inter,sans-serif' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: fs(12.5), color: t.text3, flex: 1, minWidth: 0 }}>
+        <span style={{ fontSize: fs(12), color: t.text3, flex: 1, minWidth: 0 }}>
           {cards.length} card{cards.length !== 1 ? 's' : ''}
         </span>
         {pending.length > 0 ? (
@@ -139,7 +139,7 @@ export function FlashcardSection({ cards, deck, onChange, onSaveCard, onAddToDec
                   <div style={{ height: 1, background: t.border, margin: '10px 0' }} />
                   <div data-selectable="true">
                     <div style={{ ...text, fontSize: fs(14), color: t.text }}>{answer || <span style={{ color: t.text4 }}>No answer</span>}</div>
-                    {why && <div style={{ ...text, fontSize: fs(12.5), color: t.text3, marginTop: 4 }}>{why}</div>}
+                    {why && <div style={{ ...text, fontSize: fs(12), color: t.text3, marginTop: 4 }}>{why}</div>}
                   </div>
                   {deckHas}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
