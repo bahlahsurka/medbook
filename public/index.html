@@ -205,7 +205,9 @@
          on top, full width. The side column widens on laptops.
          .mb-e-main is the left stack: the Review, plus the image gallery when
          src/lib/entryLayout.js finds it fits better under a short Review
-         (.mb-entry--img-left). */
+         (.mb-entry--img-left).
+         --mb-side: set by src/lib/columnBalance.js when Key Points are the
+         longer column and need more room. */
       .mb-entry { display: flex; flex-direction: column; }
       .mb-entry > * { margin-bottom: 14px; min-width: 0; }
       .mb-e-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -218,7 +220,7 @@
       @media (min-width: 768px) {
         .mb-entry {
           display: grid; max-width: none; margin: 0;
-          grid-template-columns: minmax(0, 1fr) clamp(280px, 40%, 360px);
+          grid-template-columns: minmax(0, 1fr) var(--mb-side, clamp(280px, 40%, 360px));
           grid-template-rows: auto auto auto auto auto 1fr;
           column-gap: 20px; align-items: start;
         }
@@ -231,7 +233,7 @@
       }
       @media (min-width: 1024px) {
         .mb-entry {
-          grid-template-columns: minmax(0, 1fr) clamp(360px, 34%, 480px);
+          grid-template-columns: minmax(0, 1fr) var(--mb-side, clamp(360px, 34%, 480px));
           column-gap: 24px;
         }
         .mb-notes-measure { max-width: 860px; }

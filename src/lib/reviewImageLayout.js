@@ -143,6 +143,13 @@ export function planReviewLayout({ dims, count, containerWidth, viewportHeight, 
   return { mode: 'below', textWidth, sideWidth, galleryWidth: W, gallery, totalWidth: W };
 }
 
+/** The images laid out for a column of another width (the card column gets
+ *  narrower when long Key Points are given more room, lib/columnBalance.js). */
+export function galleryForWidth({ dims, count, viewportHeight }, width) {
+  const maxH = Math.max(240, Math.floor((viewportHeight || 800) * LAYOUT.maxHeightRatio));
+  return arrangeGallery(normDims(dims, count), Math.floor(width), maxH);
+}
+
 /**
  * Does the card leave a gap beside taller Key Points? The images move under
  * it when that gap is real, and move back only once the card is the taller

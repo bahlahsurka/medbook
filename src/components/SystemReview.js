@@ -3,6 +3,7 @@ import { useLightboxKeys } from '../lib/useLightboxKeys';
 import { supabase } from '../lib/supabase';
 import { DIFF_COLOR } from '../lib/constants';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, BREAKPOINT, fs } from '../lib/theme';
+import { useColumnBalance } from '../lib/columnBalance';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
 import { buildCycledQueue, buildCycledQueueWithScheduled } from '../lib/reviewQueue';
 import { normalizeSections } from '../services/ai';
@@ -281,6 +282,15 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     VisualizationService.prefetchSavedTypes(queue.slice(idx, idx + 100).map(e => e.id));
   }, [queue, idx]);
   const cardHasImages = card?.images?.length > 0;
+
+  // Key Points longer than the card get a wider column until both end level.
+  const [contentEl, setContentEl] = useState(null);
+  const balances = flipped && cardHasKeyPoints && !cardHasImages;
+  useColumnBalance(() => {
+    if (!balances || !contentEl || contentEl.children.length < 2) return null;
+    const [card_, side] = contentEl.children;
+    return { root: contentEl, left: [card_], right: [side], leftBox: card_.firstElementChild, rightBox: side.lastElementChild };
+  }, `${card?.id}|${balances}|${!!contentEl}`);
 
   // Keyboard: Space=reveal, Enter=Easy, g=Good, h=Hard, a=Again.
   useReviewKeyboard(!done && !ended && !!card && lightboxIdx===null && !vlOpen, {
@@ -594,7 +604,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     }
     .mb-sr-content { display:grid; grid-template-columns:minmax(0,1fr); gap:${SPACE.xl}px; align-items:start; }
     @media (min-width:${BREAKPOINT.tablet}px) {
-      .mb-sr-content.has-side { grid-template-columns:minmax(0,1fr) 280px; gap:${SPACE.xl2}px; }
+      .mb-sr-content.has-side { grid-template-columns:minmax(0,1fr) var(--mb-side, 280px); gap:${SPACE.xl2}px; }
     }
     .mb-sr-scroll { scrollbar-width:thin; scrollbar-color:${t.borderStrong} transparent; }
     .mb-sr-scroll::-webkit-scrollbar { width:8px; }
@@ -688,7 +698,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
             short card (no dead gap), clings to the bottom of the visible
             area once a long answer actually needs scrolling. */}
         <div className="mb-sr-scroll" style={{flex:1,minHeight:0,overflowY:'auto',padding:`${SPACE.lg}px ${SPACE.xl}px`}}>
-          <div className={`mb-sr-content${showSide?' has-side':''}${showSide && cardHasImages?' has-images':''}`}>
+          <div ref={setContentEl} className={`mb-sr-content${showSide?' has-side':''}${showSide && cardHasImages?' has-images':''}`}>
             <div className="mb-sr-card-col" style={showSide?undefined:{maxWidth:620,margin:'0 auto',width:'100%'}}>
 
               {/* The question sits straight on the study sheet — no card

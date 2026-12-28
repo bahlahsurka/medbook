@@ -30,6 +30,7 @@
 // chooseImageSide() is pure (unit tested). useAdaptiveImagePlacement()
 // does the DOM measuring.
 import { useLayoutEffect, useRef, useState } from 'react';
+import { atNormalWidths } from './columnBalance';
 
 export const CARD_GAP = 14;          // .mb-entry > * margin-bottom (public/index.html)
 export const LEFT_MIN_THUMB = 180;   // smallest thumbnail width in the left gallery
@@ -207,7 +208,8 @@ export function useAdaptiveImagePlacement(containerRef, { enabled, count, dims }
     let frame = 0;
     const update = () => {
       frame = 0;
-      const next = measure(root, count, planRef.current.side, dimsRef.current);
+      // Judged at the normal widths, so widening Key Points can't undo it.
+      const next = atNormalWidths(root, () => measure(root, count, planRef.current.side, dimsRef.current));
       if (next && (next.side !== planRef.current.side || next.cols !== planRef.current.cols)) setPlan(next);
     };
     update(); // before first paint, so a short entry never flashes the old layout
