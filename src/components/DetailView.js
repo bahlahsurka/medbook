@@ -889,7 +889,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   };
 
   // Highlight hooks
-  const editHl = useHighlight(editTaRef, entry.highlights||[], { textColor: t.text, isDark });
+  const editHl = useHighlight(editTaRef, entry.highlights||[], { textColor: t.text, isDark }, editNotes);
 
   // Reports unsaved-edit state up to App.js, which guards its sidebar/
   // system-switch navigation on it (App.js's `navigate`/`switchView`) —

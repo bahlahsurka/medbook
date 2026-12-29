@@ -65,6 +65,38 @@ export function splitRich(text) {
   return out;
 }
 
+// The words alone (no markers), and how a stored position maps to a position
+// in those words and back. Two marker strings can say the same thing with
+// different markers ("**ab**" / "**a****b**"), so anything comparing or
+// carrying highlights between two texts goes through the words.
+const wordsOf = (runs) => runs.map(r => r.t).join('');
+function toWordPos(runs, pos) {
+  let n = 0;
+  for (const r of runs) {
+    if (pos <= r.start) break;
+    n += Math.min(r.t.length, pos - r.start);
+  }
+  return n;
+}
+// `isEnd`: an end sits right after its last character, a start right before
+// its first one; with a marker in between, those are different positions.
+function fromWordPos(runs, pos, isEnd) {
+  let n = 0;
+  for (const r of runs) {
+    const within = pos - n;
+    if (isEnd ? within <= r.t.length : within < r.t.length) return r.start + within;
+    n += r.t.length;
+  }
+  const last = runs[runs.length - 1];
+  return last ? last.start + last.t.length : 0;
+}
+
+/** Moves a position from one marker string to another with the same words. */
+export function translateOffset(from, to, pos, isEnd = true) {
+  if (from === to) return pos;
+  return fromWordPos(splitRich(to), toWordPos(splitRich(from), pos), isEnd);
+}
+
 // em-relative (not px) so a resized run still scales with the surrounding
 // context instead of a fixed pixel size — see detectSize in bulletList.js.
 // lg/xl also carry their own weight so a pasted heading actually reads as
@@ -284,8 +316,7 @@ export function markedTextToHtml(text, highlights, textColor, isDark) {
  * highlight relative to that edit — instead of discarding every highlight whose
  * exact old offsets no longer match verbatim.
  */
-export function adjustHighlights(oldText, newText, highlights) {
-  if (!highlights || highlights.length === 0) return [];
+function adjustInWords(oldText, newText, highlights) {
   if (oldText === newText) return highlights;
 
   const oldLen = oldText.length, newLen = newText.length;
@@ -335,6 +366,23 @@ export function adjustHighlights(oldText, newText, highlights) {
   return result
     .map(h => ({ ...h, start: Math.max(0, h.start), end: Math.min(newLen, h.end) }))
     .filter(h => h.end > h.start);
+}
+
+/**
+ * Keeps each highlight on its words when the text changes. The comparison is
+ * done on the words without markers: re-reading the editor can write the same
+ * bold text with its markers in other places, and that must not move anything.
+ */
+export function adjustHighlights(oldText, newText, highlights) {
+  if (!highlights || highlights.length === 0) return [];
+  if (oldText === newText) return highlights;
+  const oldRuns = splitRich(oldText), newRuns = splitRich(newText);
+  const inWords = highlights
+    .filter(h => h && Number.isFinite(h.start) && Number.isFinite(h.end))
+    .map(h => ({ ...h, start: toWordPos(oldRuns, h.start), end: toWordPos(oldRuns, h.end) }))
+    .filter(h => h.end > h.start);
+  return adjustInWords(wordsOf(oldRuns), wordsOf(newRuns), inWords)
+    .map(h => ({ ...h, start: fromWordPos(newRuns, h.start, false), end: fromWordPos(newRuns, h.end, true) }));
 }
 
 // Keyboard shortcuts for applying/removing a highlight — mnemonic first
