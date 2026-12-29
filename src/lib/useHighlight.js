@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { adjustHighlights, matchHighlightShortcutEditing, markedTextToHtml, toggleRichMarker, isRangeFullyMarked } from './highlights';
+import { adjustHighlights, matchHighlightShortcutEditing, markedTextToHtml, toggleRichMarker, isRangeFullyMarked, translateOffset } from './highlights';
 import { inlineTextWithMarks, locateInMarkedText, domPositionAt, planBulletToggleAtSelection } from './bulletList';
 
 /**
@@ -49,7 +49,10 @@ export function applyEditsToHighlights(highlights, edits) {
 // view-mode capture does, or an applied highlight lands on the wrong text
 // the moment it's replayed against the raw stored string (see the
 // highlight-offset bug this exact mapping fixed, in DetailView.js).
-function getEditableSelection(root) {
+// `notes` is the text the highlights belong to. The editor read back can hold
+// the same words with extra markers (a highlight ending inside a bold run
+// splits it in two), so positions are translated into `notes`.
+function getEditableSelection(root, notes) {
   if (!root) return null;
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
@@ -58,7 +61,10 @@ function getEditableSelection(root) {
   const a = locateInMarkedText(root, range.startContainer, range.startOffset);
   const b = locateInMarkedText(root, range.endContainer, range.endOffset);
   if (a == null || b == null || a === b) return null;
-  return { start: Math.min(a, b), end: Math.max(a, b) };
+  const shown = inlineTextWithMarks(root);
+  const start = translateOffset(shown, notes ?? shown, Math.min(a, b), false);
+  const end = translateOffset(shown, notes ?? shown, Math.max(a, b), true);
+  return end > start ? { start, end } : null;
 }
 
 // Rebuilds root's DOM content from the current marker-string + highlights
@@ -80,7 +86,7 @@ function rebuild(root, notes, highlights, theme, caretAt) {
     root.focus();
     const sel = window.getSelection();
     if (!sel) return;
-    const { node, offset } = domPositionAt(root, caretAt);
+    const { node, offset } = domPositionAt(root, translateOffset(notes, inlineTextWithMarks(root), caretAt));
     const range = document.createRange();
     range.setStart(node, offset);
     range.collapse(true);
@@ -93,9 +99,11 @@ function rebuild(root, notes, highlights, theme, caretAt) {
  * useHighlight — manages highlights for the Review Notes contentEditable
  * (`rootRef`). `theme` is `{ textColor, isDark }` — needed only to rebuild
  * the editor's DOM with correctly-coloured highlights after apply/remove/
- * clear; nothing else here depends on it.
+ * clear; nothing else here depends on it. `notes` is the editor's current
+ * text as the screen stores it — the text every highlight position refers to.
+ * Changing highlights re-renders that same text, so it can never alter it.
  */
-export function useHighlight(rootRef, initialHighlights = [], theme) {
+export function useHighlight(rootRef, initialHighlights = [], theme, notes) {
   const [highlights, setHighlights] = useState(initialHighlights);
   const [hasSel, setHasSel]         = useState(false);
   // Whether the selection is already all bold / all underlined (drives the
@@ -104,39 +112,39 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
 
   const onSelChange = useCallback(() => {
     const root = rootRef.current;
-    const sel = getEditableSelection(root);
+    const text = notes ?? inlineTextWithMarks(root);
+    const sel = getEditableSelection(root, text);
     setHasSel(!!sel);
     if (!sel) { setSelFmt({ bold: false, underline: false }); return; }
-    const text = inlineTextWithMarks(root);
     setSelFmt({
       bold: isRangeFullyMarked(text, sel.start, sel.end, 'bold'),
       underline: isRangeFullyMarked(text, sel.start, sel.end, 'underline'),
     });
-  }, [rootRef]);
+  }, [rootRef, notes]);
 
   const applyHL = useCallback((color) => {
     const root = rootRef.current;
-    const sel = getEditableSelection(root);
+    const sel = getEditableSelection(root, notes);
     if (!sel) return;
     // Clear whatever was under the selection first, so applying a second
     // colour REPLACES the old one instead of being hidden behind it (and
     // so the array can't grow without bound).
     const cleared = clearRange(highlights, sel.start, sel.end);
     const next = [...cleared, { start: sel.start, end: sel.end, color }].sort((a, b) => a.start - b.start);
-    rebuild(root, inlineTextWithMarks(root), next, theme, sel.end);
+    rebuild(root, notes ?? inlineTextWithMarks(root), next, theme, sel.end);
     setHighlights(next);
-  }, [rootRef, theme, highlights]);
+  }, [rootRef, theme, highlights, notes]);
 
   const removeHL = useCallback(() => {
     const root = rootRef.current;
-    const sel = getEditableSelection(root);
+    const sel = getEditableSelection(root, notes);
     // NO SELECTION => do nothing. Previously this wiped every highlight in the
     // entry with no warning, which was easy to trigger by accident.
     if (!sel) return;
     const next = clearRange(highlights, sel.start, sel.end);
-    rebuild(root, inlineTextWithMarks(root), next, theme, sel.end);
+    rebuild(root, notes ?? inlineTextWithMarks(root), next, theme, sel.end);
     setHighlights(next);
-  }, [rootRef, theme, highlights]);
+  }, [rootRef, theme, highlights, notes]);
 
   /** Explicit, deliberate "remove every highlight" — requires confirmation. */
   const clearAllHL = useCallback(() => {
@@ -144,11 +152,11 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
     if (!window.confirm(`Remove all ${highlights.length} highlight${highlights.length !== 1 ? 's' : ''}?`)) return;
     const root = rootRef.current;
     if (root) {
-      const notes = inlineTextWithMarks(root);
-      rebuild(root, notes, [], theme, notes.length);
+      const text = notes ?? inlineTextWithMarks(root);
+      rebuild(root, text, [], theme, text.length);
     }
     setHighlights([]);
-  }, [rootRef, theme, highlights]);
+  }, [rootRef, theme, highlights, notes]);
 
   /**
    * The "Bullets" button: adds or removes "• " on the current line (or the
@@ -160,11 +168,13 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
     const root = rootRef.current;
     const plan = planBulletToggleAtSelection(root);
     if (!plan) return null;
-    const next = applyEditsToHighlights(highlights, plan.edits);
+    // The plan is made on the editor's own text; bring the highlights there.
+    const shown = inlineTextWithMarks(root);
+    const next = applyEditsToHighlights(adjustHighlights(notes ?? shown, shown, highlights), plan.edits);
     rebuild(root, plan.text, next, theme, plan.caret);
     setHighlights(next);
     return plan.text;
-  }, [rootRef, theme, highlights]);
+  }, [rootRef, theme, highlights, notes]);
 
   /**
    * The B / U buttons: toggles bold or underline on the selected words (the
@@ -174,9 +184,9 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
    */
   const toggleRich = useCallback((kind) => {
     const root = rootRef.current;
-    const sel = getEditableSelection(root);
+    const sel = getEditableSelection(root, notes);
     if (!sel) return null;
-    const oldText = inlineTextWithMarks(root);
+    const oldText = notes ?? inlineTextWithMarks(root);
     const newText = toggleRichMarker(oldText, sel.start, sel.end, kind);
     if (newText === oldText) return null;
     const next = adjustHighlights(oldText, newText, highlights);
@@ -185,7 +195,7 @@ export function useHighlight(rootRef, initialHighlights = [], theme) {
     setHasSel(false);
     setSelFmt({ bold: false, underline: false });
     return newText;
-  }, [rootRef, theme, highlights]);
+  }, [rootRef, theme, highlights, notes]);
 
   const handleTextChange = useCallback((oldText, newText) => {
     setHighlights(prev => adjustHighlights(oldText, newText, prev));

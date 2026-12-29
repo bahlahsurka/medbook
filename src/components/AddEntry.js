@@ -55,7 +55,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   const fileRef = useRef(); const galRef = useRef(); const taRef = useRef();
   // Synchronous duplicate-submit guard (setSaving is async; two fast clicks can race).
   const saveInFlight = useRef(false);
-  const hl = useHighlight(taRef, draft?.highlights || [], { textColor: t.text, isDark });
+  const hl = useHighlight(taRef, draft?.highlights || [], { textColor: t.text, isDark }, notes);
 
   // The contentEditable's initial content, computed ONCE from the restored
   // draft (markedTextToHtml — the same conversion RenderedNotes/RichRuns.js

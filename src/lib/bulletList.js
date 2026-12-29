@@ -290,45 +290,31 @@ function detectSize(el) {
 // (e.g. a plain <h2>, with no nested <strong> inside it) would otherwise
 // never be captured, since nothing else ever looks at that element itself.
 //
-// Collapses internal whitespace RUNS to a single space (cleans up messy
-// pasted HTML — e.g. a Google-Docs-style <strong>\n  text  \n</strong>) but
-// deliberately does NOT trim a single leading/trailing space. A `<strong>`
-// (etc) can legitimately have one of those at an edge and mean it: a
-// highlight whose boundary falls partway through a bold run splits that
-// run into adjacent <strong> elements at exactly that boundary (see
-// buildFormattedParts in lib/highlights.js), and whichever side's own text
-// happens to start or end on a space depends only on where the highlight
-// was drawn — trimming it here used to silently eat the space between two
-// now-adjacent words the moment that bold run was next re-serialized
-// (e.g. on the very next keystroke, or the next highlight action).
+// The text itself is never changed here, spaces and line breaks included: a
+// bold run in the notes can span several lines, and squeezing its "\n"s into
+// spaces joined those lines and slid every later highlight along. Messy
+// whitespace in PASTED HTML is cleaned by the paste code (collectLines).
 function wrapMarks(el, inner) {
   const tag = el.tagName.toLowerCase();
   if (BOLD_TAGS.test(tag)) {
-    const t = inner.replace(/\s+/g, ' ');
-    if (t) inner = `**${t}**`;
+    if (inner) inner = `**${inner}**`;
   } else if (ITALIC_TAGS.test(tag)) {
-    const t = inner.replace(/\s+/g, ' ');
-    if (t) inner = `{{i}}${t}{{/i}}`;
+    if (inner) inner = `{{i}}${inner}{{/i}}`;
   }
   if (isUnderlined(el)) {
-    const t = inner.replace(/\s+/g, ' ');
-    if (t) inner = `{{u}}${t}{{/u}}`;
+    if (inner) inner = `{{u}}${inner}{{/u}}`;
   }
   const size = detectSize(el);
   if (size) {
-    const t = inner.replace(/\s+/g, ' ');
-    if (t) inner = `{{${size}}}${t}{{/${size}}}`;
+    if (inner) inner = `{{${size}}}${inner}{{/${size}}}`;
   }
   return inner;
 }
 
 // Returns this element's own marker opening length — e.g. 2 for a <strong>
 // ("**"), 6 for a heading-sized <span> ("{{xl}}"), 8 for both combined
-// ("{{xl}}**") — WITHOUT depending on its real inner text (whose leading/
-// trailing whitespace wrapMarks may trim, which would make measuring the
-// prefix via indexOf-into-the-real-content unreliable). A one-character
-// sentinel has no whitespace to trim, so it survives wrapMarks unchanged
-// and always sits exactly after whatever prefix was added.
+// ("{{xl}}**") — measured with a one-character sentinel, which always sits
+// exactly after whatever prefix was added.
 const MARKER_SENTINEL = '\u0001';
 function openingMarkerLength(el) {
   const idx = wrapMarks(el, MARKER_SENTINEL).indexOf(MARKER_SENTINEL);
