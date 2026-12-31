@@ -6,7 +6,7 @@
 // Layout code sizes nodes from the same variant table GraphNode renders
 // with, so the two can never disagree.
 import { measureNode } from './nodeMetrics';
-import { humanizeLabel, nodeFact } from '../../services/ai/diagramLabels';
+import { humanizeLabel } from '../../services/ai/diagramLabels';
 
 // Hierarchy, most to least prominent.
 export const NODE_VARIANTS = {
@@ -15,10 +15,6 @@ export const NODE_VARIANTS = {
   standard:  { fontSize: 12.5, weight: 600, lineHeight: 1.36, padX: 12, padY: 8,  minWidth: 92,  maxWidth: 214 },
   secondary: { fontSize: 12,   weight: 500, lineHeight: 1.38, padX: 11, padY: 7,  minWidth: 84,  maxWidth: 200 },
 };
-
-// The fact under a node's label (types that pass `factWidth`).
-export const FACT_SPEC = { fontSize: 12, weight: 400, lineHeight: 1.42, gap: 3 };
-const FACT_MAX_CHARS = 170; // longer ones are cut with "…"; tapping shows the rest
 
 export const SHAPE_INSET = { hexagon: 14 }; // horizontal room the chamfered ends take on each side
 
@@ -73,35 +69,15 @@ export function toneStyle(t, tone) {
   }
 }
 
-function cutFact(fact) {
-  if (fact.length <= FACT_MAX_CHARS) return fact;
-  return `${fact.slice(0, FACT_MAX_CHARS).replace(/\s+\S*$/, '').replace(/[,;:.]$/, '')}…`;
-}
-
-/** Layout box for a label with a fact under it, both wrapped to one shared width. */
-function sizeWithFact({ label, fact, variant = 'standard', icon, factWidth }) {
-  const base = NODE_VARIANTS[variant];
-  const head = sizeForNode({ label, variant, icon });
-  const extraX = (icon ? NODE_MARKER_ROOM : 0) + RULE_WIDTH + 1;
-  const body = measureNode(fact, { ...FACT_SPEC, padX: base.padX, padY: 0, minWidth: base.minWidth, maxWidth: factWidth, extraX });
-  const width = Math.min(factWidth, Math.max(head.width, body.width));
-  const at = (text, spec) => measureNode(text, { ...spec, padX: base.padX, padY: 0, minWidth: width, maxWidth: width, extraX }).height;
-  return { width, height: at(label, base) + at(fact, FACT_SPEC) + FACT_SPEC.gap + base.padY * 2 + 2 };
-}
-
 /** Builds the shared `data` payload every graph builder hands to GraphNode. */
-export function nodeData(n, { variant, tone, icon, shape = 'rect', maxWidth, factWidth }) {
+export function nodeData(n, { variant, tone, icon, shape = 'rect', maxWidth }) {
   // Display text only — a saved diagram's own label is never rewritten
   // (machine-style ids like "neck_stiffness" read as "Neck stiffness").
   const label = humanizeLabel(n.label, { sourceRef: n.sourceRef });
-  const whole = factWidth ? nodeFact(n) : '';
-  const fact = cutFact(whole);
-  const size = fact ? sizeWithFact({ label, fact, variant, icon, factWidth }) : sizeForNode({ label, variant, icon, shape, maxWidth: maxWidth || factWidth });
+  const size = sizeForNode({ label, variant, icon, shape, maxWidth });
   return {
     data: {
-      label, fact, variant, tone,
-      // Everything there is to read is already on the box: no detail card needed.
-      complete: !!factWidth && fact === whole, icon, shape, width: size.width, height: size.height,
+      label, variant, tone, icon, shape, width: size.width, height: size.height,
       category: n.category, explanation: n.explanation, sourceType: n.sourceType, sourceRef: n.sourceRef,
     },
     size,

@@ -24,6 +24,16 @@ export function diagramCss(t, isDark) {
   .mb-viz-node--hex:hover { outline-color: transparent; filter: brightness(${isDark ? 1.15 : 0.98}); }
   .mb-viz-node--dim { opacity: .28; }
   @keyframes mb-viz-node-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+  /* Knowledge Network (NetworkNode.js, NetworkEdge.js): the hub appears,
+     then each link and its fact, in reading order. Once, on opening. */
+  .mb-viz-flow.mb-viz-plain { --xy-background-color: transparent; background: transparent; }
+  .mb-kn-node { outline: none; animation: mb-kn-node-in 280ms cubic-bezier(.23,1,.32,1) backwards; animation-delay: calc(var(--kn-i) * 40ms); }
+  .mb-kn-link { animation: mb-viz-fade 240ms ease-out backwards; animation-delay: calc(var(--kn-i) * 40ms); transition: opacity 160ms ease, fill 160ms ease; }
+  .mb-kn-node .mb-kn-disc { transition: transform 160ms cubic-bezier(.23,1,.32,1), border-color 160ms ease; }
+  .mb-kn-node:active .mb-kn-disc { transform: scale(.97); }
+  @media (hover: hover) and (pointer: fine) { .mb-kn-node:hover .mb-kn-disc { transform: scale(1.05); } .mb-kn-node:active .mb-kn-disc { transform: scale(.97); } }
+  .react-flow__node:focus-visible .mb-kn-disc { outline: 2px solid ${t.accent}; outline-offset: 3px; }
+  @keyframes mb-kn-node-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
   .mb-viz-flow { transition: opacity 200ms ease; }
   /* While a drag/pinch is in progress the moving layer is kept on the GPU
      instead of being repainted every frame (choppy on phones); afterwards
