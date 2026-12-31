@@ -28,7 +28,7 @@ import {
 } from '../src/services/ai/FlashcardsPromptBuilder.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import {
-  AUTO_FORMAT_SYSTEM_INSTRUCTION, AUTO_FORMAT_SCHEMA, AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS, buildAutoFormatPrompt, parseAutoFormat,
+  AUTO_FORMAT_SYSTEM_INSTRUCTION, AUTO_FORMAT_SCHEMA, AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS, buildAutoFormatPrompt, parseAutoFormat, missedText, mergePicks,
 } from '../src/services/ai/autoFormat.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 
@@ -38,6 +38,10 @@ const USER_MESSAGE_FOR_KIND = {
   api: 'Something went wrong generating flashcards. Please try again.',
   config: 'AI analysis isn’t set up yet.',
 };
+
+// The second look at skipped sentences only runs while the wait stays short.
+const FORMAT_DEADLINE_MS = 25_000;
+const FORMAT_RETRY_MIN_MS = 8_000;
 
 /** Counts one request; returns today's total, or null. */
 async function countUsage(provider) {
@@ -62,19 +66,33 @@ async function autoFormat(text, res) {
     return res.status(400).json({ error: 'This text is too short or too long to auto format.', kind: 'validation' });
   }
   try {
-    const { value: picks, provider } = await runAI({
-      feature: 'autoFormat',
-      noteChars: text.length,
-      longNote: text.length > LONG_NOTE_CHARS,
-      task: {
-        systemInstruction: AUTO_FORMAT_SYSTEM_INSTRUCTION,
-        prompt: buildAutoFormatPrompt(text),
-        responseSchema: AUTO_FORMAT_SCHEMA,
-        schemaName: 'medbook_auto_format',
-      },
-      parse: (raw) => parseAutoFormat(raw, text),
-    });
-    await countUsage(provider);
+    const startedAt = Date.now();
+    const ask = async (part, opts) => {
+      const { value, provider } = await runAI({
+        feature: 'autoFormat',
+        noteChars: part.length,
+        longNote: part.length > LONG_NOTE_CHARS,
+        task: {
+          systemInstruction: AUTO_FORMAT_SYSTEM_INSTRUCTION,
+          prompt: buildAutoFormatPrompt(part),
+          responseSchema: AUTO_FORMAT_SCHEMA,
+          schemaName: 'medbook_auto_format',
+        },
+        parse: (raw) => parseAutoFormat(raw, part),
+        ...opts,
+      });
+      await countUsage(provider);
+      return value;
+    };
+    let picks = await ask(text);
+    // Whole passages left plain: ask once more about just those.
+    const missed = missedText(text, picks);
+    const timeLeft = FORMAT_DEADLINE_MS - (Date.now() - startedAt);
+    if (missed && timeLeft >= FORMAT_RETRY_MIN_MS) {
+      try { picks = mergePicks(picks, await ask(missed, { deadlineMs: timeLeft }), text); } catch (e) {
+        if (!(e instanceof AIRouteError)) throw e; // the first answer is still good
+      }
+    }
     return res.status(200).json({ picks });
   } catch (e) {
     if (!(e instanceof AIRouteError)) throw e;

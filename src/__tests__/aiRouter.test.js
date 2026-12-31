@@ -273,12 +273,29 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
 
   test('auto format: only real quotes come back, and a made-up answer goes to the next provider', async () => {
     const text = 'Uterine sarcoma presents with postmenopausal bleeding. Treatment is total hysterectomy.';
-    queue.groq.push(() => R.groqOk(JSON.stringify({ bold: ['invented'], highlights: [] })), () => R.groqOk(JSON.stringify({ bold: ['invented'], highlights: [] })));
-    queue.openrouter.push(() => R.openrouterOk(JSON.stringify({ bold: ['uterine sarcoma', 'invented'], highlights: [] })));
+    const marks = (...bold) => JSON.stringify({ sentences: [{ n: 1, bold, highlight: '', kind: 'clue', importance: 1 }] });
+    queue.groq.push(() => R.groqOk(marks('invented')), () => R.groqOk(marks('invented')));
+    queue.openrouter.push(() => R.openrouterOk(marks('uterine sarcoma', 'invented')));
     const { status, body } = await call({ task: 'format', reviewText: text });
     expect(status).toBe(200);
-    expect(body).toEqual({ picks: { bold: ['uterine sarcoma'], highlights: [] } });
+    expect(body).toEqual({ picks: { bold: [{ text: 'uterine sarcoma', in: 'Uterine sarcoma presents with postmenopausal bleeding.' }], highlights: [] } });
     expect((await call({ task: 'format', reviewText: 'short' })).status).toBe(400);
+  });
+
+  test('auto format: passages the answer skipped are asked about once more; a failed second look keeps the first answer', async () => {
+    const text = 'X-rays of the foot are the most appropriate next step in this patient. He has signs of sepsis including fever, tachycardia and hypotension. ' +
+      'Decreased sensation in the feet allows deep wounds to go undetected by patients.';
+    const marks = (...rows) => JSON.stringify({ sentences: rows.map(([n, ...bold]) => ({ n, bold, highlight: '', kind: 'clue', importance: 1 })) });
+    queue.groq.push(() => R.groqOk(marks([1, 'X-rays'])), () => R.groqOk(marks([1, 'sepsis', 'fever'], [2, 'decreased sensation'])));
+    const { body } = await call({ task: 'format', reviewText: text });
+    expect(body.picks.bold.map(b => b.text)).toEqual(['X-rays', 'sepsis', 'fever', 'decreased sensation']);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].body.messages[1].content).not.toContain('X-rays');
+
+    queue.groq.push(() => R.groqOk(marks([1, 'X-rays'])), () => R.groqOk('nope'), () => R.groqOk('nope'));
+    const again = await call({ task: 'format', reviewText: text });
+    expect(again.status).toBe(200);
+    expect(again.body.picks.bold.map(b => b.text)).toEqual(['X-rays']);
   });
 
   test('Groq 413 → OpenRouter; OpenRouter busy too → Gemini, all with the same flashcards prompt', async () => {

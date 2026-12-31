@@ -43,8 +43,9 @@ function setBold(text, range, on) {
 export function applyAutoFormat(notes, highlights, range, picks, { keepBold = false } = {}) {
   const all = words(notes);
   const part = all.slice(range.start, range.end);
-  const locate = (phrase) => {
-    const f = findPhrase(part, phrase);
+  const locate = (phrase, sentence) => {
+    const home = sentence && findPhrase(part, sentence);
+    const f = (home && findPhrase(part, phrase, home.start)) || findPhrase(part, phrase);
     return f && { start: f.start + range.start, end: f.end + range.start };
   };
 
@@ -53,8 +54,8 @@ export function applyAutoFormat(notes, highlights, range, picks, { keepBold = fa
   const ownBold = splitRich(notes).filter((r, i, runs) => r.bold && wordsOf(runs.slice(0, i)).length >= range.start
     && wordsOf(runs.slice(0, i)).length < range.end).length;
   if (!(keepBold && ownBold >= 3)) {
-    for (const phrase of picks.bold) {
-      const at = locate(phrase);
+    for (const pick of picks.bold) {
+      const at = locate(pick.text, pick.in);
       if (!at) continue;
       const next = setBold(text, at, true);
       if (next !== text) { text = next; bold.push(at); }
