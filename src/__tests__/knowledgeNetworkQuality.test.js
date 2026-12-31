@@ -2,7 +2,7 @@
 // against the entry title, edges dropped unless their quote is in the notes
 // and mentions what they link, one edge per pair, edge cap. Uses the real
 // PE entry text the original bug report came from.
-import { refineKnowledgeNetwork, quoteInNotes, quoteContext } from '../services/ai/knowledgeNetworkQuality';
+import { refineKnowledgeNetwork, findVagueNodes, quoteInNotes, quoteContext } from '../services/ai/knowledgeNetworkQuality';
 
 const TITLE = "Well's Criteria for Next Best Step in Suspected PE";
 const NOTES = 'Patients classically present with acute chest pain, shortness of breath, and hypoxemia. Some patients may also experience unexplained syncope. ' +
@@ -134,5 +134,43 @@ describe('refineKnowledgeNetwork — root', () => {
     const d = network([]);
     d.nodes[0] = node('root', 'Pulmonary embolism', 'root', 'Q12');
     expect(() => refineKnowledgeNetwork(d, { notes: NOTES, title: 'Q12' })).not.toThrow();
+  });
+});
+
+describe('refineKnowledgeNetwork — facts drawn on the boxes come from the notes', () => {
+  const withFact = (label, explanation, category = 'concept', sourceRef = 'CT pulmonary angiography is the preferred method to confirm diagnosis') =>
+    network([], [node('root', 'Suspected PE', 'root', TITLE), { ...node('x', label, category, sourceRef), explanation }]);
+
+  test('a fact worded from the notes is kept', () => {
+    const { diagram, stats } = refine(withFact('CT angiography confirms PE', 'Preferred method to confirm the diagnosis.'));
+    expect(diagram.nodes[1].explanation).toBe('Preferred method to confirm the diagnosis.');
+    expect(stats.ungrounded).toBe(0);
+  });
+  test('an invented fact or number is replaced by the node\'s own quote', () => {
+    for (const bad of ['Avoid with renal failure, pregnancy and iodine allergy.', 'Preferred method, confirms diagnosis in 95%.']) {
+      const { diagram, stats } = refine(withFact('CT angiography confirms PE', bad));
+      expect(diagram.nodes[1].explanation).toBe('CT pulmonary angiography is the preferred method to confirm diagnosis');
+      expect(stats.ungrounded).toBe(1);
+    }
+  });
+  test('a label with a number the notes never state is dropped; spelled-out numbers count', () => {
+    expect(refine(withFact('CT within 6 hours', '')).diagram.nodes).toHaveLength(1);
+    const d = withFact('X-ray changes after 2 weeks', '', 'concept', 'x-ray changes appear after two weeks');
+    expect(refineKnowledgeNetwork(d, { notes: 'In suspected PE x-ray changes appear after two weeks.', title: TITLE }).diagram.nodes).toHaveLength(2);
+  });
+});
+
+describe('findVagueNodes', () => {
+  const only = (label, explanation = '', category = 'concept') => findVagueNodes({ nodes: [{ ...node('x', label, category), explanation }] }).length;
+  test('flags boxes that only name a topic, like the reported screenshot', () => {
+    expect(only('X-ray purpose', 'Evaluate for osteomyelitis.')).toBe(1);
+    expect(only('Sepsis signs')).toBe(1);
+    expect(only('Risk factors for foot infection', 'Risk factors for foot infection.')).toBe(1);
+  });
+  test('leaves facts, listed groups, plain names and the root alone', () => {
+    expect(only('X-ray looks for bone infection')).toBe(0);
+    expect(only('Risk factors for foot infection', 'Immune compromise, decreased sensation.')).toBe(0);
+    expect(only('Osteomyelitis')).toBe(0);
+    expect(only('PE diagnosis', '', 'root')).toBe(0);
   });
 });

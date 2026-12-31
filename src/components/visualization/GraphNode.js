@@ -12,7 +12,7 @@
 // components in diagramEdges.js.
 import { memo } from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { NODE_VARIANTS, SHAPE_INSET } from './nodeTheme';
+import { NODE_VARIANTS, SHAPE_INSET, FACT_SPEC } from './nodeTheme';
 
 const HANDLE_POSITIONS = [
   { id: 'top', position: Position.Top },
@@ -64,7 +64,7 @@ function NodeMarker({ icon, color, lineHeight, fontSize }) {
 }
 
 function GraphNode({ data, selected, isConnectable }) {
-  const { label, style = {}, shape = 'rect', icon, variant = 'standard', width, height } = data;
+  const { label, fact, style = {}, shape = 'rect', icon, variant = 'standard', width, height } = data;
   const spec = NODE_VARIANTS[variant] || NODE_VARIANTS.standard;
   const isRoot = variant === 'root';
   const isHex = shape === 'hexagon';
@@ -106,7 +106,12 @@ function GraphNode({ data, selected, isConnectable }) {
       <AnchorHandles connectable={isConnectable} />
       <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'flex-start', gap: 5, maxWidth: '100%' }}>
         {icon && <NodeMarker icon={icon} color={style.rule || style.color} lineHeight={spec.lineHeight} fontSize={spec.fontSize} />}
-        <span>{label}</span>
+        {fact ? (
+          <span>
+            <span style={{ display: 'block' }}>{label}</span>
+            <span style={{ display: 'block', marginTop: FACT_SPEC.gap, fontSize: FACT_SPEC.fontSize, fontWeight: FACT_SPEC.weight, lineHeight: FACT_SPEC.lineHeight, color: style.factColor || style.color }}>{fact}</span>
+          </span>
+        ) : <span>{label}</span>}
       </span>
     </div>
   );

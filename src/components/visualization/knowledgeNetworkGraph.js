@@ -35,13 +35,13 @@ export const KN_MIN_INITIAL_ZOOM = 0.96;
 export const KN_LABEL_SPEC = { fontSize: 12, weight: 600, lineHeight: 1.3, padX: 7, padY: 3, minWidth: 0, maxWidth: 132, extraX: 2, extraY: 2 };
 const KN_LABEL_SPEC_NARROW = { ...KN_LABEL_SPEC, maxWidth: 104 };
 
-// Nodes wrap a little narrower than elsewhere so a level of siblings fits a
-// laptop-width frame at full size.
+// Each box shows its fact under the label (factWidth), so a network can be
+// studied by reading it; still narrow enough for siblings to sit side by side.
 const NODE_SPEC = {
-  root: { variant: 'primary', tone: 'accent', maxWidth: 210 },
-  concept: { variant: 'standard', tone: 'neutral', maxWidth: 172 },
-  red_flag: { variant: 'standard', tone: 'danger', icon: 'flag', maxWidth: 172 },
-  high_yield: { variant: 'standard', tone: 'warn', icon: 'star', maxWidth: 172 },
+  root: { variant: 'primary', tone: 'accent', factWidth: 250 },
+  concept: { variant: 'standard', tone: 'neutral', factWidth: 220 },
+  red_flag: { variant: 'standard', tone: 'danger', icon: 'flag', factWidth: 220 },
+  high_yield: { variant: 'standard', tone: 'warn', icon: 'star', factWidth: 220 },
 };
 const specOf = (n) => NODE_SPEC[n.category] || NODE_SPEC.concept;
 
@@ -157,7 +157,7 @@ export async function buildKnowledgeNetworkFlowGraph(diagram, t, { container } =
     id: n.id,
     type: 'graphNode',
     position: positionOf(n.id),
-    data: { ...built.get(n.id).data, style: toneStyle(t, specOf(n).tone) },
+    data: { ...built.get(n.id).data, style: { ...toneStyle(t, specOf(n).tone), color: t.text, factColor: t.text2 } },
     draggable: true,
   }));
 

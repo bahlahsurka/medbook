@@ -37,7 +37,7 @@ import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
 import { normalizeGraphDiagram, checkDiagramQuality, findHiddenDetails } from '../src/services/ai/diagramQuality.js';
-import { refineKnowledgeNetwork } from '../src/services/ai/knowledgeNetworkQuality.js';
+import { refineKnowledgeNetwork, findVagueNodes } from '../src/services/ai/knowledgeNetworkQuality.js';
 import { findUncoveredStatements, SOURCE_COVERAGE_DISCLAIMER } from '../src/services/ai/sourceCoverage.js';
 import { SUPPORTED_VIZ_TYPES, getVisualizationDefinition } from '../src/services/ai/visualizationRegistry.js';
 import { unwrapGraphData, toVisualizationResponseShape } from '../src/services/ai/visualizationStorage.js';
@@ -311,8 +311,8 @@ export default async function handler(req, res) {
     const normalized = normalizeGraphDiagram(validated, vizType, { notes });
     if (vizType !== 'knowledge_network') return normalized;
     const { diagram: refined, stats } = refineKnowledgeNetwork(normalized, { notes, title: entry.title || '' });
-    if (stats.noEvidence || stats.unsupported || stats.duplicate || stats.overCap) {
-      console.log(`[visualize] knowledge_network refined: dropped ${stats.noEvidence} no-evidence, ${stats.unsupported} unsupported, ${stats.duplicate} duplicate, ${stats.overCap} over-cap edge(s); ${refined.edges.length} kept`);
+    if (Object.values(stats).some(Boolean)) {
+      console.log(`[visualize] knowledge_network refined: dropped ${stats.noEvidence} no-evidence, ${stats.unsupported} unsupported, ${stats.duplicate} duplicate, ${stats.overCap} over-cap edge(s), ${stats.badNumber} node(s) with an unknown number; ${stats.ungrounded} fact(s) replaced by their quote; ${refined.edges.length} edge(s) kept`);
     }
     return refined;
   };
@@ -324,8 +324,13 @@ export default async function handler(req, res) {
   const parseDiagram = (raw) => {
     const validated = vizDef.validate(raw, { allowAiContext: !!trimmedExtraContext });
     const hidden = vizType === 'mind_map' ? findHiddenDetails(validated) : [];
-    return { diagram: finish(validated), hidden };
+    const finished = finish(validated);
+    // Knowledge Network: boxes that only name a topic get the same one-time fix.
+    const vague = vizType === 'knowledge_network' ? findVagueNodes(finished) : [];
+    return { diagram: finished, hidden, vague };
   };
+  // A rewrite that lost most of the network isn't an improvement.
+  const keepsNetwork = (next, prev) => next.nodes.length >= prev.nodes.length * 0.7 && next.edges.length >= prev.edges.length * 0.7;
   const hiddenCount = (h) => h.reduce((n, x) => n + x.items.length, 0);
   try {
     const result = await runAI({
@@ -359,6 +364,24 @@ export default async function handler(req, res) {
       } catch (e) {
         // The first diagram is still good to save.
         console.log(`[visualize] mind_map correction failed (${e?.kind || e?.name || 'error'}); saving the first version`);
+      }
+    }
+    if (best.vague.length && timeLeft >= CORRECTION_MIN_MS) {
+      const list = best.vague.map(n => `- "${n.label}"`).join('\n');
+      try {
+        const fix = await runAI({
+          feature: 'diagram',
+          label: `diagram/${vizType}/correction`,
+          noteChars: notes.length,
+          deadlineMs: timeLeft,
+          task: { ...baseTask, prompt: `${baseTask.prompt}\n\nCORRECTION: a previous answer had these boxes, which only name a topic and teach nothing. Return the complete network again, with each of them stating the actual fact from the notes (or left out if the notes give none):\n${list}` },
+          parse: parseDiagram,
+        });
+        const better = fix.value.vague.length < best.vague.length && keepsNetwork(fix.value.diagram, best.diagram);
+        console.log(`[visualize] knowledge_network correction: ${best.vague.length} topic-only box(es) before, ${fix.value.vague.length} after; saved the ${better ? 'corrected' : 'first'} version`);
+        if (better) { best = fix.value; provider = fix.provider; model = fix.model; }
+      } catch (e) {
+        console.log(`[visualize] knowledge_network correction failed (${e?.kind || e?.name || 'error'}); saving the first version`);
       }
     }
     diagram = best.diagram;

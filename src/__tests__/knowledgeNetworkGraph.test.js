@@ -124,3 +124,26 @@ describe('buildKnowledgeNetworkFlowGraph — layered layout, one label per edge'
     expect(wide.meta.direction).toBe('DOWN');
   });
 });
+
+describe('buildKnowledgeNetworkFlowGraph — the fact is on the box', () => {
+  const one = async (label, explanation, extra = {}) => {
+    const n = { id: 'a', label, explanation, category: 'concept', sourceType: 'entry', sourceRef: 'q', ...extra };
+    return (await buildKnowledgeNetworkFlowGraph({ topic: 't', nodes: [n], edges: [] }, FAKE_THEME)).flowNodes[0].data;
+  };
+  test('shows the explanation, makes room for it, and needs no detail card', async () => {
+    const plain = await one('Risk factors for foot infection', '');
+    const full = await one('Risk factors for foot infection', 'Immune compromise, decreased sensation, decreased motor function.');
+    expect(full.fact).toMatch(/^Immune compromise/);
+    expect(full.height).toBeGreaterThan(plain.height + 15);
+    expect(full.complete).toBe(true);
+  });
+  test('a fact that only repeats the label, or a root that only quotes the title, is not shown twice', async () => {
+    expect((await one('Deep foot ulcer', 'Deep foot ulcer.')).fact).toBe('');
+    expect((await one('Foot ulcer', 'Next step in a diabetic foot ulcer.', { category: 'root', sourceRef: 'Next step in a diabetic foot ulcer' })).fact).toBe('');
+  });
+  test('a very long fact is cut with "…" and still opens its card', async () => {
+    const d = await one('Osteomyelitis', 'bone infection spreading '.repeat(12));
+    expect(d.fact.endsWith('…')).toBe(true);
+    expect(d.complete).toBe(false);
+  });
+});

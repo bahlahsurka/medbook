@@ -306,7 +306,8 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
       ) : (
         <DiagramDetailPanel
           ref={cardRef}
-          node={selectedNode}
+          // Nothing to add when the box itself shows the whole fact.
+          node={selectedFlow?.data?.complete ? null : selectedNode}
           accent={selectedFlowStyle?.rule || selectedFlowStyle?.border}
           position={{ width: cardAt?.width ?? 240, maxHeight: '60%', left: cardAt?.left ?? 0, top: cardAt?.top ?? 0, visibility: cardAt ? 'visible' : 'hidden' }}
           onClose={() => setSelectedId(null)}
