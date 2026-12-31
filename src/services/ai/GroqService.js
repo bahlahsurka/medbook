@@ -44,6 +44,13 @@ export function backupModel() {
   return m === 'off' ? null : m;
 }
 
+// Auto format's own model: no other feature uses it, so its daily allowance is
+// Auto format's alone. GROQ_FORMAT_MODEL overrides it; "off" disables it.
+export function formatModel() {
+  const m = process.env.GROQ_FORMAT_MODEL || 'qwen/qwen3.8-27b';
+  return m === 'off' ? null : m;
+}
+
 const DEV = process.env.NODE_ENV !== 'production';
 
 // Counts every outbound Groq HTTP request in this invocation — a cold Vercel

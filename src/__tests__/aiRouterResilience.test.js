@@ -161,7 +161,49 @@ describe('Auto format stays inside its daily share', () => {
     return { status: res.status.mock.calls[0][0], body: res.json.mock.calls[0][0] };
   };
   const models = () => calls.map(c => c.body?.model || c.provider);
-  beforeEach(() => { used = {}; broken = false; });
+  const OWN = 'qwen/qwen3.8-27b';
+  const usedUp = () => ({ ok: false, status: 429, headers: headers({ 'x-ratelimit-remaining-requests': '0' }), json: async () => ({ error: { message: 'requests per day (RPD): Limit 100, Used 100', type: 'requests', code: 'rate_limit_exceeded' } }) });
+  // The shared models, as when its own model is switched off.
+  beforeEach(() => { used = {}; broken = false; process.env.GROQ_FORMAT_MODEL = 'off'; });
+  afterEach(() => { delete process.env.GROQ_FORMAT_MODEL; });
+
+  test('its own model reads the notes and takes the second look, so nothing is borrowed', async () => {
+    delete process.env.GROQ_FORMAT_MODEL;
+    queue.groq.push(() => marks(1, 'Uterine sarcoma'), () => marks(1, 'Decreased sensation'));
+    const { body } = await format();
+    expect(models()).toEqual([OWN, OWN]);
+    expect(body.picks.bold.map(b => b.text)).toEqual(expect.arrayContaining(['Uterine sarcoma', 'Decreased sensation']));
+    expect(used).toEqual({ groq_format: 2 });
+  });
+
+  test('no other feature ever asks that model', async () => {
+    delete process.env.GROQ_FORMAT_MODEL;
+    for (const feature of ['flashcards', 'keyPoints', 'diagram']) {
+      queue.groq.push(() => R.groq413(), () => R.groq413());
+      queue.openrouter.push(() => R.orOk(OK));
+      await runAI({ feature, task: TASK });
+    }
+    expect(models()).not.toContain(OWN);
+  });
+
+  test('its own model used up: the smaller one answers; that used up too: the larger one, with no second look', async () => {
+    delete process.env.GROQ_FORMAT_MODEL;
+    queue.groq.push(usedUp, () => marks(1, 'Uterine sarcoma'), () => marks(1, 'Decreased sensation'));
+    expect((await format()).status).toBe(200);
+    expect(models()).toEqual([OWN, SMALL, LARGE]);
+
+    calls = []; queue.groq = [usedUp, usedUp, () => marks(1, 'Uterine sarcoma')];
+    queue.openrouter.push(() => R.or429()); queue.cloudflare.push(() => R.cfDaily());
+    expect((await format()).status).toBe(200);
+    expect(models().filter(m => m === LARGE)).toHaveLength(1);
+  });
+
+  test('everything used up: says so instead of "try again in a minute"', async () => {
+    delete process.env.GROQ_FORMAT_MODEL;
+    queue.groq.push(usedUp, usedUp, usedUp);
+    queue.openrouter.push(() => R.or429()); queue.cloudflare.push(() => R.cfDaily());
+    expect(await format()).toEqual({ status: 429, body: { error: 'Auto format isn’t available right now. Please try again later.', kind: 'busy' } });
+  });
 
   test('the smaller model reads the notes; the larger one only sees what was left plain', async () => {
     queue.groq.push(() => marks(1, 'Uterine sarcoma'), () => marks(1, 'Decreased sensation'));
@@ -186,8 +228,8 @@ describe('Auto format stays inside its daily share', () => {
   });
 
   test('when both shares are used, nothing is sent', async () => {
-    used = { format_groq: analyze.FORMAT_SHARE.groq };
-    expect(await format()).toEqual({ status: 429, body: { error: 'Auto format is done for today. It works again tomorrow.', kind: 'busy' } });
+    used = { format_groq: analyze.FORMAT_SHARE.groq, format_groq_large: analyze.FORMAT_SHARE.groq_large };
+    expect(await format()).toEqual({ status: 429, body: { error: 'Auto format isn’t available right now. Please try again later.', kind: 'busy' } });
     expect(calls).toHaveLength(0);
   });
 

@@ -40,15 +40,18 @@ const USER_MESSAGE_FOR_KIND = {
   config: 'AI analysis isn’t set up yet.',
 };
 
+// Auto format's own model, then the shared ones: together inside the 60 s a function gets.
+const FORMAT_OWN_MS = 22_000;
+const FORMAT_SMALL_MS = 16_000;
+const FORMAT_LARGE_MS = 16_000;
 // The second look at skipped sentences only runs while the wait stays short.
 const FORMAT_DEADLINE_MS = 30_000;
 const FORMAT_RETRY_MIN_MS = 8_000;
 const FORMAT_RETRY_MAX_MS = 15_000;
-const FORMAT_BACKUP_MS = 20_000; // with FORMAT_DEADLINE_MS, inside the 60 s a function gets
 
-// Auto format's daily share of each Groq model, for all users together, so it
-// can't use up what flashcards, Visual Learning and Key Points need. Each model
-// allows 100 requests and 200K tokens a day. A unit is one request, plus one
+// Auto format's daily share of the Groq models it borrows when its own can't
+// answer, for all users together, so it can't use up what flashcards, Visual
+// Learning and Key Points need. Each model allows 100 requests and 200K tokens a day. A unit is one request, plus one
 // for every further UNIT_CHARS of text (roughly 3K tokens each).
 export const FORMAT_SHARE = { groq: 35, groq_large: 20 };
 const UNIT_CHARS = 2500;
@@ -86,13 +89,11 @@ async function autoFormat(text, res) {
   if (text.length < AUTO_FORMAT_MIN_CHARS || text.length > AUTO_FORMAT_MAX_CHARS) {
     return res.status(400).json({ error: 'This text is too short or too long to auto format.', kind: 'validation' });
   }
-  if (!await bookShare('groq', text.length)) {
-    return res.status(429).json({ error: 'Auto format is done for today. It works again tomorrow.', kind: 'busy' });
-  }
   try {
     const startedAt = Date.now();
-    // Never Gemini, and the larger model only through its share.
-    const small = { lanes: ['groq', 'openrouter', 'cloudflare'], deadlineMs: FORMAT_DEADLINE_MS };
+    // Its own model first, so the others' allowances stay with the other features. Never Gemini.
+    const own = { lanes: ['groq_format'], moreAfter: true };
+    const small = { lanes: ['groq', 'openrouter', 'cloudflare'], moreAfter: true };
     const large = { lanes: ['groq_large'], reasoningEffort: 'medium' };
     const largeFits = async (part) => !!GroqService.backupModel() && bookShare('groq_large', part.length);
     const ask = async (part, again, opts) => {
@@ -112,16 +113,36 @@ async function autoFormat(text, res) {
       await countUsage(usageName(provider));
       return value;
     };
-    let picks;
-    try { picks = await ask(text, false, small); } catch (e) {
-      if (!(e instanceof AIRouteError) || !await largeFits(text)) throw e;
-      picks = await ask(text, false, { ...large, deadlineMs: FORMAT_BACKUP_MS });
+    const firstLook = [
+      { opts: own, deadlineMs: FORMAT_OWN_MS, fits: () => !!GroqService.formatModel() },
+      { opts: small, deadlineMs: FORMAT_SMALL_MS, fits: () => bookShare('groq', text.length) },
+      { opts: large, deadlineMs: FORMAT_LARGE_MS, fits: () => largeFits(text) },
+    ];
+    let picks, answeredBy, failure;
+    for (const { opts, deadlineMs, fits } of firstLook) {
+      if (!await fits()) continue;
+      try { picks = await ask(text, false, { ...opts, deadlineMs }); answeredBy = opts; break; } catch (e) {
+        if (!(e instanceof AIRouteError)) throw e;
+        failure = e;
+      }
     }
-    // Sentences left plain, or plain for a long stretch: ask the larger model about just those.
-    const missed = missedText(text, picks);
+    if (!picks) {
+      // Out of requests, not a busy minute: "try again in a minute" would be wrong.
+      const usedUp = !failure || failure.route.some(r => r.outcome === 'quota');
+      if (usedUp) return res.status(429).json({ error: 'Auto format isn’t available right now. Please try again later.', kind: 'busy' });
+      throw failure;
+    }
+    // Sentences left plain, or plain for a long stretch: ask about just those once more.
+    // One model only: finding nothing more is a fine answer. After the larger
+    // model there is nobody better to ask.
+    const missed = answeredBy !== large && missedText(text, picks);
     const timeLeft = FORMAT_DEADLINE_MS - (Date.now() - startedAt);
-    const again = missed && timeLeft >= FORMAT_RETRY_MIN_MS
-      && ((await largeFits(missed)) ? large : (await bookShare('groq', missed.length)) && { lanes: ['groq'] }); // one model only: finding nothing more is a fine answer
+    let again = null;
+    if (missed && timeLeft >= FORMAT_RETRY_MIN_MS) {
+      if (answeredBy === own) again = own;
+      else if (await largeFits(missed)) again = large;
+      else if (await bookShare('groq', missed.length)) again = { lanes: ['groq'] };
+    }
     if (again) {
       try { picks = mergePicks(picks, await ask(missed, true, { ...again, deadlineMs: Math.min(timeLeft, FORMAT_RETRY_MAX_MS) })); } catch (e) {
         if (!(e instanceof AIRouteError)) throw e; // the first answer is still good
