@@ -11,17 +11,11 @@
 // this layout without regenerating.
 import { layoutNetwork, readingOrder, treeFrom, textLeft } from './networkLayout';
 import { linkPoints } from './networkGeometry';
-import { DISC, HUB, kindOf, kindColor, measureCaption, measureHub } from './networkTheme';
+import { DISC, HUB, cutFact, kindOf, kindColor, measureCaption, measureHub } from './networkTheme';
 import { humanizeLabel, nodeFact } from '../../services/ai/diagramLabels';
 
 /** Lowest initial zoom: every word stays above 12px. Below this the network scrolls rather than shrinks. */
 export const KN_MIN_INITIAL_ZOOM = 0.96;
-
-const FACT_MAX_CHARS = 170; // longer facts are cut with "…"; tapping shows the rest
-function cutFact(fact) {
-  if (fact.length <= FACT_MAX_CHARS) return fact;
-  return `${fact.slice(0, FACT_MAX_CHARS).replace(/\s+\S*$/, '').replace(/[,;:.]$/, '')}…`;
-}
 
 /** The root node's id, if the network has one (networks saved before roots existed don't). */
 export function rootIdOf(diagram) {

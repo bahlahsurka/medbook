@@ -1,22 +1,18 @@
 // components/visualization/ClinicalFlowchartRenderer.js
 //
-// Clinical Flowchart: ELK 'layered' top-to-bottom with ELK's own
-// orthogonal routes and branch-label placement (clinicalFlowchartGraph.js).
-// A large flowchart opens at a readable zoom with its start node at the
-// top, rather than shrunk to fit. Shared canvas: GraphDiagram.js.
+// Clinical Flowchart: one path to follow from the start, each branch marked
+// with its condition (clinicalFlowchartGraph.js). Shared canvas: GraphDiagram.js.
 import GraphDiagram from './GraphDiagram';
-import { buildClinicalFlowchartFlowGraph } from './clinicalFlowchartGraph';
+import { buildClinicalFlowchartFlowGraph, startIdOf } from './clinicalFlowchartGraph';
+import { MIN_INITIAL_ZOOM } from './flowGraph';
 
 const CONFIG = {
   vizType: 'clinical_flowchart',
-  build: (diagram, t, opts) => buildClinicalFlowchartFlowGraph(diagram, t, { container: opts.container }),
-  focusNodeId: (diagram) => (diagram?.nodes || []).find(n => n.category === 'start')?.id,
-  alignFor: (meta) => (meta.direction === 'RIGHT' ? { alignX: 'start', alignY: 'center' } : { alignX: 'center', alignY: 'start' }),
+  build: buildClinicalFlowchartFlowGraph,
+  focusNodeId: startIdOf,
+  minInitialZoom: MIN_INITIAL_ZOOM,
+  miniMap: false, // the page reads straight down, and the map would cover its text
   lockedCategory: 'start',
-  legend: [
-    { tone: 'root', label: 'Start' }, { tone: 'decision', label: 'Decision' }, { tone: 'neutral', label: 'Action' },
-    { tone: 'ok', label: 'Outcome' }, { tone: 'danger', label: 'Red flag' },
-  ],
 };
 
 /** @param {{diagram:{topic,nodes,edges}, editable?:boolean, onDraftChange?:(next:object)=>void}} props */

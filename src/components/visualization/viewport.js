@@ -71,46 +71,6 @@ export function maxCanvasHeight(viewportHeight) {
   return Math.min(Math.round((viewportHeight || 900) * 0.72), 680);
 }
 
-/** Zoom at which `bounds` would fit the container (capped at 1x) — used to pick between candidate layouts. */
-export function fitZoomFor(bounds, { width, height, insets = {} }) {
-  const availW = Math.max(40, width - (insets.left ?? 16) - (insets.right ?? 16));
-  const availH = Math.max(40, height - (insets.top ?? 16) - (insets.bottom ?? 16));
-  return Math.min(MAX_INITIAL_ZOOM, availW / bounds.width, availH / bounds.height);
-}
-
-/** `bounds` grown to also contain the given top-left rects (e.g. edge labels). */
-export function unionBounds(bounds, rects) {
-  if (!rects?.length) return bounds;
-  return boundsOfRects([bounds, ...rects]);
-}
-
-/** Bounds of plain top-left rects ({x,y,width,height}). */
-export function boundsOfRects(rects) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const r of rects) {
-    minX = Math.min(minX, r.x); minY = Math.min(minY, r.y);
-    maxX = Math.max(maxX, r.x + r.width); maxY = Math.max(maxY, r.y + r.height);
-  }
-  if (!Number.isFinite(minX)) return { x: 0, y: 0, width: 1, height: 1 };
-  return { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
-}
-
-/**
- * Picks the candidate whose bounds read best in the container. A later
- * candidate only wins if it allows a meaningfully larger zoom (`margin`),
- * so each type keeps its conventional orientation unless another is
- * clearly better for this screen.
- * @param {Array<{key:string, bounds:object}>} candidates — in preference order
- */
-export function pickBestFit(candidates, container, margin = 1.12) {
-  let best = null;
-  for (const c of candidates) {
-    const zoom = fitZoomFor(c.bounds, container);
-    if (!best || zoom > best.zoom * margin) best = { ...c, zoom };
-  }
-  return best;
-}
-
 /**
  * Canvas height that suits the diagram at its initial zoom: short for small
  * diagrams (no dead space), taller for tall ones, within sensible limits.

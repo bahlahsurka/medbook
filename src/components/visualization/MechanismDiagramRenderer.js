@@ -1,22 +1,17 @@
 // components/visualization/MechanismDiagramRenderer.js
 //
-// Mechanism Diagram: a causal chain read left-to-right with arrows
-// (mechanismDiagramGraph.js). When top-to-bottom reads clearly better in
-// the container (phones, long chains) the same chain is laid out
-// vertically instead — chosen once, from the first measured width.
-// Shared canvas: GraphDiagram.js.
+// Mechanism Diagram: one causal path, with findings, tests and treatments
+// beside the step they belong to (mechanismDiagramGraph.js). Shared canvas: GraphDiagram.js.
 import GraphDiagram from './GraphDiagram';
-import { buildMechanismDiagramFlowGraph } from './mechanismDiagramGraph';
+import { buildMechanismDiagramFlowGraph, firstCauseOf } from './mechanismDiagramGraph';
+import { MIN_INITIAL_ZOOM } from './flowGraph';
 
 const CONFIG = {
   vizType: 'mechanism_diagram',
-  build: (diagram, t, opts) => buildMechanismDiagramFlowGraph(diagram, t, { container: opts.container }),
-  focusNodeId: (diagram) => (diagram?.nodes || []).find(n => n.category === 'cause')?.id,
-  alignFor: (meta) => (meta.direction === 'DOWN' ? { alignX: 'center', alignY: 'start' } : { alignX: 'start', alignY: 'center' }),
-  legend: [
-    { tone: 'strong', label: 'Cause' }, { tone: 'amber', label: 'Mechanism' },
-    { tone: 'accent', label: 'Consequence' }, { tone: 'danger', label: 'Red flag' },
-  ],
+  build: buildMechanismDiagramFlowGraph,
+  focusNodeId: firstCauseOf,
+  minInitialZoom: MIN_INITIAL_ZOOM,
+  miniMap: false, // the page reads straight down, and the map would cover its text
 };
 
 /** @param {{diagram:{topic,nodes,edges}, editable?:boolean, onDraftChange?:(next:object)=>void}} props */

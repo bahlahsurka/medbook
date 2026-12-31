@@ -1,7 +1,7 @@
 // components/visualization/networkGeometry.js
 //
-// Pure geometry of the Knowledge Network's links (no React, no DOM): the
-// line between two discs {x, y, r}, as points, and its outline. Worked out
+// Pure geometry of the diagrams' links (no React, no DOM): the line between
+// two discs {x, y, r}, as points, and its outline. Worked out
 // from where the discs are now, so links follow a dragged fact.
 
 const STEPS = 32;
@@ -18,9 +18,32 @@ export const stemX = (disc, isHub) => (isHub ? disc.x - disc.r * 0.55 : disc.x);
  *  - 'fan':  out of the main topic's right side, sweeping level into the fact.
  *  - 'stem': down from the disc above, then a short turn into the fact.
  *  - 'arc':  between two facts further apart in the list, bowed out to the left.
+ *  - 'down': straight to the next step below.
+ *  - 'join': another cause, turning down into the step they share.
+ *  - 'side': from the end of a step's text (`a.port`) across to what hangs off it.
+ *  - 'drop': from the hub down a column's `trunk` {x, y}, then into the branch.
  */
-export function linkPoints(a, b, shape, isHub) {
+export function linkPoints(a, b, shape, isHub, trunk) {
   const end = { x: b.x - b.r - 3, y: b.y };
+  const under = { x: b.x, y: b.y - b.r - 4 };
+  if (shape === 'down' && Math.abs(a.x - b.x) < 6 && under.y > a.y + a.r + 6) return [{ x: a.x, y: a.y + a.r + 4 }, under];
+  if (shape === 'join' && a.x - a.r - 3 > b.x + 4 && under.y > a.y + 6) {
+    const start = { x: a.x - a.r - 3, y: a.y }, turn = Math.min(22, start.x - b.x, under.y - a.y);
+    return [start, ...cubic({ x: b.x + turn, y: a.y }, { x: b.x + turn * 0.35, y: a.y }, { x: b.x, y: a.y + turn * 0.35 }, { x: b.x, y: a.y + turn }), under];
+  }
+  if (shape === 'side' && a.port && end.x > a.x + a.port + 12) {
+    const start = { x: a.x + a.port, y: a.y }, reach = end.x - start.x;
+    return cubic(start, { x: start.x + reach * 0.55, y: start.y }, { x: end.x - reach * 0.55, y: end.y }, end);
+  }
+  if (shape === 'drop' && trunk && end.x > trunk.x + 4 && b.y > trunk.y + 8) {
+    const away = Math.max(-1, Math.min(1, (trunk.x - a.x) / (a.r * 1.6)));
+    const angle = Math.PI / 2 - away * 1.05; // from straight down, round to the hub's side
+    const start = { x: a.x + Math.cos(angle) * (a.r + 1), y: a.y + Math.sin(angle) * (a.r + 1) };
+    const far = Math.abs(trunk.x - start.x), turn = Math.min(22, end.x - trunk.x, b.y - trunk.y);
+    return [
+      ...cubic(start, { x: start.x + Math.cos(angle) * far * 0.6, y: start.y + Math.max(8, Math.sin(angle) * 24) }, { x: trunk.x, y: trunk.y - 34 }, trunk),
+      ...cubic({ x: trunk.x, y: b.y - turn }, { x: trunk.x, y: b.y - turn * 0.35 }, { x: trunk.x + turn * 0.35, y: b.y }, { x: trunk.x + turn, y: b.y }), end];
+  }
   if (shape === 'stem') {
     const x = stemX(a, isHub), top = a.y + Math.sqrt(Math.max(0, a.r * a.r - (x - a.x) ** 2)) + 4;
     if (end.x > x + 4 && b.y > top + 8) {
@@ -56,4 +79,12 @@ export function taperPath(points, w0, w1) {
     right.push(`${f(p.x - nx * w)} ${f(p.y - ny * w)}`);
   });
   return `M ${left.join(' L ')} L ${right.reverse().join(' L ')} Z`;
+}
+
+/** A small arrowhead on the end of a line. */
+export function headPath(points) {
+  const tip = points[points.length - 1], from = points[Math.max(0, points.length - 3)];
+  const l = Math.hypot(tip.x - from.x, tip.y - from.y) || 1, ux = (tip.x - from.x) / l, uy = (tip.y - from.y) / l;
+  const at = (back, side) => `${f(tip.x - ux * back - uy * side)} ${f(tip.y - uy * back + ux * side)}`;
+  return `M ${at(-1, 0)} L ${at(8, -4.8)} L ${at(6.5, 0)} L ${at(8, 4.8)} Z`;
 }

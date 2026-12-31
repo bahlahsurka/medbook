@@ -1,11 +1,9 @@
 // components/visualization/DiagramDetailPanel.js
 //
-// Read-only detail for a selected node/cell/highlight, shared by all six
-// renderers: the name as a heading and its explanation as subtext — nothing
-// else. Presented as one of the app's own cards: the selected node's accent
-// colour as a stripe, the app's type scale, an icon close button; top
-// right by default, or wherever `position` says (graph diagrams pick the
-// spot that covers the least: cardPlacement.js).
+// Read-only detail for a selected node whose fact was cut short on the
+// page: the name as a heading and its explanation as subtext, nothing else.
+// Presented as one of the app's own cards; `position` puts it where it
+// covers the least (cardPlacement.js).
 import { forwardRef } from 'react';
 import { useTheme, RADIUS, FONT, elevation, fs } from '../../lib/theme';
 import { IconX } from '../../lib/icons';
@@ -15,11 +13,10 @@ import { conceptKey, humanizeLabel } from '../../services/ai/diagramLabels';
  * @param {{
  *   node: {label, explanation?, sourceRef?}|null,
  *   onClose: () => void,
- *   accent?: string,   // the selected node's accent colour (defaults to the app accent)
  *   position?: object, // style placing the card in its canvas
  * }} props
  */
-const DiagramDetailPanel = forwardRef(function DiagramDetailPanel({ node, onClose, accent, position }, ref) {
+const DiagramDetailPanel = forwardRef(function DiagramDetailPanel({ node, onClose, position }, ref) {
   const { t } = useTheme();
   if (!node) return null;
   const title = humanizeLabel(node.label, { sourceRef: node.sourceRef });
@@ -33,9 +30,9 @@ const DiagramDetailPanel = forwardRef(function DiagramDetailPanel({ node, onClos
   return (
     <div ref={ref} className="mb-viz-pop" role="dialog" aria-label={title} style={{
       position: 'absolute', zIndex: 6, ...placement, overflowY: 'auto', boxSizing: 'border-box',
-      background: t.surface, border: `1px solid ${t.border}`, borderLeft: `3px solid ${accent || t.accent}`,
+      background: t.surface, border: `1px solid ${t.border}`,
       borderRadius: RADIUS.lg, boxShadow: elevation(t, 'lg'), fontFamily: 'Inter,sans-serif',
-      padding: showExplanation ? '14px 14px 16px 18px' : '12px 12px 12px 18px',
+      padding: showExplanation ? '14px 14px 16px 16px' : '12px 12px 12px 16px',
     }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0, fontSize: fs(15), fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.4,

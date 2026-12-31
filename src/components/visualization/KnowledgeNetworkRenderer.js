@@ -13,9 +13,6 @@ const CONFIG = {
   focusNodeId: rootIdOf,
   // Never fit by shrinking text below ~12px; overflow pans instead.
   minInitialZoom: KN_MIN_INITIAL_ZOOM,
-  alignX: 'center', alignY: 'start',
-  plainPage: true,
-  refitFullscreen: true,
   // The root (entry's main topic) can't be deleted or re-categorized while editing.
   lockedCategory: 'root',
   // One connection per pair of concepts, in either direction.
