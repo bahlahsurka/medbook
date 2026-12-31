@@ -8,6 +8,7 @@ import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
 import { useHighlight } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
 import AutoFormatControl from './AutoFormatControl';
+import FormatOffer from './FormatOffer';
 import { useAutoFormat } from '../lib/useAutoFormat';
 import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconListBullet } from '../lib/icons';
 import HLToolbar from './HLToolbar';
@@ -207,6 +208,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
     <div className="mb-ae-fade" style={{maxWidth:720,margin:'0 auto',fontFamily:'Inter,sans-serif'}}>
       <style>{localCss}</style>
       <ImageDropOverlay show={drop.dragging} color={color} />
+      <FormatOffer />
 
       <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:SPACE.xl}}>
         <span style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
