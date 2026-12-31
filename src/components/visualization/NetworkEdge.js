@@ -1,8 +1,7 @@
 // components/visualization/NetworkEdge.js
 //
 // A Knowledge Network link: a line that leaves the main topic thick and
-// thins on its way to the fact, like a vessel. It carries no words (tapping
-// a fact lists how it connects), and links between two facts further apart
+// thins on its way to the fact, like a vessel. It carries no words, and links between two facts further apart
 // appear only while one of them is selected, so the page stays easy to read.
 import { memo } from 'react';
 import { useInternalNode } from '@xyflow/react';

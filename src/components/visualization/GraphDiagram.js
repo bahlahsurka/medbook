@@ -28,7 +28,7 @@ import { placeCard, obstaclesFor, visibleBand } from './cardPlacement';
 import DiagramDetailPanel from './DiagramDetailPanel';
 import EditableDiagramDetailPanel from './EditableDiagramDetailPanel';
 import { EDGE_TYPES as SHARED_EDGE_TYPES } from './diagramEdges';
-import { applySelection, connectionsOf } from './diagramSelection';
+import { applySelection } from './diagramSelection';
 import { diagramCss, prefersReducedMotion } from './diagramStyles';
 import { boundsOf, unionBounds, computeViewport, preferredCanvasHeight, maxCanvasHeight, ABSOLUTE_MIN_ZOOM } from './viewport';
 import { toneStyle } from './nodeTheme';
@@ -338,10 +338,8 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
       ) : (
         <DiagramDetailPanel
           ref={cardRef}
-          node={selectedNode}
-          // Its fact is already on the page; the card adds only what isn't.
-          factShown={!!selectedFlow?.data?.complete}
-          connections={config.listConnections && selectedId ? connectionsOf(diagram, selectedId) : undefined}
+          // Nothing to add when the page itself shows the whole fact.
+          node={selectedFlow?.data?.complete ? null : selectedNode}
           accent={selectedFlowStyle?.rule || selectedFlowStyle?.border}
           position={{ width: cardAt?.width ?? 240, maxHeight: '60%', left: cardAt?.left ?? 0, top: cardAt?.top ?? 0, visibility: cardAt ? 'visible' : 'hidden' }}
           onClose={() => setSelectedId(null)}

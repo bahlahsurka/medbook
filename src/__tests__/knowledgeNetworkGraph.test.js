@@ -1,6 +1,6 @@
 import { linkPoints, taperPath } from '../components/visualization/networkGeometry';
 import { kindOf } from '../components/visualization/networkTheme';
-import { connectionsOf, applySelection } from '../components/visualization/diagramSelection';
+import { applySelection } from '../components/visualization/diagramSelection';
 import { buildKnowledgeNetworkFlowGraph } from '../components/visualization/knowledgeNetworkGraph';
 
 const FAKE_THEME = {
@@ -125,7 +125,7 @@ describe('buildKnowledgeNetworkFlowGraph — hub and one reading column', () => 
     expect(flowNodes.slice(1).sort((a, b) => a.position.y - b.position.y).map(n => n.id)).toEqual(['n1', 'n3', 'n5', 'n2', 'n4']);
   });
 
-  test('tapping a fact lists its links as sentences and lights them, including the ones not drawn', async () => {
+  test('tapping a fact lights its links, including the ones not drawn', async () => {
     const d = net(4, [[0, 1], [0, 2], [0, 3], [1, 3]]);
     const { flowNodes, flowEdges } = await buildKnowledgeNetworkFlowGraph(d, FAKE_THEME, { container: FRAME });
     expect(flowEdges.filter(e => e.data.shape === 'arc')).toHaveLength(1);
@@ -133,7 +133,6 @@ describe('buildKnowledgeNetworkFlowGraph — hub and one reading column', () => 
     expect(lit.map(e => e.source).sort()).toEqual(['n0', 'n1']);
     expect(lit.every(e => e.zIndex === 1 && e.data.w0 > 0 && e.data.shape)).toBe(true);
     expect(applySelection(flowNodes, lit, null).flowEdges.some(e => e.data.active)).toBe(false);
-    expect(connectionsOf(d, 'n3').inc).toHaveLength(2);
   });
 
   test('a link drawn between discs in any position, even on top of each other, is a valid shape', () => {

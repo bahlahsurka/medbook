@@ -14,8 +14,6 @@ const CONFIG = {
   // Never fit by shrinking text below ~12px; overflow pans instead.
   minInitialZoom: KN_MIN_INITIAL_ZOOM,
   alignX: 'center', alignY: 'start',
-  // Links carry no words, so tapping a fact lists how it connects.
-  listConnections: true,
   plainPage: true,
   refitFullscreen: true,
   // The root (entry's main topic) can't be deleted or re-categorized while editing.
