@@ -11,6 +11,8 @@ import { useTheme } from '../../lib/theme';
 import { examLabel, loadProfile, saveProfile } from '../../lib/profile';
 import { downloadMyData } from '../../lib/exportData';
 import { DEFAULT_SETTINGS, fmt, iso, isFull, isOff, parse, plural } from '../../lib/examRoad';
+import { setFormatOnPaste, useFormatOnPaste } from '../../lib/autoFormatSetting';
+import Switch from '../Switch';
 import { useStudyPlan } from '../../lib/studyPlan';
 import { EditProfile, DeleteAccount } from './ProfileDialogs';
 import { PROFILE_CSS } from './fields';
@@ -82,6 +84,7 @@ export default function ProfilePage({ user, entries, onOpenSystem, onOpenEntry, 
   const [dialog, setDialog] = useState('');
   const [exporting, setExporting] = useState(false);
   const [undo, setUndo] = useState(null);
+  const formatOnPaste = useFormatOnPaste();
   const dealer = useRef(null), [fresh] = useState(() => visit.user !== user.id);
 
   const st = { ...DEFAULT_SETTINGS, ...(sum?.settings || {}) };
@@ -149,6 +152,10 @@ export default function ProfilePage({ user, entries, onOpenSystem, onOpenEntry, 
           change={(next, msg) => { change(next, msg); setSheet({ kind: 'tests', tab: 'mock' }); }} onAll={tab => setSheet({ kind: 'tests', tab })} onAdd={() => setSheet({ kind: 'test', test: null })} />}
         {more && <Subjects systems={sum.systems} fresh={fresh} onPick={x => setSheet({ kind: 'subject', name: x.name })} onAll={() => setSheet({ kind: 'subjects' })} />}
       </div>
+      <section className="xr-p xr-set" aria-label="Settings">
+        <div><h2>Format notes when I paste</h2><p className="xr-mu">Bolds key terms and highlights important sentences. When this is off, you can still tap Auto format in a note.</p></div>
+        <Switch t={t} on={formatOnPaste} label="Format notes when I paste" onChange={setFormatOnPaste} />
+      </section>
 
       {sheet && sum && (
         <Sheet label={{ short: 'Short on time', lighter: 'Lighter days', tests: 'Mock tests', test: 'Test', subjects: 'All subjects', subject: 'Subject' }[sheet.kind]} onClose={closeSheet}>

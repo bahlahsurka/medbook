@@ -26,9 +26,10 @@ import { limitsFor } from '../src/services/ai/PromptBuilder.js';
 import {
   FLASHCARDS_SYSTEM_INSTRUCTION, FLASHCARDS_SCHEMA, buildFlashcardsPrompt, flashcardTarget, flashcardsParser,
 } from '../src/services/ai/FlashcardsPromptBuilder.js';
+import * as GroqService from '../src/services/ai/GroqService.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import {
-  AUTO_FORMAT_SYSTEM_INSTRUCTION, AUTO_FORMAT_SCHEMA, AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS, buildAutoFormatPrompt, parseAutoFormat, missedText, mergePicks,
+  AUTO_FORMAT_SYSTEM_INSTRUCTION, AUTO_FORMAT_SCHEMA, AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS, buildAutoFormatPrompt, parseAutoFormat, missedText, mergePicks, finishPicks,
 } from '../src/services/ai/autoFormat.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 
@@ -40,17 +41,28 @@ const USER_MESSAGE_FOR_KIND = {
 };
 
 // The second look at skipped sentences only runs while the wait stays short.
-const FORMAT_DEADLINE_MS = 25_000;
+const FORMAT_DEADLINE_MS = 30_000;
 const FORMAT_RETRY_MIN_MS = 8_000;
+const FORMAT_RETRY_MAX_MS = 15_000;
+const FORMAT_BACKUP_MS = 20_000; // with FORMAT_DEADLINE_MS, inside the 60 s a function gets
 
-/** Counts one request; returns today's total, or null. */
-async function countUsage(provider) {
+// Auto format's daily share of each Groq model, for all users together, so it
+// can't use up what flashcards, Visual Learning and Key Points need. Each model
+// allows 100 requests and 200K tokens a day. A unit is one request, plus one
+// for every further UNIT_CHARS of text (roughly 3K tokens each).
+export const FORMAT_SHARE = { groq: 35, groq_large: 20 };
+const UNIT_CHARS = 2500;
+
+const usageName = (provider) => (provider === 'groq_large' ? 'groq' : provider);
+
+/** Counts one request under `name`; returns today's total, or null. */
+async function countUsage(name) {
   try {
     const db = createClient(
       process.env.REACT_APP_SUPABASE_URL || process.env.SUPABASE_URL,
       process.env.SUPABASE_SERVICE_ROLE_KEY
     );
-    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider === 'groq_large' ? 'groq' : provider });
+    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: name });
     return error ? null : data;
   } catch {
     // Usage counting is informational only — never fail a successful
@@ -59,41 +71,63 @@ async function countUsage(provider) {
   }
 }
 
+/** Books this request in Auto format's share of a model; false when it doesn't fit. */
+async function bookShare(model, chars) {
+  const units = Math.ceil(chars / UNIT_CHARS);
+  const totals = await Promise.all(Array.from({ length: units }, () => countUsage(`format_${model}`)));
+  // Not countable: the larger model stays off limits, the smaller one still works.
+  if (totals.includes(null)) return model === 'groq';
+  return Math.max(...totals) <= FORMAT_SHARE[model];
+}
+
 // Auto format shares this endpoint because the hosting plan allows 12
 // functions and all 12 are used.
 async function autoFormat(text, res) {
   if (text.length < AUTO_FORMAT_MIN_CHARS || text.length > AUTO_FORMAT_MAX_CHARS) {
     return res.status(400).json({ error: 'This text is too short or too long to auto format.', kind: 'validation' });
   }
+  if (!await bookShare('groq', text.length)) {
+    return res.status(429).json({ error: 'Auto format is done for today. It works again tomorrow.', kind: 'busy' });
+  }
   try {
     const startedAt = Date.now();
-    const ask = async (part, opts) => {
+    // Never Gemini, and the larger model only through its share.
+    const small = { lanes: ['groq', 'openrouter', 'cloudflare'], deadlineMs: FORMAT_DEADLINE_MS };
+    const large = { lanes: ['groq_large'], reasoningEffort: 'medium' };
+    const largeFits = async (part) => !!GroqService.backupModel() && bookShare('groq_large', part.length);
+    const ask = async (part, again, opts) => {
       const { value, provider } = await runAI({
         feature: 'autoFormat',
         noteChars: part.length,
         longNote: part.length > LONG_NOTE_CHARS,
         task: {
           systemInstruction: AUTO_FORMAT_SYSTEM_INSTRUCTION,
-          prompt: buildAutoFormatPrompt(part),
+          prompt: buildAutoFormatPrompt(part, again),
           responseSchema: AUTO_FORMAT_SCHEMA,
           schemaName: 'medbook_auto_format',
         },
         parse: (raw) => parseAutoFormat(raw, part),
         ...opts,
       });
-      await countUsage(provider);
+      await countUsage(usageName(provider));
       return value;
     };
-    let picks = await ask(text);
-    // Whole passages left plain: ask once more about just those.
+    let picks;
+    try { picks = await ask(text, false, small); } catch (e) {
+      if (!(e instanceof AIRouteError) || !await largeFits(text)) throw e;
+      picks = await ask(text, false, { ...large, deadlineMs: FORMAT_BACKUP_MS });
+    }
+    // Sentences left plain, or plain for a long stretch: ask the larger model about just those.
     const missed = missedText(text, picks);
     const timeLeft = FORMAT_DEADLINE_MS - (Date.now() - startedAt);
-    if (missed && timeLeft >= FORMAT_RETRY_MIN_MS) {
-      try { picks = mergePicks(picks, await ask(missed, { deadlineMs: timeLeft }), text); } catch (e) {
+    const again = missed && timeLeft >= FORMAT_RETRY_MIN_MS
+      && ((await largeFits(missed)) ? large : (await bookShare('groq', missed.length)) && { lanes: ['groq'] }); // one model only: finding nothing more is a fine answer
+    if (again) {
+      try { picks = mergePicks(picks, await ask(missed, true, { ...again, deadlineMs: Math.min(timeLeft, FORMAT_RETRY_MAX_MS) })); } catch (e) {
         if (!(e instanceof AIRouteError)) throw e; // the first answer is still good
       }
     }
-    return res.status(200).json({ picks });
+    return res.status(200).json({ picks: finishPicks(picks, text) });
   } catch (e) {
     if (!(e instanceof AIRouteError)) throw e;
     return res.status(statusForRouteKind(e.kind)).json({ error: e.message, kind: e.kind });
@@ -155,7 +189,7 @@ export default async function handler(req, res) {
   }
   const sections = { flashcards };
 
-  const requestCountToday = await countUsage(provider);
+  const requestCountToday = await countUsage(usageName(provider));
 
   return res.status(200).json({
     sections, provider, model, fallback, fallbackReason,

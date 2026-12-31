@@ -11,6 +11,8 @@
 //   - A provider that refuses on account grounds (no plan, bad key) is set
 //     aside for a while instead of being asked, and waited on, every time.
 //   - Flashcards start with Groq's larger model instead (LARGE_FIRST below).
+//   - Auto format may only use the lanes api/analyze.mjs gives it, so it can't
+//     use up the allowances the other features need.
 //   - Groq always answers first, for every request and every note length
 //     (no size-based skipping: that sent most diagrams straight to Gemini,
 //     which was slow and ran out of quota). Groq gets the same per-feature
@@ -186,13 +188,15 @@ const logDetail = (e) => JSON.stringify(String(e?.message || e || '').slice(0, 3
  * @param {(raw:string, provider:string) => any} [opts.parse] validates/parses the output; a throw = try the next provider
  * @param {boolean} [opts.longNote] the note itself is long (picks the friendlier "Long note…" wording)
  * @param {number}  [opts.noteChars] length of the student's note (picks Groq's answer budget, as before)
+ * @param {string[]} [opts.lanes] only these providers may answer
+ * @param {string} [opts.reasoningEffort] overrides the feature's Groq setting
  * @returns {Promise<{value:any, rawText:string, provider:string, model:string, fallback:boolean, fallbackReason:string|null, estTokens:number, route:Array}>}
  */
-export async function runAI({ feature, label, task, tasks = {}, parse, longNote = false, noteChars = 0, deadlineMs = DEADLINE_MS }) {
+export async function runAI({ feature, label, task, tasks = {}, parse, longNote = false, noteChars = 0, deadlineMs = DEADLINE_MS, lanes, reasoningEffort }) {
   const limits = FEATURE_LIMITS[feature];
   if (!limits) throw new Error(`Unknown AI feature "${feature}".`);
   const groqSettings = GROQ_SETTINGS[feature];
-  const groq = { reasoningEffort: groqSettings.reasoningEffort, maxCompletionTokens: groqSettings.maxCompletionTokens(noteChars) };
+  const groq = { reasoningEffort: reasoningEffort || groqSettings.reasoningEffort, maxCompletionTokens: groqSettings.maxCompletionTokens(noteChars) };
   const tag = label || feature;
   const startedAt = Date.now();
   const deadline = startedAt + deadlineMs;
@@ -200,7 +204,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
   const route = [];
   let sawInvalid = false, sawTimeout = false, sawOther = false, sawBusy = false;
 
-  const chain = providersFor(feature);
+  const chain = providersFor(feature).filter(p => !lanes || lanes.includes(p.name));
   const configured = chain.filter(p => p.svc.isConfigured() && !isSidelined(p.name));
   for (const [lane, { name, svc }] of chain.entries()) {
     if (!svc.isConfigured()) {
