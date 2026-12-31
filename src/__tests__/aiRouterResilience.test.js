@@ -11,6 +11,8 @@ delete process.env.GROQ_BACKUP_MODEL; // default: openai/gpt-oss-120b
 const { runAI, SIDELINE_MS, _resetSidelined } = require('../services/ai/aiRouter.js');
 const { thinkingConfigFor } = require('../services/ai/GeminiService.js');
 
+jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn() }));
+
 const headers = (h = {}) => ({ get: (k) => h[k.toLowerCase()] ?? null });
 const R = {
   groqOk: (text) => ({ ok: true, status: 200, headers: headers(), json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: text } }], usage: {} }) }),
@@ -140,4 +142,69 @@ test("Flashcards ask Groq's larger model first, then the smaller one; other feat
   calls = []; queue.groq.push(() => R.groqOk(OK));
   await runAI({ feature: 'keyPoints', task: TASK });
   expect(calls[0].body.model).toBe('openai/gpt-oss-20b');
+});
+
+describe('Auto format stays inside its daily share', () => {
+  const { createClient } = require('@supabase/supabase-js');
+  const analyze = require('../../api/analyze.mjs');
+  const LARGE = 'openai/gpt-oss-120b', SMALL = 'openai/gpt-oss-20b';
+  const text = 'Uterine sarcoma presents with bleeding after menopause. Decreased sensation in the feet lets deep wounds go unnoticed.';
+  const marks = (n, ...bold) => R.groqOk(JSON.stringify({ sentences: [{ n, bold, highlight: '', kind: 'clue', importance: 1 }] }));
+  let used, broken;
+  const format = async (reviewText = text) => {
+    createClient.mockReturnValue({
+      auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },
+      rpc: async (_, { p_provider: p }) => (broken ? { data: null, error: {} } : { data: (used[p] = (used[p] || 0) + 1), error: null }),
+    });
+    const res = { status: jest.fn(() => res), json: jest.fn(() => res) };
+    await analyze.default({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { task: 'format', reviewText } }, res);
+    return { status: res.status.mock.calls[0][0], body: res.json.mock.calls[0][0] };
+  };
+  const models = () => calls.map(c => c.body?.model || c.provider);
+  beforeEach(() => { used = {}; broken = false; });
+
+  test('the smaller model reads the notes; the larger one only sees what was left plain', async () => {
+    queue.groq.push(() => marks(1, 'Uterine sarcoma'), () => marks(1, 'Decreased sensation'));
+    const { body } = await format();
+    expect(models()).toEqual([SMALL, LARGE]);
+    expect(calls[1].body.messages[1].content).not.toContain('Uterine sarcoma');
+    expect(body.picks.bold.map(b => b.text)).toEqual(expect.arrayContaining(['Uterine sarcoma', 'Decreased sensation']));
+    expect(used).toMatchObject({ format_groq: 1, format_groq_large: 1 });
+  });
+
+  test('a second look that finds nothing asks nobody else', async () => {
+    queue.groq.push(() => marks(1, 'Uterine sarcoma'), () => marks(1, 'invented'));
+    expect((await format()).status).toBe(200);
+    expect(models()).toEqual([SMALL, LARGE]);
+  });
+
+  test('once its share of the larger model is used, the smaller one does the second look', async () => {
+    used.format_groq_large = analyze.FORMAT_SHARE.groq_large;
+    queue.groq.push(() => marks(1, 'Uterine sarcoma'), () => marks(1, 'Decreased sensation'));
+    await format();
+    expect(models()).toEqual([SMALL, SMALL]);
+  });
+
+  test('when both shares are used, nothing is sent', async () => {
+    used = { format_groq: analyze.FORMAT_SHARE.groq };
+    expect(await format()).toEqual({ status: 429, body: { error: 'Auto format is done for today. It works again tomorrow.', kind: 'busy' } });
+    expect(calls).toHaveLength(0);
+  });
+
+  test('a long note counts for more, and the larger model is off limits when use cannot be counted', async () => {
+    queue.groq.push(() => marks(1, 'Uterine sarcoma'), () => marks(1, 'invented'));
+    await format(`${text} ${'More plain words here. '.repeat(250)}`);
+    expect(used.format_groq).toBeGreaterThanOrEqual(3);
+    calls = []; queue.groq = [() => marks(1, 'Uterine sarcoma'), () => marks(1, 'invented')]; broken = true;
+    await format();
+    expect(models()).toEqual([SMALL, SMALL]);
+  });
+
+  test('Gemini is never asked, even when everything else is busy', async () => {
+    queue.groq.push(() => R.groq413(), () => R.groq413());
+    queue.openrouter.push(() => R.or429()); queue.cloudflare.push(() => R.cfDaily());
+    expect((await format()).status).toBe(429);
+    expect(calls.map(c => c.provider)).not.toContain('gemini');
+    expect(models()).toContain(LARGE);
+  });
 });

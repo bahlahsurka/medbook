@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import PillSlider from './PillSlider';
 import { fs, RADIUS } from '../lib/theme';
+import Switch from './Switch';
 import { useCardStudy, updateCardStudy, normalizeCardStudy, timingsProblem, DEFAULT_CARD_STUDY,
   SESSION_SIZE_CHOICES, SESSION_SIZE_ALL, ALL_CARDS_CAP } from '../lib/cardStudySettings';
 
@@ -62,15 +63,6 @@ export default function StudySettingsSheet({ t, onClose }) {
     fontVariantNumeric: 'tabular-nums' };
   const unit = { fontSize: fs(12.5), color: t.text3, minWidth: 34 };
 
-  const Toggle = ({ on, onChange, label }) => (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} style={{
-      width: 50, height: 30, borderRadius: 15, border: 'none', cursor: 'pointer', flexShrink: 0, position: 'relative',
-      background: on ? t.accent : t.surface3, transition: 'background 160ms ease' }}>
-      <span style={{ position: 'absolute', top: 3, left: on ? 23 : 3, width: 24, height: 24, borderRadius: 12,
-        background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,.25)', transition: 'left 160ms ease' }} />
-    </button>
-  );
-
   const sizeChip = (value, label) => {
     const on = d.sizeChoice === value;
     return (
@@ -90,7 +82,7 @@ export default function StudySettingsSheet({ t, onClose }) {
           <div style={lbl}>{title}</div>
           <div style={sub}>{d[onKey] ? help : 'No limit'}</div>
         </div>
-        <Toggle on={d[onKey]} label={`Limit ${title.toLowerCase()}`} onChange={(v) => set({ [onKey]: v, ...(v && d[key] === '' ? { [key]: '20' } : {}) })} />
+        <Switch t={t} on={d[onKey]} label={`Limit ${title.toLowerCase()}`} onChange={(v) => set({ [onKey]: v, ...(v && d[key] === '' ? { [key]: '20' } : {}) })} />
       </div>
       {d[onKey] && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
@@ -150,7 +142,7 @@ export default function StudySettingsSheet({ t, onClose }) {
                 <div style={lbl}>Ask before each session</div>
                 <div style={sub}>{d.alwaysAsk ? 'Choose the number of cards every time you tap Study.' : 'Study starts straight away with the number above.'}</div>
               </div>
-              <Toggle on={d.alwaysAsk} label="Ask before each session" onChange={(v) => set({ alwaysAsk: v })} />
+              <Switch t={t} on={d.alwaysAsk} label="Ask before each session" onChange={(v) => set({ alwaysAsk: v })} />
             </div>
           </div>
 

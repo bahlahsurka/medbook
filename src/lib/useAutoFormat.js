@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import AIService from '../services/ai';
 import { inlineTextWithMarks } from './bulletList';
 import { splitRich, wordsOf } from './highlights';
+import { getFormatOnPaste } from './autoFormatSetting';
 import { applyAutoFormat, undoAutoFormat, pastedRange, followRange } from './autoFormat';
 import { AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS } from '../services/ai/autoFormat';
 
@@ -53,7 +54,7 @@ export function useAutoFormat({ rootRef, notes, setNotes, hl }) {
 
   /** Call at the start of a formatted paste; it looks again once the text is in. */
   const afterPaste = useCallback(() => {
-    if (!AIService.isConfigured()) return;
+    if (!AIService.isConfigured() || !getFormatOnPaste()) return;
     const before = inlineTextWithMarks(rootRef.current);
     setTimeout(() => {
       if (!rootRef.current) return;
