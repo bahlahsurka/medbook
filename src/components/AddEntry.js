@@ -7,6 +7,8 @@ import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
 import { useHighlight } from '../lib/useHighlight';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
+import AutoFormatControl from './AutoFormatControl';
+import { useAutoFormat } from '../lib/useAutoFormat';
 import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconListBullet } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
@@ -56,6 +58,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   // Synchronous duplicate-submit guard (setSaving is async; two fast clicks can race).
   const saveInFlight = useRef(false);
   const hl = useHighlight(taRef, draft?.highlights || [], { textColor: t.text, isDark }, notes);
+  const fmt = useAutoFormat({ rootRef: taRef, notes, setNotes, hl });
 
   // The contentEditable's initial content, computed ONCE from the restored
   // draft (markedTextToHtml — the same conversion RenderedNotes/RichRuns.js
@@ -331,6 +334,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   color:plainPaste?t.hlBtnText:t.text3,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
                   display:'flex',alignItems:'center',gap:5
                 }}>{plainPaste?'Plain paste on':'Plain Paste'}</button>
+              <AutoFormatControl fmt={fmt} className="mb-ae-btn" disabled={saving} />
               {hl.highlights.length>0 && (
                 <span style={{fontSize:FONT.size.xs,color:t.text4}}>
                   {hl.highlights.length} highlight{hl.highlights.length!==1?'s':''}
@@ -384,6 +388,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 onKeyDown={e => { handleBulletKeyDown(e); if (!e.defaultPrevented) hl.handleShortcut(e); }}
                 onPaste={e => {
                   if (takePastedImages(e, loadFiles)) return; // a pasted image → images section
+                  if (!plainPaste) fmt.afterPaste();
                   plainPaste ? handlePlainPaste(e) : handleRichPaste(e, t.text);
                 }}
                 data-placeholder="Key concepts, mnemonics, clinical pearls…"

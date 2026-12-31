@@ -12,6 +12,8 @@ import { useTheme, SPACE, RADIUS, FONT, TYPE, Z, MOTION, elevation, fs } from '.
 import { IconChevronLeft, IconChevronRight, IconEdit, IconCheck, IconTrash, IconPin,
   IconImages, IconSparkle, IconX, IconDownload, IconListBullet, IconShare, IconCards, IconLayers } from '../lib/icons';
 import HLToolbar from './HLToolbar';
+import AutoFormatControl from './AutoFormatControl';
+import { useAutoFormat } from '../lib/useAutoFormat';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
@@ -890,6 +892,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
 
   // Highlight hooks
   const editHl = useHighlight(editTaRef, entry.highlights||[], { textColor: t.text, isDark }, editNotes);
+  const editFmt = useAutoFormat({ rootRef: editTaRef, notes: editNotes, setNotes: setEN, hl: editHl });
 
   // Reports unsaved-edit state up to App.js, which guards its sidebar/
   // system-switch navigation on it (App.js's `navigate`/`switchView`) —
@@ -1266,7 +1269,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setED(entry.difficulty||'Medium'); setEI(entry.images||[]);
     editHl.setHighlights(entry.highlights||[]);
     setEditInitialHtml(markedTextToHtml(entry.notes||'', entry.highlights||[], t.text, isDark));
-    setNI([]); setErr(''); setHEOn(false); setPP(false);
+    setNI([]); setErr(''); setHEOn(false); setPP(false); editFmt.reset();
     setEditing(true);
   };
 
@@ -1348,6 +1351,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                   color:plainPaste?t.hlBtnText:t.text3,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif'}}>
                 {plainPaste?'Plain paste on':'Plain Paste'}
               </button>
+              <AutoFormatControl fmt={editFmt} className="mb-detailbtn" disabled={saving} />
               {editHl.highlights.length>0 && <span style={{fontSize:FONT.size.xs,color:t.text4}}>{editHl.highlights.length} highlights</span>}
             </div>
             {hlEditOn && <HLToolbar onApply={editHl.applyHL} onRemove={editHl.removeHL} onClearAll={editHl.clearAllHL} hasSelection={editHl.hasSel}
@@ -1382,6 +1386,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                 onKeyDown={e => { handleBulletKeyDown(e); if (!e.defaultPrevented) editHl.handleShortcut(e); }}
                 onPaste={e => {
                   if (takePastedImages(e, loadNewImgs)) return; // a pasted image → images section
+                  if (!plainPaste) editFmt.afterPaste();
                   plainPaste ? handlePlainPaste(e) : handleRichPaste(e, t.text);
                 }}
                 className="mb-dv-input"

@@ -50,6 +50,26 @@ export function friendlyHttpError(status) {
   return 'Something went wrong. Please try again.';
 }
 
+/** Auto format: quotes from `text` to bold and highlight (see autoFormat.js). */
+async function requestAutoFormat(text) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new AIServiceError('You need to be signed in to use Auto format.', 'auth');
+  let res;
+  try {
+    res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ task: 'format', reviewText: text }),
+    });
+  } catch {
+    throw new AIServiceError('Couldn’t auto format. Check your connection.', 'network');
+  }
+  let body = null;
+  try { body = await res.json(); } catch { /* non-JSON error body */ }
+  if (!res.ok || !body?.picks) throw new AIServiceError(body?.error || friendlyHttpError(res.status), body?.kind || 'api');
+  return body.picks;
+}
+
 async function callAnalyzeEndpoint(reviewText, sectionKey, highlights) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
@@ -134,6 +154,8 @@ const AIService = {
     const { sections } = await callAnalyzeEndpoint(String(reviewText), undefined, highlights);
     return sections;
   },
+
+  autoFormat: requestAutoFormat,
 
   /**
    * Future expansion (spec): regenerate ONE section without redoing everything.

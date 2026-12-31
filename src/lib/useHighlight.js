@@ -197,6 +197,29 @@ export function useHighlight(rootRef, initialHighlights = [], theme, notes) {
     return newText;
   }, [rootRef, theme, highlights, notes]);
 
+  /**
+   * Shows new notes and highlights at once (Auto format). The words are the
+   * same, so the caret or selection stays where it was, and an editor that
+   * isn't focused isn't given focus (that would open the tablet's keyboard).
+   */
+  const replaceContent = useCallback((newNotes, next) => {
+    const root = rootRef.current;
+    const sel = window.getSelection();
+    const range = document.activeElement === root && sel?.rangeCount ? sel.getRangeAt(0) : null;
+    const shown = inlineTextWithMarks(root);
+    const points = range && root.contains(range.commonAncestorContainer)
+      ? [locateInMarkedText(root, range.startContainer, range.startOffset), locateInMarkedText(root, range.endContainer, range.endOffset)] : null;
+    root.innerHTML = markedTextToHtml(newNotes, next, theme.textColor, theme.isDark);
+    if (points && points[0] != null && points[1] != null) {
+      const after = inlineTextWithMarks(root);
+      const [a, b] = points.map(p => domPositionAt(root, translateOffset(shown, after, p)));
+      const r = document.createRange();
+      r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
+      sel.removeAllRanges(); sel.addRange(r);
+    }
+    setHighlights(next);
+  }, [rootRef, theme]);
+
   const handleTextChange = useCallback((oldText, newText) => {
     setHighlights(prev => adjustHighlights(oldText, newText, prev));
   }, []);
@@ -213,5 +236,5 @@ export function useHighlight(rootRef, initialHighlights = [], theme, notes) {
     if (m.remove) removeHL(); else applyHL(m.color);
   }, [applyHL, removeHL]);
 
-  return { highlights, setHighlights, hasSel, selFmt, onSelChange, applyHL, removeHL, clearAllHL, toggleBullets, toggleRich, handleTextChange, handleShortcut };
+  return { highlights, setHighlights, hasSel, selFmt, onSelChange, applyHL, removeHL, clearAllHL, toggleBullets, toggleRich, replaceContent, handleTextChange, handleShortcut };
 }

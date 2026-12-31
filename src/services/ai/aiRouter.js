@@ -53,6 +53,7 @@ export const GROQ_SETTINGS = {
   flashcards: { reasoningEffort: 'medium', maxCompletionTokens: byNoteLength(3072, 4096, 6144) },
   recommend:  { reasoningEffort: 'low',    maxCompletionTokens: () => 2048 },
   classifyIcon: { reasoningEffort: 'low',  maxCompletionTokens: () => 1024 },
+  autoFormat: { reasoningEffort: 'low',    maxCompletionTokens: byNoteLength(3072, 5120, 8192) },
 };
 // With a backup lined up, a 429 from Groq is only waited out when Groq says
 // its minute frees up this soon; otherwise the backup answers straight away.
@@ -66,6 +67,7 @@ export const FEATURE_LIMITS = {
   flashcards: { maxOutputTokens: 1500 },
   recommend:  { maxOutputTokens: 2048 },
   classifyIcon: { maxOutputTokens: 256 },
+  autoFormat: { maxOutputTokens: 4000 },
 };
 const THINKING_HEADROOM_TOKENS = 4096;
 
