@@ -8,7 +8,7 @@
 // and may "prefer structured visual comparison over forcing into a node
 // graph" — a table has no meaningful x/y node positions or edges, so
 // giving it its own purpose-built shape (and a plain React grid renderer,
-// no React Flow/ELK) is the correct match, not an oversight.
+// no React Flow) is the correct match, not an oversight.
 export const GROQ_COMPARISON_MAP_SCHEMA = {
   type: 'object',
   properties: {

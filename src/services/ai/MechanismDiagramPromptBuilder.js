@@ -3,10 +3,7 @@
 // Prompt + schema for the Mechanism Diagram visualization type — a
 // pathophysiological CHAIN (cause -> intermediate mechanism(s) ->
 // consequence), possibly branching/converging but never a general tangled
-// network. Gets its own cheap, purpose-built layout (sequentialLayout.js)
-// rather than ELK — see that file's own header comment on why a staged
-// chain doesn't need ELK's weight the way Knowledge Network/Clinical
-// Flowchart genuinely do.
+// network. Laid out by flowLayout.js.
 export const MECHANISM_NODE_CATEGORIES = ['cause', 'mechanism', 'manifestation', 'consequence', 'red_flag', 'investigation', 'management'];
 
 // Preferred relationship vocabulary (free text in the schema — see
