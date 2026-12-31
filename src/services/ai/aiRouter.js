@@ -11,8 +11,9 @@
 //   - A provider that refuses on account grounds (no plan, bad key) is set
 //     aside for a while instead of being asked, and waited on, every time.
 //   - Flashcards start with Groq's larger model instead (LARGE_FIRST below).
-//   - Auto format may only use the lanes api/analyze.mjs gives it, so it can't
-//     use up the allowances the other features need.
+//   - Auto format has a Groq model of its own ('groq_format') and may only use
+//     the lanes api/analyze.mjs gives it, so it can't use up the allowances the
+//     other features need, nor they its own.
 //   - Groq always answers first, for every request and every note length
 //     (no size-based skipping: that sent most diagrams straight to Gemini,
 //     which was slow and ran out of quota). Groq gets the same per-feature
@@ -116,6 +117,16 @@ const groqLargeService = {
   generate: (prompt, opts) => GroqService.generate(prompt, { ...opts, model: GroqService.backupModel() }),
 };
 
+// Only answers a request that names it in `lanes`.
+const GROQ_FORMAT = {
+  name: 'groq_format',
+  svc: {
+    isConfigured: () => GroqService.isConfigured() && !!GroqService.formatModel(),
+    activeModel: () => GroqService.formatModel(),
+    generate: (prompt, opts) => GroqService.generate(prompt, { ...opts, model: GroqService.formatModel() }),
+  },
+};
+
 const PROVIDERS = [
   { name: 'groq', svc: GroqService },
   { name: 'groq_large', svc: groqLargeService },
@@ -161,7 +172,7 @@ function callProvider(name, svc, task, limits, signal, hasBackup, groq) {
       maxTokens: limits.maxOutputTokens + THINKING_HEADROOM_TOKENS,
     });
   }
-  // groq and groq_large
+  // groq, groq_large and groq_format
   return svc.generate(task.prompt, {
     signal,
     systemInstruction: task.systemInstruction,
@@ -189,10 +200,11 @@ const logDetail = (e) => JSON.stringify(String(e?.message || e || '').slice(0, 3
  * @param {boolean} [opts.longNote] the note itself is long (picks the friendlier "Long note…" wording)
  * @param {number}  [opts.noteChars] length of the student's note (picks Groq's answer budget, as before)
  * @param {string[]} [opts.lanes] only these providers may answer
+ * @param {boolean} [opts.moreAfter] the caller has another way to answer, so don't wait long for a full minute to clear
  * @param {string} [opts.reasoningEffort] overrides the feature's Groq setting
  * @returns {Promise<{value:any, rawText:string, provider:string, model:string, fallback:boolean, fallbackReason:string|null, estTokens:number, route:Array}>}
  */
-export async function runAI({ feature, label, task, tasks = {}, parse, longNote = false, noteChars = 0, deadlineMs = DEADLINE_MS, lanes, reasoningEffort }) {
+export async function runAI({ feature, label, task, tasks = {}, parse, longNote = false, noteChars = 0, deadlineMs = DEADLINE_MS, lanes, moreAfter = false, reasoningEffort }) {
   const limits = FEATURE_LIMITS[feature];
   if (!limits) throw new Error(`Unknown AI feature "${feature}".`);
   const groqSettings = GROQ_SETTINGS[feature];
@@ -204,7 +216,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
   const route = [];
   let sawInvalid = false, sawTimeout = false, sawOther = false, sawBusy = false;
 
-  const chain = providersFor(feature).filter(p => !lanes || lanes.includes(p.name));
+  const chain = lanes ? [GROQ_FORMAT, ...providersFor(feature)].filter(p => lanes.includes(p.name)) : providersFor(feature);
   const configured = chain.filter(p => p.svc.isConfigured() && !isSidelined(p.name));
   for (const [lane, { name, svc }] of chain.entries()) {
     if (!svc.isConfigured()) {
@@ -226,7 +238,7 @@ export async function runAI({ feature, label, task, tasks = {}, parse, longNote 
     const providerTask = { ...task, ...(tasks[name] || {}) };
     let rawText;
     try {
-      rawText = await callProvider(name, svc, providerTask, limits, controller.signal, hasBackup, groq);
+      rawText = await callProvider(name, svc, providerTask, limits, controller.signal, hasBackup || moreAfter, groq);
     } catch (e) {
       clearTimeout(timer);
       const kind = timedOut ? 'timeout' : (e?.kind || (e?.name === 'AbortError' ? 'aborted' : 'api'));

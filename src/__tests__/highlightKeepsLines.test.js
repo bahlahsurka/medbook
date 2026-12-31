@@ -114,7 +114,7 @@ test('any mix of formatting and highlights reads back as the same words, on the 
     expect(got).toEqual(paint);
     expect(plain(inlineTextWithMarks(api.ref.current))).toBe(full);
   }
-});
+}, 20000); // 60 random notes: close to the default 5 s on a busy machine
 
 test('adjustHighlights follows the words when only the markers change', () => {
   const a = '**one two** three', b = '**one ****two** three';

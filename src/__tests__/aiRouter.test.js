@@ -9,6 +9,7 @@ delete process.env.OPENROUTER_API_KEY;
 // These tests cover the Groq → OpenRouter → Gemini order; Groq's second model
 // (its own lane) is covered in aiRouterResilience.test.js.
 process.env.GROQ_BACKUP_MODEL = 'off';
+process.env.GROQ_FORMAT_MODEL = 'off'; // Auto format's own model: same file
 
 const { createClient } = require('@supabase/supabase-js');
 const {
