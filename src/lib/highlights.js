@@ -69,7 +69,7 @@ export function splitRich(text) {
 // in those words and back. Two marker strings can say the same thing with
 // different markers ("**ab**" / "**a****b**"), so anything comparing or
 // carrying highlights between two texts goes through the words.
-const wordsOf = (runs) => runs.map(r => r.t).join('');
+export const wordsOf = (runs) => runs.map(r => r.t).join('');
 function toWordPos(runs, pos) {
   let n = 0;
   for (const r of runs) {
@@ -80,7 +80,7 @@ function toWordPos(runs, pos) {
 }
 // `isEnd`: an end sits right after its last character, a start right before
 // its first one; with a marker in between, those are different positions.
-function fromWordPos(runs, pos, isEnd) {
+export function fromWordPos(runs, pos, isEnd) {
   let n = 0;
   for (const r of runs) {
     const within = pos - n;
@@ -316,7 +316,7 @@ export function markedTextToHtml(text, highlights, textColor, isDark) {
  * highlight relative to that edit — instead of discarding every highlight whose
  * exact old offsets no longer match verbatim.
  */
-function adjustInWords(oldText, newText, highlights) {
+export function adjustInWords(oldText, newText, highlights) {
   if (oldText === newText) return highlights;
 
   const oldLen = oldText.length, newLen = newText.length;

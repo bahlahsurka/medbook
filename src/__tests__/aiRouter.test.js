@@ -271,6 +271,16 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
     expect(groqUser).not.toMatch(/\{\{|•/);
   });
 
+  test('auto format: only real quotes come back, and a made-up answer goes to the next provider', async () => {
+    const text = 'Uterine sarcoma presents with postmenopausal bleeding. Treatment is total hysterectomy.';
+    queue.groq.push(() => R.groqOk(JSON.stringify({ bold: ['invented'], highlights: [] })), () => R.groqOk(JSON.stringify({ bold: ['invented'], highlights: [] })));
+    queue.openrouter.push(() => R.openrouterOk(JSON.stringify({ bold: ['uterine sarcoma', 'invented'], highlights: [] })));
+    const { status, body } = await call({ task: 'format', reviewText: text });
+    expect(status).toBe(200);
+    expect(body).toEqual({ picks: { bold: ['uterine sarcoma'], highlights: [] } });
+    expect((await call({ task: 'format', reviewText: 'short' })).status).toBe(400);
+  });
+
   test('Groq 413 → OpenRouter; OpenRouter busy too → Gemini, all with the same flashcards prompt', async () => {
     queue.groq.push(R.groq413); queue.openrouter.push(() => R.openrouterOk(SECTIONS));
     let r = await call({ reviewText: notes });

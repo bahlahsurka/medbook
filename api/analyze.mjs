@@ -27,6 +27,9 @@ import {
   FLASHCARDS_SYSTEM_INSTRUCTION, FLASHCARDS_SCHEMA, buildFlashcardsPrompt, flashcardTarget, flashcardsParser,
 } from '../src/services/ai/FlashcardsPromptBuilder.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
+import {
+  AUTO_FORMAT_SYSTEM_INSTRUCTION, AUTO_FORMAT_SCHEMA, AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS, buildAutoFormatPrompt, parseAutoFormat,
+} from '../src/services/ai/autoFormat.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 
 const USER_MESSAGE_FOR_KIND = {
@@ -35,6 +38,49 @@ const USER_MESSAGE_FOR_KIND = {
   api: 'Something went wrong generating flashcards. Please try again.',
   config: 'AI analysis isn’t set up yet.',
 };
+
+/** Counts one request; returns today's total, or null. */
+async function countUsage(provider) {
+  try {
+    const db = createClient(
+      process.env.REACT_APP_SUPABASE_URL || process.env.SUPABASE_URL,
+      process.env.SUPABASE_SERVICE_ROLE_KEY
+    );
+    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider === 'groq_large' ? 'groq' : provider });
+    return error ? null : data;
+  } catch {
+    // Usage counting is informational only — never fail a successful
+    // analysis just because the counter couldn't be incremented.
+    return null;
+  }
+}
+
+// Auto format shares this endpoint because the hosting plan allows 12
+// functions and all 12 are used.
+async function autoFormat(text, res) {
+  if (text.length < AUTO_FORMAT_MIN_CHARS || text.length > AUTO_FORMAT_MAX_CHARS) {
+    return res.status(400).json({ error: 'This text is too short or too long to auto format.', kind: 'validation' });
+  }
+  try {
+    const { value: picks, provider } = await runAI({
+      feature: 'autoFormat',
+      noteChars: text.length,
+      longNote: text.length > LONG_NOTE_CHARS,
+      task: {
+        systemInstruction: AUTO_FORMAT_SYSTEM_INSTRUCTION,
+        prompt: buildAutoFormatPrompt(text),
+        responseSchema: AUTO_FORMAT_SCHEMA,
+        schemaName: 'medbook_auto_format',
+      },
+      parse: (raw) => parseAutoFormat(raw, text),
+    });
+    await countUsage(provider);
+    return res.status(200).json({ picks });
+  } catch (e) {
+    if (!(e instanceof AIRouteError)) throw e;
+    return res.status(statusForRouteKind(e.kind)).json({ error: e.message, kind: e.kind });
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -52,6 +98,7 @@ export default async function handler(req, res) {
 
   const { reviewText, highlights } = req.body || {};
   const text = String(reviewText || '').trim();
+  if (req.body?.task === 'format') return autoFormat(text, res);
   if (!text) return res.status(400).json({ error: 'There is nothing in the Review to make flashcards from yet.' });
   if (text.length < 40) {
     return res.status(400).json({ error: 'The Review is too short to make flashcards from. Write a bit more first.' });
@@ -90,18 +137,7 @@ export default async function handler(req, res) {
   }
   const sections = { flashcards };
 
-  let requestCountToday = null;
-  try {
-    const db = createClient(
-      process.env.REACT_APP_SUPABASE_URL || process.env.SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY
-    );
-    const { data, error } = await db.rpc('increment_ai_usage', { p_provider: provider === 'groq_large' ? 'groq' : provider });
-    if (!error) requestCountToday = data;
-  } catch {
-    // Usage counting is informational only — never fail a successful
-    // analysis just because the counter couldn't be incremented.
-  }
+  const requestCountToday = await countUsage(provider);
 
   return res.status(200).json({
     sections, provider, model, fallback, fallbackReason,
