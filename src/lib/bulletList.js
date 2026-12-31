@@ -296,7 +296,9 @@ function detectSize(el) {
 // whitespace in PASTED HTML is cleaned by the paste code (collectLines).
 function wrapMarks(el, inner) {
   const tag = el.tagName.toLowerCase();
-  if (BOLD_TAGS.test(tag)) {
+  // Google Docs wraps every copy in <b style="font-weight:normal">: not bold.
+  const plainB = /^(normal|400)$/.test((el.style && el.style.fontWeight) || '');
+  if (BOLD_TAGS.test(tag) && !plainB) {
     if (inner) inner = `**${inner}**`;
   } else if (ITALIC_TAGS.test(tag)) {
     if (inner) inner = `{{i}}${inner}{{/i}}`;
@@ -503,20 +505,46 @@ function pushParagraphBreak(lines) {
   if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('');
 }
 
+// Everything that starts a new line of its own in a web page. Anything else
+// (span, a, b, em, sup…) is part of the sentence around it.
+const LINE_TAGS = 'p,div,h1,h2,h3,h4,h5,h6,blockquote,section,article,li,ul,ol,table,tr,td,th,dl,dt,dd,pre,header,footer,main,figure,figcaption,br,hr';
+const LINE_TAG_SET = new Set(LINE_TAGS.split(','));
+
 // Walk a parsed clipboard fragment, emitting one plain-text line per list
 // item (bulleted, indented by nesting depth) and per paragraph/block —
-// mirrors how the source actually reads, not a soup of inline tags.
+// mirrors how the source actually reads, not a soup of inline tags. Text and
+// inline tags sitting side by side are ONE line: copying part of a paragraph
+// gives a row of bare <span>s and <a>s with no <p> around them, and a line
+// per tag broke the sentence at every link.
 function collectLines(node, depth, lines) {
+  let run = ''; // the sentence being gathered from side-by-side inline pieces
+  const endRun = () => {
+    const t = run.replace(/\s+/g, ' ').trim();
+    run = '';
+    if (t) lines.push(t);
+    return !!t;
+  };
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === Node.TEXT_NODE) {
-      const t = child.textContent.replace(/\s+/g, ' ').trim();
-      if (t) lines.push(t);
+      run += child.textContent;
       continue;
     }
     if (child.nodeType !== Node.ELEMENT_NODE) continue;
     const tag = child.tagName.toLowerCase();
 
-    if (tag === 'li') {
+    if (!LINE_TAG_SET.has(tag) && !child.querySelector(LINE_TAGS)) {
+      // A copied <span> carries the source page's own font size; that is the
+      // page's normal text, not a heading, so it isn't recorded as a size.
+      const piece = child.cloneNode(true);
+      piece.style.fontSize = '';
+      run += wrapMarks(piece, inlineTextWithMarks(piece));
+      continue;
+    }
+
+    const hadText = endRun();
+    if (tag === 'br') {
+      if (!hadText) pushParagraphBreak(lines); // two in a row = a blank line
+    } else if (tag === 'li') {
       const text = liOwnText(child);
       if (text) lines.push(`${INDENT.repeat(depth)}• ${text}`);
       Array.from(child.children)
@@ -536,9 +564,10 @@ function collectLines(node, depth, lines) {
         if (t) { pushParagraphBreak(lines); lines.push(t); }
       }
     } else {
-      collectLines(child, depth, lines); // inline wrapper (span/b/a/font/…)
+      collectLines(child, depth, lines); // a wrapper around blocks (span, table…)
     }
   }
+  endRun();
 }
 
 // --- Plain-text markdown fallback ----------------------------------------
@@ -624,6 +653,7 @@ export function handleRichPaste(e, textColor) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const lines = [];
     collectLines(doc.body, 0, lines);
+    while (lines.length && lines[lines.length - 1] === '') lines.pop();
     if (lines.length === 0) {
       // No text in the HTML (e.g. only an <img>): never let the browser's
       // default paste drop the raw HTML/image into the editor. Insert the
