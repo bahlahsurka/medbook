@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import PillSlider from './PillSlider';
 import { supabase } from '../lib/supabase';
-import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation, fs } from '../lib/theme';
+import { useTheme, SPACE, RADIUS, FONT, TYPE, MOTION, elevation, fs } from '../lib/theme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
 import { SYS_COLOR } from '../lib/constants';
-import { IconLayers, IconPlay, IconPlus, IconEdit, IconTrash, IconCheck, IconChevronLeft, IconChevronRight, IconSettings } from '../lib/icons';
+import { IconLayers, IconPlay, IconPlus, IconEdit, IconTrash, IconCheck, IconChevronLeft, IconChevronRight, IconSettings, IconSearch } from '../lib/icons';
 import DeckBrowser from './ImportedDecks/DeckBrowser';
 import ImportWizard from './ImportedDecks/ImportWizard';
 import StudySession from './ImportedDecks/StudySession';
@@ -157,7 +157,7 @@ function Btn({ t, tone='primary', icon, children, ...props }) {
   };
   const c = map[tone] || map.primary;
   return (
-    <button className="mb-fc-btn" {...props} style={{
+    <button {...props} className={`mb-fc-btn ${props.className || ''}`} style={{
       display:'inline-flex', alignItems:'center', justifyContent:'center', gap:7,
       ...c, borderRadius:RADIUS.sm+1, padding:'10px 18px', fontSize:FONT.size.sm,
       fontWeight:FONT.weight.semibold, cursor:'pointer', fontFamily:'Inter,sans-serif',
@@ -618,6 +618,21 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
     .mb-fc-folder:hover { background-color: ${t.surface2}; }
     .mb-fc-folder:active { background-color: ${t.surface3}; }
     .mb-fc-folder:focus-visible { outline: 2px solid ${t.accent}; outline-offset: -2px; }
+    /* Inside a folder. On a phone, Study due gets its own row and a card's
+       controls sit under it, so the question has the full width. */
+    .mb-fc-tools { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+    .mb-fc-tools select { height: 28px; max-width: 136px; field-sizing: content; }
+    .mb-fc-tools button { width: 36px; height: 32px; }
+    @media (max-width: 600px) {
+      .mb-fc-actions { width: 100%; }
+      .mb-fc-actions > * { flex: 1 1 auto; }
+      .mb-fc-actions > .mb-fc-main { order: -1; flex-basis: 100%; }
+      .mb-fc-body { flex-wrap: wrap; }
+      .mb-fc-tools button { width: 40px; height: 36px; }
+      .mb-fc-tools select { height: 36px; max-width: 176px; }
+      .mb-fc-tools select { margin-left: -8px; }
+      .mb-fc-tools { flex: 1 0 100%; flex-direction: row-reverse; align-items: center; justify-content: space-between; }
+    }
   `;
 
   // ── Imported Decks area ─────────────────────────────────────────────
@@ -1063,6 +1078,10 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
   const folderColor = folderMeta?.color || t.text4;
   const folderSrs = folderMeta?.srs || srsCountsByFolder[activeFolder] || { new: 0, learning: 0, due: 0 };
 
+  // One strong button (Study due); the rest stay quiet.
+  const act = { fontSize:TYPE.sm, padding:`0 ${SPACE.lg}px`, minHeight:40 };
+  const quiet = { ...act, padding:`0 ${SPACE.md}px`, background:t.surface2, borderColor:'transparent', fontWeight:FONT.weight.medium };
+
   return (
     <div className="mb-fc-fade" style={{ maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
       <style>{localCss}</style>
@@ -1073,21 +1092,21 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
       )}
       {studyModals}
       <button onClick={backToFolders} className="mb-fc-btn" style={{ background:'none', border:'none',
-        color:t.text3, cursor:'pointer', fontSize:FONT.size.sm, fontWeight:FONT.weight.medium, marginBottom:SPACE.md,
-        fontFamily:'Inter,sans-serif', padding:'4px 2px', display:'flex', alignItems:'center', gap:4 }}>
+        color:t.text3, cursor:'pointer', fontSize:TYPE.sm, fontWeight:FONT.weight.medium, marginBottom:SPACE.sm,
+        fontFamily:'Inter,sans-serif', padding:0, minHeight:32, display:'flex', alignItems:'center', gap:4 }}>
         <IconChevronLeft size={14} /> All Folders
       </button>
 
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
-        marginBottom:SPACE.lg, flexWrap:'wrap', gap:10 }}>
-        <div style={{ display:'flex', alignItems:'center', gap:9 }}>
-          <div style={{ width:9, height:9, borderRadius:RADIUS.circle, background:folderColor, flexShrink:0 }} />
-          <div>
-            <div style={{ fontSize:FONT.size.lg, fontWeight:FONT.weight.bold, color:t.text }}>
-              {folderLabel} <span style={{ fontSize:FONT.size.sm, color:t.text4, fontWeight:FONT.weight.regular }}>({folderCards.length})</span>
+        marginBottom:SPACE.lg, flexWrap:'wrap', gap:SPACE.lg }}>
+        <div style={{ display:'flex', alignItems:'baseline', gap:SPACE.sm, minWidth:0 }}>
+          <div style={{ width:8, height:8, borderRadius:RADIUS.circle, background:folderColor, flexShrink:0, transform:'translateY(-3px)' }} />
+          <div style={{ minWidth:0 }}>
+            <div style={{ fontSize:TYPE.lg, fontWeight:FONT.weight.bold, color:t.text, lineHeight:FONT.leading.tight, overflowWrap:'anywhere' }}>
+              {folderLabel} <span style={{ fontSize:TYPE.sm, color:t.text3, fontWeight:FONT.weight.regular }}>({folderCards.length})</span>
             </div>
             {(folderSrs.new + folderSrs.learning + folderSrs.due) > 0 && (
-              <div style={{ fontSize:FONT.size.micro, color:t.text4, marginTop:2 }}>
+              <div style={{ fontSize:TYPE.sm, color:t.text3, marginTop:SPACE.xs, fontVariantNumeric:'tabular-nums' }}>
                 {[
                   folderSrs.due > 0 && `${folderSrs.due} due`,
                   folderSrs.learning > 0 && `${folderSrs.learning} learning`,
@@ -1097,16 +1116,16 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
             )}
           </div>
         </div>
-        <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+        <div className={bulkMode ? undefined : 'mb-fc-actions'} style={{ display:'flex', gap:SPACE.sm, flexWrap:'wrap' }}>
           {folderCards.length > 0 && !bulkMode && (
             <>
-              <Btn t={t} tone="ghost"
+              <Btn t={t} tone="ghost" style={quiet}
                 onClick={() => openStudyByTime(activeFolder === UNCAT ? { kind: 'uncat' } : { kind: 'system', system: activeFolder }, folderLabel)}>
                 Study by time
               </Btn>
-              <Btn t={t} tone="primary" icon={<IconPlay size={11} />}
+              <Btn t={t} tone="primary" className="mb-fc-main" icon={<IconPlay size={12} />}
                 disabled={(folderSrs.new + folderSrs.due) === 0}
-                style={{ opacity: (folderSrs.new + folderSrs.due) === 0 ? .5 : 1 }}
+                style={{ ...act, opacity: (folderSrs.new + folderSrs.due) === 0 ? .5 : 1 }}
                 onClick={() => requestStudy({
                   title: 'Study due', scopeLabel: folderLabel,
                   available: { due: folderSrs.due, new: folderSrs.new },
@@ -1117,43 +1136,43 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
             </>
           )}
           {folderCards.length > 0 && (
-            <Btn t={t} tone={bulkMode ? 'ghost' : 'ghost'} onClick={()=> bulkMode ? exitBulk() : setBulkMode(true)}>
+            <Btn t={t} tone="ghost" style={quiet} onClick={()=> bulkMode ? exitBulk() : setBulkMode(true)}>
               {bulkMode ? 'Cancel' : 'Select'}
             </Btn>
           )}
-          {!bulkMode && <Btn t={t} tone="ok" icon={<IconPlus size={12} />} onClick={openAdd}>New Card</Btn>}
+          {!bulkMode && <Btn t={t} tone="ghost" style={quiet} icon={<IconPlus size={14} />} onClick={openAdd}>New Card</Btn>}
         </div>
       </div>
 
       {/* Bulk action bar — appears once at least one card is checked. One
           request moves/deletes the whole batch, not a loop per card. */}
       {bulkMode && (
-        <div className="mb-fc-fade" style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap',
-          background:t.surface2, border:`1px solid ${t.border}`, borderRadius:RADIUS.md,
-          padding:'10px 12px', marginBottom:SPACE.lg }}>
-          <span style={{ fontSize:FONT.size.sm, color:t.text3, fontWeight:FONT.weight.semibold }}>
+        <div className="mb-fc-fade" style={{ display:'flex', alignItems:'center', gap:SPACE.sm, flexWrap:'wrap',
+          background:t.surface2, borderRadius:RADIUS.md, minHeight:40,
+          padding:`${SPACE.sm}px ${SPACE.lg}px`, marginBottom:SPACE.lg }}>
+          <span style={{ fontSize:TYPE.sm, color:t.text2, fontWeight:FONT.weight.medium }}>
             {selectedIds.size===0 ? 'Tap cards to select' : `${selectedIds.size} selected`}
           </span>
           {selectedIds.size > 0 && (
             <>
               <select value={bulkTarget} onChange={e=>setBulkTarget(e.target.value)}
-                style={{ fontSize:FONT.size.xs, background:t.surface, border:`1px solid ${t.borderStrong}`,
-                  borderRadius:RADIUS.sm, padding:'5px 8px', color:t.text, fontFamily:'Inter,sans-serif' }}>
+                style={{ fontSize:TYPE.sm, background:t.surface, border:`1px solid ${t.borderStrong}`,
+                  borderRadius:RADIUS.pill, padding:`0 ${SPACE.lg}px`, minHeight:40, maxWidth:'100%', color:t.text, fontFamily:'Inter,sans-serif' }}>
                 <option value="">Move to…</option>
                 <option value={UNCAT}>Uncategorized</option>
                 {(userSystems||[]).map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
               </select>
               <button className="mb-fc-btn" onClick={bulkMove} disabled={!bulkTarget || bulkBusy} style={{
-                fontSize:FONT.size.xs, fontWeight:FONT.weight.semibold, fontFamily:'Inter,sans-serif',
-                background: bulkTarget ? t.ok : t.surface3, color: bulkTarget ? '#fff' : t.text4,
-                border:'none', borderRadius:RADIUS.sm, padding:'6px 12px',
+                fontSize:TYPE.sm, fontWeight:FONT.weight.semibold, fontFamily:'Inter,sans-serif',
+                background: bulkTarget ? t.accent : t.surface3, color: bulkTarget ? '#fff' : t.text4,
+                border:'none', borderRadius:RADIUS.pill, padding:`0 ${SPACE.lg}px`, minHeight:40,
                 cursor: (bulkTarget && !bulkBusy) ? 'pointer' : 'default' }}>
                 {bulkBusy ? 'Moving…' : 'Move'}
               </button>
               <button className="mb-fc-btn" onClick={bulkDelete} disabled={bulkBusy} style={{
-                fontSize:FONT.size.xs, fontWeight:FONT.weight.semibold, fontFamily:'Inter,sans-serif',
-                background:t.dangerBg, color:t.danger, border:`1px solid ${t.dangerBorder}`,
-                borderRadius:RADIUS.sm, padding:'6px 12px', cursor:bulkBusy?'default':'pointer' }}>
+                fontSize:TYPE.sm, fontWeight:FONT.weight.semibold, fontFamily:'Inter,sans-serif',
+                background:'transparent', color:t.danger, border:'none',
+                borderRadius:RADIUS.pill, padding:`0 ${SPACE.lg}px`, minHeight:40, cursor:bulkBusy?'default':'pointer' }}>
                 Delete
               </button>
             </>
@@ -1164,8 +1183,8 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
       {err && <div style={{marginBottom:SPACE.lg}}><ErrBox t={t} msg={err} /></div>}
 
       {activeFolder === UNCAT && folderCards.length > 0 && !bulkMode && (
-        <div style={{ background:t.warnBg, border:`1px solid ${t.warnBorder}`, borderRadius:RADIUS.md,
-          padding:'10px 14px', fontSize:FONT.size.xs, color:t.warn, marginBottom:SPACE.lg, lineHeight:1.6 }}>
+        <div style={{ background:t.surface2, borderRadius:RADIUS.md,
+          padding:SPACE.lg, fontSize:TYPE.sm, color:t.text2, marginBottom:SPACE.lg, lineHeight:1.6 }}>
           These cards have no system assigned. Tap <strong>Select</strong> to move several at
           once, or use the dropdown on a single card to file it individually.
         </div>
@@ -1176,31 +1195,31 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
           <input value={folderSearch} onChange={e => setFolderSearch(e.target.value)}
             placeholder="Search this folder…"
             onKeyDown={e => { if (e.key === 'Escape' && folderSearch) { e.preventDefault(); e.stopPropagation(); setFolderSearch(''); } }}
-            style={{ width:'100%', boxSizing:'border-box', background:t.surface2, border:`1px solid ${t.borderStrong}`,
-              borderRadius:RADIUS.md, color:t.text, padding:'10px 40px 10px 12px', fontSize:FONT.size.sm, outline:'none',
+            style={{ width:'100%', boxSizing:'border-box', background:t.surface2, border:`1px solid ${t.border}`,
+              borderRadius:RADIUS.pill, color:t.text, padding:`0 48px 0 ${SPACE.lg}px`, minHeight:40, fontSize:TYPE.sm, outline:'none',
               fontFamily:'Inter,sans-serif' }} />
           <ClearInputButton value={folderSearch} onClear={() => setFolderSearch('')} right={7} />
         </div>
       )}
 
       {folderCards.length === 0 ? (
-        <div style={{ textAlign:'center', padding:'60px 20px' }}>
-          <div style={{ width:52, height:52, borderRadius:RADIUS.xl2, background:t.navActiveBg,
+        <div style={{ textAlign:'center', padding:`${SPACE.xl5}px ${SPACE.lg}px` }}>
+          <div style={{ width:48, height:48, borderRadius:RADIUS.circle, background:t.surface2,
             display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 16px' }}>
-            <IconLayers size={22} style={{ color:t.accent }} />
+            <IconLayers size={20} style={{ color:t.text3 }} />
           </div>
-          <div style={{ fontSize:FONT.size.base, color:t.text3, marginBottom:18 }}>
+          <div style={{ fontSize:TYPE.md, color:t.text2, marginBottom:SPACE.lg }}>
             No cards in {folderLabel} yet.
           </div>
-          <Btn t={t} tone="primary" icon={<IconPlus size={13} />} onClick={openAdd}>Add a Card</Btn>
+          <Btn t={t} tone="primary" style={act} icon={<IconPlus size={14} />} onClick={openAdd}>Add a Card</Btn>
         </div>
       ) : visibleFolderCards.length === 0 ? (
-        <div style={{ textAlign:'center', padding:'50px 20px' }}>
-          <div style={{ fontSize:fs(28), marginBottom:10 }}>🔍</div>
-          <div style={{ fontSize:FONT.size.base, color:t.text3 }}>No cards match "{folderSearch}".</div>
+        <div style={{ textAlign:'center', padding:`${SPACE.xl5}px ${SPACE.lg}px` }}>
+          <IconSearch size={20} style={{ color:t.text3, marginBottom:SPACE.sm }} />
+          <div style={{ fontSize:TYPE.md, color:t.text2, overflowWrap:'anywhere' }}>No cards match "{folderSearch}".</div>
         </div>
       ) : (
-        <div className="mb-stagger-sm" style={{ display:'flex', flexDirection:'column', gap:SPACE.sm+2 }}>
+        <div className="mb-stagger-sm" style={{ display:'flex', flexDirection:'column', gap:SPACE.sm }}>
           {visibleFolderCards.map(c => {
             const isSel = selectedIds.has(c.id);
             return (
@@ -1209,12 +1228,12 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
               style={{ background:t.surface,
                 border:`1px solid ${isSel ? folderColor : t.border}`,
                 outline: isSel ? `2px solid ${folderColor}` : 'none',
-                borderRadius:RADIUS.md, padding:'16px 18px', boxShadow:elevation(t,'sm'),
+                borderRadius:RADIUS.md, padding:SPACE.lg,
                 cursor: bulkMode ? 'pointer' : 'default' }}>
-              <div style={{ display:'flex', justifyContent:'space-between',
-                alignItems:'flex-start', gap:SPACE.md }}>
+              <div className={bulkMode ? undefined : 'mb-fc-body'} style={{ display:'flex', justifyContent:'space-between',
+                alignItems:'flex-start', columnGap:SPACE.lg, rowGap:SPACE.sm }}>
                 {bulkMode && (
-                  <div style={{ width:20, height:20, borderRadius:RADIUS.sm-1, flexShrink:0, marginTop:1,
+                  <div style={{ width:20, height:20, borderRadius:RADIUS.circle, flexShrink:0, marginTop:2,
                     background: isSel ? folderColor : t.surface,
                     border:`2px solid ${isSel ? folderColor : t.borderStrong}`,
                     display:'flex', alignItems:'center', justifyContent:'center',
@@ -1223,42 +1242,28 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
                   </div>
                 )}
                 <div style={{ flex:1, minWidth:0 }}>
-                  <div style={{ fontSize:FONT.size.base, fontWeight:FONT.weight.semibold, color:t.text, marginBottom:6, lineHeight:1.5 }}>
+                  <div style={{ fontSize:TYPE.md, fontWeight:FONT.weight.semibold, color:t.text, marginBottom:SPACE.xs, lineHeight:1.5, overflowWrap:'anywhere' }}>
                     {stripOwnCardSyntax(c.question)}
                   </div>
-                  <div style={{ fontSize:FONT.size.sm, color:t.text3, lineHeight:1.6,
+                  <div style={{ fontSize:TYPE.sm, color:t.text3, lineHeight:1.6, overflowWrap:'anywhere',
                     overflow:'hidden', display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical' }}>
                     {stripOwnCardSyntax(c.answer)}
                   </div>
                 </div>
                 {!bulkMode && (
-                  <div style={{ display:'flex', flexDirection:'column', gap:6, flexShrink:0, alignItems:'flex-end' }}>
-                    <div style={{ display:'flex', gap:6 }}>
-                      <button className="mb-fc-btn" onClick={()=>studyOne(c)} title="Review this card" style={{
-                        background:t.navActiveBg, border:`1px solid ${t.navActiveBorder}`, color:t.navActiveText,
-                        borderRadius:RADIUS.sm, padding:'5px 9px', fontSize:FONT.size.xs,
-                        cursor:'pointer', display:'flex', alignItems:'center' }}>
-                        <IconPlay size={10} />
-                      </button>
-                      <button className="mb-fc-btn" onClick={()=>startEdit(c)} title="Edit" style={{
-                        background:t.surface2, border:`1px solid ${t.border}`, color:t.text2,
-                        borderRadius:RADIUS.sm, padding:'5px 9px', fontSize:FONT.size.xs,
-                        cursor:'pointer', display:'flex', alignItems:'center' }}>
-                        <IconEdit size={10} />
-                      </button>
-                      <button className="mb-fc-btn" onClick={()=>deleteCard(c.id)} title="Delete" style={{
-                        background:t.dangerBg, border:`1px solid ${t.dangerBorder}`, color:t.danger,
-                        borderRadius:RADIUS.sm, padding:'5px 9px', fontSize:FONT.size.xs,
-                        cursor:'pointer', display:'flex', alignItems:'center' }}>
-                        <IconTrash size={10} />
-                      </button>
+                  <div className="mb-fc-tools">
+                    <div role="group" aria-label="Card actions" style={{ display:'flex', padding:2, background:t.surface2,
+                      border:`1px solid ${t.border}`, borderRadius:RADIUS.pill }}>
+                      <CardTool t={t} label="Review this card" icon={<IconPlay size={14} />} onClick={()=>studyOne(c)} />
+                      <CardTool t={t} label="Edit" icon={<IconEdit size={16} />} onClick={()=>startEdit(c)} />
+                      <CardTool t={t} label="Delete" danger icon={<IconTrash size={16} />} onClick={()=>deleteCard(c.id)} />
                     </div>
                     {/* Fast re-file path — no need to open Edit just to fix a
                         miscategorized or legacy Uncategorized card. */}
                     <select value={c.system || ''} onChange={e=>quickMove(c, e.target.value)}
-                      title="Move to a different system"
-                      style={{ fontSize:FONT.size.micro, background:t.surface2, border:`1px solid ${t.border}`,
-                        borderRadius:RADIUS.sm, padding:'4px 6px', color:t.text3, fontFamily:'Inter,sans-serif',
+                      title="Move to a different system" aria-label="Move to a different system"
+                      style={{ fontSize:TYPE.xs, background:'transparent', border:'none',
+                        textOverflow:'ellipsis', padding:`0 ${SPACE.xs}px`, color:t.text3, fontFamily:'Inter,sans-serif',
                         cursor:'pointer' }}>
                       <option value="">Uncategorized</option>
                       {(userSystems||[]).map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
@@ -1271,6 +1276,19 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
         </div>
       )}
     </div>
+  );
+}
+
+// One quiet icon in a card's action strip, like the note page's: grey until
+// touched, and Delete turns red then (.mb-e-tool in public/index.html).
+function CardTool({ t, icon, label, onClick, danger }) {
+  return (
+    <button className="mb-detailbtn mb-e-tool" onClick={onClick} title={label} aria-label={label} style={{
+      '--mb-tool':t.text3, '--mb-tool-hover':danger?t.danger:t.text, '--mb-tool-bg':t.surface3,
+      padding:0, display:'flex', alignItems:'center', justifyContent:'center',
+      border:'none', borderRadius:RADIUS.pill, cursor:'pointer' }}>
+      {icon}
+    </button>
   );
 }
 
