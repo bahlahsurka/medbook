@@ -28,7 +28,7 @@ import {
 } from '../src/services/ai/FlashcardsPromptBuilder.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import {
-  AUTO_FORMAT_SYSTEM_INSTRUCTION, AUTO_FORMAT_SCHEMA, AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS, buildAutoFormatPrompt, parseAutoFormat, missedText, mergePicks,
+  AUTO_FORMAT_SYSTEM_INSTRUCTION, AUTO_FORMAT_SCHEMA, AUTO_FORMAT_MIN_CHARS, AUTO_FORMAT_MAX_CHARS, buildAutoFormatPrompt, parseAutoFormat, missedText, mergePicks, finishPicks,
 } from '../src/services/ai/autoFormat.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 
@@ -40,7 +40,7 @@ const USER_MESSAGE_FOR_KIND = {
 };
 
 // The second look at skipped sentences only runs while the wait stays short.
-const FORMAT_DEADLINE_MS = 25_000;
+const FORMAT_DEADLINE_MS = 30_000;
 const FORMAT_RETRY_MIN_MS = 8_000;
 
 /** Counts one request; returns today's total, or null. */
@@ -67,14 +67,14 @@ async function autoFormat(text, res) {
   }
   try {
     const startedAt = Date.now();
-    const ask = async (part, opts) => {
+    const ask = async (part, again, opts) => {
       const { value, provider } = await runAI({
         feature: 'autoFormat',
         noteChars: part.length,
         longNote: part.length > LONG_NOTE_CHARS,
         task: {
           systemInstruction: AUTO_FORMAT_SYSTEM_INSTRUCTION,
-          prompt: buildAutoFormatPrompt(part),
+          prompt: buildAutoFormatPrompt(part, again),
           responseSchema: AUTO_FORMAT_SCHEMA,
           schemaName: 'medbook_auto_format',
         },
@@ -85,15 +85,15 @@ async function autoFormat(text, res) {
       return value;
     };
     let picks = await ask(text);
-    // Whole passages left plain: ask once more about just those.
+    // Sentences left plain, or plain for a long stretch: ask once more about just those.
     const missed = missedText(text, picks);
     const timeLeft = FORMAT_DEADLINE_MS - (Date.now() - startedAt);
     if (missed && timeLeft >= FORMAT_RETRY_MIN_MS) {
-      try { picks = mergePicks(picks, await ask(missed, { deadlineMs: timeLeft }), text); } catch (e) {
+      try { picks = mergePicks(picks, await ask(missed, true, { deadlineMs: timeLeft })); } catch (e) {
         if (!(e instanceof AIRouteError)) throw e; // the first answer is still good
       }
     }
-    return res.status(200).json({ picks });
+    return res.status(200).json({ picks: finishPicks(picks, text) });
   } catch (e) {
     if (!(e instanceof AIRouteError)) throw e;
     return res.status(statusForRouteKind(e.kind)).json({ error: e.message, kind: e.kind });

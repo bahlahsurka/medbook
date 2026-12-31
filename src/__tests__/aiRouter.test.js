@@ -276,9 +276,10 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
     const marks = (...bold) => JSON.stringify({ sentences: [{ n: 1, bold, highlight: '', kind: 'clue', importance: 1 }] });
     queue.groq.push(() => R.groqOk(marks('invented')), () => R.groqOk(marks('invented')));
     queue.openrouter.push(() => R.openrouterOk(marks('uterine sarcoma', 'invented')));
+    queue.groq.push(() => R.groqOk('nope'), () => R.groqOk('nope')); // the second look finds nothing more
     const { status, body } = await call({ task: 'format', reviewText: text });
     expect(status).toBe(200);
-    expect(body).toEqual({ picks: { bold: [{ text: 'uterine sarcoma', in: 'Uterine sarcoma presents with postmenopausal bleeding.' }], highlights: [] } });
+    expect(body).toEqual({ picks: { bold: [{ text: 'Uterine sarcoma', in: 'Uterine sarcoma presents with postmenopausal bleeding.', at: 0 }], highlights: [] } });
     expect((await call({ task: 'format', reviewText: 'short' })).status).toBe(400);
   });
 
@@ -288,14 +289,14 @@ describe('api/analyze.mjs (flashcards) uses the same chain', () => {
     const marks = (...rows) => JSON.stringify({ sentences: rows.map(([n, ...bold]) => ({ n, bold, highlight: '', kind: 'clue', importance: 1 })) });
     queue.groq.push(() => R.groqOk(marks([1, 'X-rays'])), () => R.groqOk(marks([1, 'sepsis', 'fever'], [2, 'decreased sensation'])));
     const { body } = await call({ task: 'format', reviewText: text });
-    expect(body.picks.bold.map(b => b.text)).toEqual(['X-rays', 'sepsis', 'fever', 'decreased sensation']);
+    expect(body.picks.bold.map(b => b.text)).toEqual(['X-rays', 'most appropriate next step', 'sepsis', 'fever', 'tachycardia', 'hypotension', 'Decreased sensation']);
     expect(calls).toHaveLength(2);
     expect(calls[1].body.messages[1].content).not.toContain('X-rays');
 
     queue.groq.push(() => R.groqOk(marks([1, 'X-rays'])), () => R.groqOk('nope'), () => R.groqOk('nope'));
     const again = await call({ task: 'format', reviewText: text });
     expect(again.status).toBe(200);
-    expect(again.body.picks.bold.map(b => b.text)).toEqual(['X-rays']);
+    expect(again.body.picks.bold.map(b => b.text)).toEqual(['X-rays', 'most appropriate next step']);
   });
 
   test('Groq 413 → OpenRouter; OpenRouter busy too → Gemini, all with the same flashcards prompt', async () => {

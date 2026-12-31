@@ -8,6 +8,8 @@ import { findPhrase } from '../services/ai/autoFormat';
 const [YELLOW, GREEN, BLUE, PINK] = HL_COLORS;
 const KIND_COLOR = { clue: YELLOW, treatment: GREEN, test: BLUE, risk: PINK };
 
+const MOSTLY_BOLD = 0.4; // of a paste: more bold on top would drown its own
+
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 const words = (text) => wordsOf(splitRich(text));
 
@@ -25,41 +27,68 @@ export function followRange(before, after, range) {
   return adjustInWords(words(before), words(after), [range])[0] || null;
 }
 
+/** Bolds what isn't bold yet in a stretch; `added` lists exactly those parts, for Undo. */
+function addBold(text, range) {
+  const added = [];
+  let n = 0;
+  for (const r of splitRich(text)) {
+    const start = Math.max(range.start, n), end = Math.min(range.end, n + r.t.length);
+    n += r.t.length;
+    if (start >= end) continue;
+    if (r.size === 'lg' || r.size === 'xl') return { text, added: [] }; // a heading already stands out
+    if (!r.bold && /[\p{L}\p{N}]/u.test(r.t.slice(start - n + r.t.length, end - n + r.t.length))) added.push({ start, end });
+  }
+  for (const at of added) text = setBold(text, at, true);
+  return { text, added };
+}
+
 function setBold(text, range, on) {
   const runs = splitRich(text).filter(r => r.t);
   const start = fromWordPos(runs, range.start, false), end = fromWordPos(runs, range.end, true);
   const inside = runs.filter(r => r.start < end && r.start + r.t.length > start);
-  // Only a stretch that is wholly the other way round: never undo or redo
-  // part of the bold the notes already had.
-  if (!inside.length || inside.some(r => r.bold === on || (on && (r.size === 'lg' || r.size === 'xl')))) return text;
+  // Only a stretch that is wholly the other way round.
+  if (!inside.length || inside.some(r => r.bold === on)) return text;
   return toggleRichMarker(text, start, end, 'bold');
+}
+
+/** Bold words between two places, and how much of that stretch they are. */
+function boldShare(text, range) {
+  let n = 0, bold = 0;
+  for (const r of splitRich(text)) {
+    if (r.bold) bold += Math.max(0, Math.min(range.end, n + r.t.length) - Math.max(range.start, n));
+    n += r.t.length;
+  }
+  return bold / Math.max(1, range.end - range.start);
 }
 
 /**
  * @returns {{notes, highlights, undo}|null} null when there was nothing new to
- * mark. Existing bold and highlights are left alone. A paste that arrives with
- * its own bold keeps that (`keepBold`) and only gets highlights.
+ * mark. Existing bold and highlights are left alone. A paste that arrives
+ * mostly bold (`keepBold`) only gets bold in the sentences that have none.
  */
 export function applyAutoFormat(notes, highlights, range, picks, { keepBold = false } = {}) {
   const all = words(notes);
   const part = all.slice(range.start, range.end);
-  const locate = (phrase, sentence) => {
-    const home = sentence && findPhrase(part, sentence);
-    const f = (home && findPhrase(part, phrase, home.start)) || findPhrase(part, phrase);
+  const homeOf = (sentence) => {
+    const start = sentence ? part.indexOf(sentence) : -1;
+    return start < 0 ? sentence && findPhrase(part, sentence) : { start, end: start + sentence.length, exact: true };
+  };
+  const locate = (phrase, sentence, at = 0) => {
+    const home = homeOf(sentence);
+    const f = (home && findPhrase(part, phrase, home.start + (home.exact ? at : 0))) || findPhrase(part, phrase);
     return f && { start: f.start + range.start, end: f.end + range.start };
   };
 
   let text = notes;
   const bold = [];
-  const ownBold = splitRich(notes).filter((r, i, runs) => r.bold && wordsOf(runs.slice(0, i)).length >= range.start
-    && wordsOf(runs.slice(0, i)).length < range.end).length;
-  if (!(keepBold && ownBold >= 3)) {
-    for (const pick of picks.bold) {
-      const at = locate(pick.text, pick.in);
-      if (!at) continue;
-      const next = setBold(text, at, true);
-      if (next !== text) { text = next; bold.push(at); }
-    }
+  const mostlyBold = keepBold && boldShare(notes, range) > MOSTLY_BOLD;
+  for (const pick of picks.bold) {
+    const at = locate(pick.text, pick.in, pick.at);
+    if (!at) continue;
+    const home = mostlyBold && homeOf(pick.in);
+    if (home && boldShare(notes, { start: home.start + range.start, end: home.end + range.start }) > 0) continue;
+    const next = addBold(text, at);
+    text = next.text; bold.push(...next.added);
   }
 
   const runs = splitRich(text);
