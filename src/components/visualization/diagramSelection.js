@@ -10,7 +10,7 @@ export function applySelection(flowNodes, flowEdges, selectedId) {
   if (!selectedId) {
     return {
       flowNodes: flowNodes.map(n => (n.selected || n.data?.dimmed ? { ...n, selected: false, data: { ...n.data, dimmed: false } } : n)),
-      flowEdges,
+      flowEdges: flowEdges.map(e => (e.data?.active ? { ...e, data: { ...e.data, active: false } } : e)),
     };
   }
   const near = new Set([selectedId]);
@@ -22,7 +22,8 @@ export function applySelection(flowNodes, flowEdges, selectedId) {
     flowNodes: flowNodes.map(n => ({ ...n, selected: n.id === selectedId, data: { ...n.data, dimmed: !near.has(n.id) } })),
     flowEdges: flowEdges.map(e => {
       const touches = e.source === selectedId || e.target === selectedId;
-      return { ...e, data: { ...e.data, dimmed: !touches, showLabel: touches ? true : e.data?.showLabel } };
+      // A lit Knowledge Network link shows above the faded ones it runs along.
+      return { ...e, ...(touches && e.type === 'network' && { zIndex: 1 }), data: { ...e.data, dimmed: !touches, active: touches, showLabel: touches ? true : e.data?.showLabel } };
     }),
   };
 }

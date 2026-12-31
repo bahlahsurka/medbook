@@ -666,6 +666,26 @@ describe('api/visualize.mjs — Knowledge Network generation', () => {
     expect(saved.nodes.map(n => n.id)).toEqual(['root', 'ecg', 'ctpa', 'syncope']); // unconnected concepts kept, not linked by a guess
   });
 
+  test('a box that only names a topic is sent back once, and the rewritten network is saved', async () => {
+    setup();
+    const good = KN_JSON('Suspected pulmonary embolism workup');
+    GroqService.generate.mockResolvedValueOnce(good.replace('"label":"CT pulmonary angiography"', '"label":"CT angiography purpose"')).mockResolvedValueOnce(good);
+    const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'knowledge_network' } });
+    await handler(req, res);
+    expect(GroqService.generate).toHaveBeenCalledTimes(2);
+    expect(GroqService.generate.mock.calls[1][0]).toContain('- "CT angiography purpose"');
+    expect(writes.find(w => w[0] === 'upsert')[1].graph_data.nodes.map(n => n.label)).toContain('CT pulmonary angiography');
+  });
+
+  test('if the rewrite fails, the first network is still saved', async () => {
+    setup();
+    GroqService.generate.mockResolvedValueOnce(KN_JSON('Suspected pulmonary embolism workup').replace('"label":"CT pulmonary angiography"', '"label":"CT angiography purpose"')).mockResolvedValue('nope');
+    const { req, res } = makeReqRes({ body: { entryId: ENTRY_ID, vizType: 'knowledge_network' } });
+    await handler(req, res);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(writes.some(w => w[0] === 'upsert')).toBe(true);
+  });
+
   test('a root that does not name the entry topic is never saved', async () => {
     setup();
     GroqService.generate.mockResolvedValue(KN_JSON('Use of clinical decision aids'));

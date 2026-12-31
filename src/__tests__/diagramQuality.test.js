@@ -120,31 +120,22 @@ describe('checkDiagramQuality', () => {
 });
 
 describe('rendering a saved diagram (display-only normalization)', () => {
-  const { flowNodes, flowEdges } = buildMechanismDiagramFlowGraph(diagram, FAKE_THEME, { direction: 'DOWN' });
+  const { flowNodes, flowEdges } = buildMechanismDiagramFlowGraph(diagram, FAKE_THEME);
   test('shows readable labels without changing the saved data', () => {
     flowNodes.forEach(n => expect(n.data.label).not.toMatch(/_/));
     expect(diagram.nodes.find(n => n.id === 'fever').label).toBe('fever');
   });
 
-  test('a fan-out is drawn as a bracket: straight drops, each label on its own drop', () => {
-    const fan = flowEdges.filter(e => e.source === 'infection_retropharyngeal');
-    expect(fan.length).toBe(6);
-    fan.forEach(e => {
-      expect(e.type).toBe('routed');
-      expect(e.data.smooth).toBe(false);
-      expect(e.data.points).toHaveLength(4);
-    });
-    const busY = new Set(fan.map(e => Math.round(e.data.points[1].y)));
-    expect(busY.size).toBe(1); // one shared bus
-    const labelXs = fan.filter(e => e.data.labelBox).map(e => Math.round(e.data.labelBox.x));
-    expect(new Set(labelXs).size).toBe(labelXs.length); // no two labels stacked
+  test('every link carries its verb on the page: above the step it leads to, or written under the one it leaves', () => {
+    const lines = flowNodes.flatMap(n => [n.data.caption.pre, ...n.data.caption.links]);
+    expect(flowEdges.filter(e => e.source === 'infection_retropharyngeal')).toHaveLength(6);
+    diagram.edges.forEach(e => expect(lines.some(line => line.toLowerCase().includes(edgeDisplayLabel(e).toLowerCase()))).toBe(true));
   });
 
-  test('continuing chains are grouped apart from end findings (no interleaving)', () => {
-    const x = (id) => flowNodes.find(n => n.id === id).position.x;
-    const chains = ['extension_posterior_alar', 'extension_superior_mediastinum'].map(x);
-    const findings = ['neck_stiffness', 'bulging_pharyngeal_wall', 'fever', 'odynophagia'].map(x);
-    expect(Math.max(...chains)).toBeLessThan(Math.min(...findings));
+  test('end findings are read together, not scattered among the continuing chains', () => {
+    const read = [...flowNodes].sort((a, b) => a.position.y - b.position.y).map(n => n.id);
+    const at = ['neck_stiffness', 'bulging_pharyngeal_wall', 'fever', 'odynophagia'].map(id => read.indexOf(id));
+    expect(Math.max(...at) - Math.min(...at)).toBe(3);
   });
 });
 

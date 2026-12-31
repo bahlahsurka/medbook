@@ -1,10 +1,8 @@
 // services/ai/ClinicalFlowchartPromptBuilder.js
 //
 // Prompt + schema for the Clinical Flowchart visualization type. A true
-// directed, branching flow (start -> decisions -> actions -> outcomes) —
-// one of the two Phase 3 types ELK.js lays out (see elkLayout.js), using
-// its 'layered' top-to-bottom algorithm, which is exactly what a
-// flowchart's own visual convention expects.
+// directed, branching flow (start -> decisions -> actions -> outcomes),
+// read top to bottom. Laid out by flowLayout.js.
 export const CLINICAL_FLOWCHART_NODE_CATEGORIES = ['start', 'decision', 'action', 'outcome', 'red_flag'];
 
 export const GROQ_CLINICAL_FLOWCHART_SCHEMA = {

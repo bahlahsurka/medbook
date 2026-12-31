@@ -4,7 +4,7 @@
 // "select type → generate → cache → render" panel covering all six Visual
 // Learning types (Mind Map, Knowledge Network, Clinical Flowchart,
 // Mechanism Diagram, Comparison Map, Visual Summary). Each type's own
-// renderer (and everything IT imports — @xyflow/react, ELK, etc.) is
+// renderer (and everything IT imports — @xyflow/react etc.) is
 // pulled in via React.lazy below, one entry per type, so only the renderer
 // for whichever type is actually being VIEWED ever reaches the browser —
 // selecting a different tab or generating a different type loads its own

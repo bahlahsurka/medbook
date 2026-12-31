@@ -12,9 +12,8 @@
 //
 // Text inputs are UNCONTROLLED (`defaultValue`, committed `onBlur`) rather
 // than controlled `value`+`onChange` — committing on every keystroke would
-// push a new draft up to the renderer on every character, which for
-// Knowledge Network/Clinical Flowchart would re-trigger their async ELK
-// relayout mid-sentence. `key`ing each input by node/edge id (below) is
+// push a new draft up to the renderer on every character, which
+// would lay the whole diagram out again mid-sentence. `key`ing each input by node/edge id (below) is
 // what makes `defaultValue` refresh correctly when the SELECTION changes,
 // while typing within the same field never gets fought by React.
 import { useTheme, SPACE, RADIUS, FONT } from '../../lib/theme';

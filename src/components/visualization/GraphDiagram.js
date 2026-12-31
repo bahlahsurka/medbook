@@ -3,9 +3,9 @@
 // Shared interactive canvas for the four graph visualization types (Mind
 // Map, Knowledge Network, Clinical Flowchart, Mechanism Diagram). Each
 // renderer passes a static `config` (how to build its layout, where its
-// entry point is, its legend and editing rules); everything else — the
+// entry point is, its editing rules); everything else — the
 // adaptive frame height, viewport fitting, selection, editing, toolbar,
-// legend, minimap, fullscreen — is identical across types, and identical
+// minimap, fullscreen — is identical across types, and identical
 // wherever a diagram appears (entry page, Review Queue, System Review).
 //
 // Viewport rules (viewport.js): fit once when the layout is ready; refit on
@@ -15,21 +15,20 @@
 // never moves the viewport.
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useContext } from 'react';
 import {
-  ReactFlow, ReactFlowProvider, Background, BackgroundVariant, MiniMap,
+  ReactFlow, ReactFlowProvider, MiniMap,
   ConnectionMode, useReactFlow, useNodesState, useEdgesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useTheme, SPACE, RADIUS, FONT, Z } from '../../lib/theme';
-import GraphNode from './GraphNode';
+import NetworkNode from './NetworkNode';
+import { NetworkEdge } from './NetworkEdge';
 import DiagramToolbar, { TOOLBAR_HEIGHT } from './DiagramToolbar';
 import { placeCard, obstaclesFor, visibleBand } from './cardPlacement';
 import DiagramDetailPanel from './DiagramDetailPanel';
 import EditableDiagramDetailPanel from './EditableDiagramDetailPanel';
-import { EDGE_TYPES } from './diagramEdges';
 import { applySelection } from './diagramSelection';
 import { diagramCss, prefersReducedMotion } from './diagramStyles';
-import { boundsOf, unionBounds, computeViewport, preferredCanvasHeight, maxCanvasHeight, ABSOLUTE_MIN_ZOOM } from './viewport';
-import { toneStyle } from './nodeTheme';
+import { boundsOf, computeViewport, preferredCanvasHeight, maxCanvasHeight, ABSOLUTE_MIN_ZOOM } from './viewport';
 import { addNode, updateNode, deleteNode, addEdge as addDiagramEdge, updateEdge, deleteEdge, moveNode } from './graphDiagramEdits';
 import { CATEGORY_OPTIONS_BY_TYPE, DEFAULT_CATEGORY_BY_TYPE } from './graphCategories';
 import { useBackClose } from '../../lib/backStack';
@@ -38,7 +37,8 @@ import { DiagramScrollContext } from './diagramContext';
 
 const COLUMN = { display: 'flex', flexDirection: 'column', boxSizing: 'border-box' };
 const CANVAS = { position: 'relative', width: '100%', flex: 1, minHeight: 0, overflow: 'hidden' };
-const NODE_TYPES = { graphNode: GraphNode, mindMapNode: GraphNode };
+const NODE_TYPES = { networkNode: NetworkNode };
+const EDGE_TYPES = { network: NetworkEdge };
 
 function insetsFor(width, hasLegend) {
   const side = width && width < 560 ? 12 : 22;
@@ -74,6 +74,17 @@ function LoadingFill({ t }) {
   );
 }
 
+/** Minimap mark for a disc with text beside it: the disc, and a faint bar for the text. */
+function MiniDisc({ x, y, width, height, color }) {
+  const r = Math.min(width, height) / 2;
+  return (
+    <g fill={color}>
+      <circle cx={x + r} cy={y + height / 2} r={r} />
+      {width > height * 1.2 && <rect x={x + r * 2 + 10} y={y + height / 2 - 7} width={width - r * 2 - 10} height={14} rx={7} opacity={0.4} />}
+    </g>
+  );
+}
+
 function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size, onBounds, isFullscreen, onToggleFullscreen }) {
   const { t, isDark } = useTheme();
   const rf = useReactFlow();
@@ -88,10 +99,16 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
     const width = size.width || 760;
     optsRef.current = {
       container: { width, height: maxCanvasHeight(window.innerHeight) - TOOLBAR_HEIGHT, insets: insetsFor(width, false) },
-      ...(config.layoutOptionsFor ? config.layoutOptionsFor(width) : {}),
     };
   }
-  const opts = optsRef.current;
+  // Except where the type lays itself out to suit its frame: full screen is a
+  // different frame, so it gets its own layout there.
+  const fullRef = useRef(null);
+  if (isFullscreen && !fullRef.current) {
+    const width = window.innerWidth;
+    fullRef.current = { ...optsRef.current, container: { width, height: window.innerHeight - TOOLBAR_HEIGHT, insets: insetsFor(width, false) } };
+  }
+  const opts = isFullscreen ? fullRef.current : optsRef.current;
 
   // The previous layout stays on screen while a new one computes (edits
   // used to unmount the canvas and reset the view on every change).
@@ -99,13 +116,11 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
   useEffect(() => {
     if (!opts) return undefined;
     let cancelled = false;
-    Promise.resolve(config.build(diagram, t, opts)).then(result => { if (!cancelled) setBase(result); });
+    Promise.resolve(config.build(diagram, t, opts)).then(result => { if (!cancelled) setBase({ ...result, opts }); });
     return () => { cancelled = true; };
   }, [diagram, t, opts, config]);
 
-  // Content = nodes plus any edge labels laid out outside them (meta.labelRects).
-  const contentBounds = useCallback((b) => unionBounds(boundsOf(b.flowNodes), b.meta?.labelRects), []);
-  const bounds = useMemo(() => (base ? contentBounds(base) : null), [base, contentBounds]);
+  const bounds = useMemo(() => (base ? boundsOf(base.flowNodes) : null), [base]);
   useEffect(() => { if (bounds) onBounds(bounds); }, [bounds, onBounds]);
 
   const view = useMemo(() => (base && !editable ? applySelection(base.flowNodes, base.flowEdges, selectedId) : null), [base, editable, selectedId]);
@@ -134,12 +149,11 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
     const focusId = config.focusNodeId?.(diagram, base.flowNodes);
     const fn = focusId && base.flowNodes.find(n => n.id === focusId);
     const focus = fn ? { x: fn.position.x + (fn.data.width || 0) / 2, y: fn.position.y + (fn.data.height || 0) / 2 } : undefined;
-    const align = config.alignFor ? config.alignFor(base.meta || {}) : { alignX: config.alignX, alignY: config.alignY };
-    const vp = computeViewport({ bounds: contentBounds(base), width: size.width, height: size.height, insets, mode, focus, minZoom: config.minInitialZoom, ...align });
+    const vp = computeViewport({ bounds: boundsOf(base.flowNodes), width: size.width, height: size.height, insets, mode, focus, minZoom: config.minInitialZoom, alignX: 'center', alignY: 'start' });
     rf.setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom }, { duration: animate && !reduced ? 260 : 0 });
     lastMode.current = mode;
     setPartial(!vp.fitsAll);
-  }, [base, size, insets, config, diagram, rf, reduced, contentBounds]);
+  }, [base, size, insets, config, diagram, rf, reduced]);
 
   const ready = !!base;
   useEffect(() => {
@@ -154,6 +168,15 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
     return undefined;
     // Deliberately only on readiness/size: a changed edit draft must never move the view.
   }, [ready, size]);
+
+  // A new layout for a new frame is a new picture: show it from its start.
+  const drawnFor = useRef(null);
+  useEffect(() => {
+    if (!base || !size) return;
+    const changed = drawnFor.current && drawnFor.current !== base.opts;
+    drawnFor.current = base.opts;
+    if (changed) { userMoved.current = false; applyView('initial', false); }
+  }, [base, size, applyView]);
 
   const onMoveStart = useCallback((event) => {
     if (event) { userMoved.current = true; setExplored(true); } // null = programmatic
@@ -182,9 +205,7 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
   const nodesById = useMemo(() => new Map((diagram?.nodes || []).map(n => [n.id, n])), [diagram]);
   const selectedNode = selectedId ? nodesById.get(selectedId) : null;
   const locked = selectedNode && selectedNode.category === config.lockedCategory;
-  // The selected node's own colours, so its detail card carries the same accent.
   const selectedFlow = selectedId && base ? base.flowNodes.find(n => n.id === selectedId) : null;
-  const selectedFlowStyle = selectedFlow?.data?.style || null;
   // The detail card goes where it covers the least of the diagram, within
   // the part of the canvas that's on screen. Measured before paint.
   const cardRef = useRef(null);
@@ -227,12 +248,12 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
   // Both branches keep the same canvas element, so its size stays observed.
   if (!base) return <><div ref={canvasRef} style={CANVAS}><LoadingFill t={t} /></div><div style={{ height: TOOLBAR_HEIGHT }} /></>;
 
-  const roomForMiniMap = (size?.width || 0) >= 600 && (size?.height || 0) >= 380;
+  const roomForMiniMap = config.miniMap !== false && (size?.width || 0) >= 600 && (size?.height || 0) >= 380;
   return (
     <>
     <div ref={canvasRef} style={CANVAS}>
       <ReactFlow
-        className={`mb-viz-flow${editable ? ' mb-viz-editing' : ''}${connecting ? ' mb-viz-connecting' : ''}${touchScroll ? ' mb-viz-touchscroll' : ''}`}
+        className={`mb-viz-flow${editable ? ' mb-viz-editing' : ''}${connecting ? ' mb-viz-connecting' : ''}${touchScroll ? ' mb-viz-touchscroll' : ''} mb-viz-plain`}
         style={{ opacity: shown ? 1 : 0 }}
         nodes={editable ? rfNodes : shownNodes}
         edges={editable ? rfEdges : view.flowEdges}
@@ -271,13 +292,10 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
         proOptions={{ hideAttribution: true }}
         forceColorMode={isDark ? 'dark' : 'light'}
       >
-        {/* Graph paper: a fine grid with a stronger line every fifth square. */}
-        <Background id="mb-grid-minor" variant={BackgroundVariant.Lines} gap={20} lineWidth={0.5} color={isDark ? 'rgba(255,255,255,.045)' : 'rgba(17,24,39,.05)'} />
-        <Background id="mb-grid-major" variant={BackgroundVariant.Lines} gap={100} lineWidth={0.75} color={isDark ? 'rgba(255,255,255,.07)' : 'rgba(17,24,39,.08)'} />
         {partial && roomForMiniMap && (
           <MiniMap pannable zoomable position="top-right" style={{ width: 132, height: 88, background: t.surface }}
             nodeColor={n => n.data?.style?.rule || n.data?.style?.border || t.borderStrong}
-            nodeStrokeWidth={0} maskColor={isDark ? 'rgba(0,0,0,.55)' : 'rgba(238,240,243,.72)'} />
+            nodeStrokeWidth={0} nodeComponent={MiniDisc} maskColor={isDark ? 'rgba(0,0,0,.55)' : 'rgba(238,240,243,.72)'} />
         )}
       </ReactFlow>
       {partial && !explored && shown && (
@@ -306,8 +324,8 @@ function GraphCanvas({ canvasRef, diagram, editable, onDraftChange, config, size
       ) : (
         <DiagramDetailPanel
           ref={cardRef}
-          node={selectedNode}
-          accent={selectedFlowStyle?.rule || selectedFlowStyle?.border}
+          // Nothing to add when the page itself shows the whole fact.
+          node={selectedFlow?.data?.complete ? null : selectedNode}
           position={{ width: cardAt?.width ?? 240, maxHeight: '60%', left: cardAt?.left ?? 0, top: cardAt?.top ?? 0, visibility: cardAt ? 'visible' : 'hidden' }}
           onClose={() => setSelectedId(null)}
         />

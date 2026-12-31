@@ -17,11 +17,19 @@
 //     edges are merged, keeping the first.
 //  4. Size: at most ~1.5 edges per node; the edges kept first are the ones
 //     that connect a concept not yet connected.
+//  5. Facts: a node's explanation is drawn on its box, so one that isn't
+//     worded from the notes (or has a number the notes don't) is replaced
+//     by the node's own quote, and a node whose LABEL has such a number is
+//     dropped.
+//
+// findVagueNodes() lists boxes that only announce a topic ("X-ray
+// purpose"); api/visualize.mjs asks the AI once to rewrite them.
 //
 // These are text heuristics. They catch quotes that aren't in the notes and
 // links whose quote never mentions the linked concept; they cannot judge
 // medical accuracy.
 import { KN_EDGE_RATIO } from './KnowledgeNetworkPromptBuilder.js';
+import { nodeFact } from './diagramLabels.js';
 
 const STOP = new Set(('the a an and or of to in into on for with is are was were be been this that it its as by at from has have had ' +
   'not but if than then their also can will such these those which who whom within through after before during may might ' +
@@ -92,7 +100,9 @@ export function quoteContext(quote, notes) {
 
 /** Does the text mention this node (its label, or several words of its own quote/explanation)? */
 function mentions(quote, node) {
-  if (sharesTerm(node.label, quote)) return true;
+  // A label that states a whole fact must share more than one stray word.
+  const label = contentStems(node.label);
+  if (label.length < 5 ? sharesTerm(node.label, quote) : contentStems(quote).filter(w => label.includes(w)).length >= 2) return true;
   const q = new Set(contentStems(quote));
   const own = contentStems(`${node.sourceRef || ''} ${node.explanation || ''}`);
   return own.filter(w => q.has(w)).length >= 2;
@@ -122,16 +132,54 @@ function checkRoot(nodes, { title, notes }) {
   }
 }
 
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const numbersOf = (s) => tokensOf(s).map(w => (NUMBER_WORDS.includes(w) ? String(NUMBER_WORDS.indexOf(w)) : w)).filter(w => /^\d+$/.test(w));
+
+/** Puts only facts worded from the notes on the boxes (see 5. above). */
+function groundFacts(nodes, { notes, title }, stats) {
+  const source = `${title || ''} ${notes || ''}`;
+  const known = new Set(contentStems(source));
+  const numbers = new Set(numbersOf(source));
+  const numbersOk = (s) => numbersOf(s).every(x => numbers.has(x));
+  return nodes.filter(n => {
+    const ok = n.category === 'root' || n.sourceType !== 'entry' || numbersOk(n.label);
+    if (!ok) stats.badNumber++;
+    return ok;
+  }).map(n => {
+    if (n.sourceType !== 'entry' || !n.explanation) return n;
+    const own = contentStems(n.explanation);
+    if (numbersOk(n.explanation) && own.filter(w => known.has(w)).length >= own.length * 0.6) return n;
+    stats.ungrounded++;
+    const quote = String(n.sourceRef || '').trim();
+    return { ...n, explanation: n.category !== 'root' && quoteInNotes(quote, notes) ? `${quote[0].toUpperCase()}${quote.slice(1)}` : '' };
+  });
+}
+
+const TOPIC_ONLY = /\b(?:purpose|role|importance|significance|relevance|overview|considerations?|rationale|explanation|details?|information)$/i;
+const GROUP_NAME = /\b(?:signs?|symptoms?|findings?|features?|factors?|causes?|complications?|management|treatment|diagnosis|evaluation|work-?up|criteria|presentation|mechanism|differential|options)$|^(?:risk factors|causes|signs|symptoms|features|complications|types) (?:for|of)\b/i;
+
+/**
+ * Non-root nodes that teach nothing: the label only names a topic, or it
+ * names a group and nothing underneath lists what is in it.
+ */
+export function findVagueNodes(diagram) {
+  return (diagram?.nodes || []).filter(n => {
+    if (n.category === 'root') return false;
+    const label = String(n.label || '').trim();
+    return TOPIC_ONLY.test(label) || (GROUP_NAME.test(label) && label.split(/\s+/).length <= 6 && !nodeFact(n));
+  });
+}
+
 /**
  * @param {{topic:string, nodes:Array, edges:Array}} diagram — validated + normalized
  * @param {{notes:string, title?:string}} options — the stored notes and entry title
- * @returns {{diagram:object, stats:{noEvidence:number, unsupported:number, duplicate:number, overCap:number}}}
+ * @returns {{diagram:object, stats:{noEvidence:number, unsupported:number, duplicate:number, overCap:number, ungrounded:number, badNumber:number}}}
  * @throws {Error & {kind:'invalid_diagram'}} when the root is missing or doesn't name the entry's topic
  */
 export function refineKnowledgeNetwork(diagram, { notes, title } = {}) {
-  const stats = { noEvidence: 0, unsupported: 0, duplicate: 0, overCap: 0 };
+  const stats = { noEvidence: 0, unsupported: 0, duplicate: 0, overCap: 0, ungrounded: 0, badNumber: 0 };
   checkRoot(diagram.nodes, { title, notes });
-  const rooted = diagram.nodes;
+  const rooted = groundFacts(diagram.nodes, { notes, title }, stats);
   const byId = new Map(rooted.map(n => [n.id, n]));
 
   // 2. Evidence.

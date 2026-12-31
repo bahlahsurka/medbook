@@ -1,147 +1,83 @@
 // components/visualization/VisualSummaryRenderer.js
 //
-// Visual Summary: a compact revision overview with real hierarchy (no
-// React Flow). Highlights are grouped by importance — Critical as
-// prominent cards, Important as regular cards, the rest as a compact
-// "Also worth knowing" list — keeping the model's order within each group.
-// Category drives the icon and accent (red flag / key fact / number /
-// pearl); a "number" headline is set in tabular figures so values scan.
-import { useState } from 'react';
-import { useTheme, SPACE, RADIUS, FONT } from '../../lib/theme';
-import DiagramDetailPanel from './DiagramDetailPanel';
+// Visual Summary (no React Flow): what to remember, most important first,
+// on one line that thins as importance falls. Critical facts come largest,
+// then important ones, then the rest, keeping the model's order within each.
+// The disc says what a fact is (red flag, number, pearl, key point) and every
+// fact is shown whole.
+import { useTheme, SPACE, FONT, TYPE, fs } from '../../lib/theme';
+import { DISC, kindColor, kindName, kindOf } from './networkTheme';
+import { ICONS } from './NetworkNode';
 import ContentDiagramFrame from './ContentDiagramFrame';
 
-// Small vector markers in the category colour (no emoji): '#' for numbers,
-// a dot otherwise — the same marker language as Key Points and the graphs.
-function Marker({ category, color, size = 7, lineHeight }) {
-  return (
-    <span aria-hidden style={{ flex: '0 0 auto', width: 14, height: lineHeight, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-      {category === 'number'
-        ? <span style={{ color, fontSize: FONT.size.xs, fontWeight: 700 }}>#</span>
-        : <span style={{ width: size, height: size, borderRadius: size, background: color }} />}
-    </span>
-  );
+const KIND = { red_flag: 'flag', number: 'number', pearl: 'star' };
+/** A key point about a test or a treatment says so, as in the other diagrams. */
+function kindFor(h) {
+  const kind = KIND[h.category] || kindOf('', h.headline);
+  return kind === 'idea' ? 'key' : kind;
 }
+const RAIL = 56; // the column the line and discs stand in
 
-function treatment(t, category) {
-  switch (category) {
-    case 'red_flag': return { accent: t.danger, tint: t.dangerBg, border: t.dangerBorder, headline: t.text, tag: 'Red flag' };
-    case 'number': return { accent: t.warn, tint: t.warnBg, border: t.warnBorder, headline: t.text, tag: 'Number' };
-    case 'pearl': return { accent: t.ok, tint: t.okBg, border: t.okBorder, headline: t.text, tag: 'Pearl' };
-    default: return { accent: t.accent, tint: t.navActiveBg, border: t.navActiveBorder, headline: t.text, tag: 'Key point' };
-  }
-}
+// thick: the line at the top and bottom of the group.
+const GROUPS = [
+  { key: 'critical', title: 'Critical', r: 28, headline: TYPE.lg, detail: TYPE.md, gap: 28, thick: [9, 6] },
+  { key: 'high', title: 'Important', r: 23, headline: TYPE.md, detail: fs(15), gap: 22, thick: [6, 3.5] },
+  { key: 'standard', title: 'Also worth knowing', r: 17, headline: fs(15), detail: TYPE.sm, gap: 16, thick: [3.5, 1.5] },
+];
 
-const GRID_CSS = `
-  .mb-vs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-  .mb-vs-grid--critical { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
-  .mb-vs-item { transition: box-shadow 120ms ease, background 120ms ease; }
-`;
-
-function SectionLabel({ t, children }) {
+function Mark({ kind, r, color, page }) {
   return (
-    <div style={{ fontSize: FONT.size.base, fontWeight: FONT.weight.semibold, color: t.text2,
-      margin: `${SPACE.lg}px 0 ${SPACE.sm}px` }}>{children}</div>
-  );
-}
-
-function Card({ h, t, critical, selected, onSelect }) {
-  const tr = treatment(t, h.category);
-  return (
-    <div role="button" tabIndex={0} onClick={onSelect}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } }}
-      className="mb-vs-item"
-      style={{
-        boxSizing: 'border-box', borderRadius: RADIUS.lg, cursor: 'pointer', fontFamily: 'Inter,sans-serif',
-        padding: critical ? '14px 16px 16px' : '12px 14px',
-        background: t.surface,
-        border: `1px solid ${critical ? tr.border : t.border}`,
-        boxShadow: selected ? `0 0 0 3px ${tr.accent}44` : 'var(--mb-viz-node-shadow)',
-        display: 'flex', flexDirection: 'column', gap: 6,
-      }}>
-      {/* A small tinted tag carries the category colour; the card stays quiet. */}
-      {critical && (
-        <span style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, height: 22, padding: '0 9px',
-          borderRadius: RADIUS.pill, background: tr.tint, color: tr.accent, fontSize: FONT.size.xs, fontWeight: FONT.weight.semibold }}>
-          <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, background: tr.accent }} />{tr.tag}
-        </span>
-      )}
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-        {!critical && <Marker category={h.category} color={tr.accent} lineHeight={`calc(${FONT.size.md} * 1.35)`} />}
-        <span style={{ fontSize: critical ? FONT.size.lg : FONT.size.md, fontWeight: FONT.weight.semibold, lineHeight: 1.35,
-          color: tr.headline, fontVariantNumeric: h.category === 'number' ? 'tabular-nums' : undefined }}>
-          {h.headline}
-        </span>
-      </div>
-      <div style={{ fontSize: FONT.size.base, color: t.text2, lineHeight: 1.55,
-        display: '-webkit-box', WebkitLineClamp: selected ? 'unset' : 3, WebkitBoxOrient: 'vertical', overflow: selected ? 'visible' : 'hidden' }}>
-        {h.detail}
-      </div>
-    </div>
-  );
-}
-
-function Row({ h, t, selected, onSelect, last }) {
-  const tr = treatment(t, h.category);
-  return (
-    <div role="button" tabIndex={0} onClick={onSelect}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } }}
-      className="mb-vs-item"
-      style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 10px', cursor: 'pointer', fontFamily: 'Inter,sans-serif',
-        borderBottom: last ? 'none' : `1px solid ${t.border}`, background: selected ? t.navActiveBg : 'transparent', borderRadius: selected ? RADIUS.sm : 0 }}>
-      <Marker category={h.category} color={tr.accent} size={6} lineHeight={`calc(${FONT.size.sm} * 1.45)`} />
-      <span style={{ fontSize: FONT.size.sm, lineHeight: 1.45 }}>
-        <span style={{ fontWeight: FONT.weight.semibold, color: t.text }}>{h.headline}</span>
-        {h.detail && <span style={{ color: t.text3 }}> — {h.detail}</span>}
+    <span aria-hidden style={{ position: 'relative', boxSizing: 'border-box', width: r * 2, height: r * 2, borderRadius: '50%', border: `1.5px solid ${color}73`, padding: DISC.ring - 2, display: 'flex', background: page }}>
+      <span style={{ flex: 1, borderRadius: '50%', background: color, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {ICONS[kind]
+          ? <svg width={r - 6} height={r - 6} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{ICONS[kind]}</svg>
+          : <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'currentColor' }} />}
       </span>
-    </div>
+    </span>
   );
 }
 
 /** @param {{diagram:{topic,highlights}}} props — a validated Visual Summary diagram. */
 export default function VisualSummaryRenderer({ diagram }) {
-  const { t } = useTheme();
-  const [selectedId, setSelectedId] = useState(null);
-  const highlights = diagram?.highlights || [];
-  const critical = highlights.filter(h => h.importance === 'critical');
-  const high = highlights.filter(h => h.importance === 'high');
-  const standard = highlights.filter(h => h.importance !== 'critical' && h.importance !== 'high');
-  const selected = selectedId ? highlights.find(h => h.id === selectedId) : null;
-  const toggle = (id) => setSelectedId(prev => (prev === id ? null : id));
+  const { t, isDark } = useTheme();
+  const page = isDark ? t.bg : t.surface2;
+  const line = isDark ? '#3b4d78' : '#a9b8d9';
+  const levelOf = (h) => (h.importance === 'critical' || h.importance === 'high' ? h.importance : 'standard');
+  const groups = GROUPS.map(g => ({ ...g, items: (diagram?.highlights || []).filter(h => levelOf(h) === g.key) })).filter(g => g.items.length);
+  const last = groups.length - 1;
 
   return (
-    <ContentDiagramFrame
-      title={diagram?.topic || 'Visual summary'}
-      overlay={<DiagramDetailPanel
-        node={selected && { label: selected.headline, explanation: selected.detail, category: selected.category, sourceType: selected.sourceType, sourceRef: selected.sourceRef }}
-        onClose={() => setSelectedId(null)} />}
-    >
-      <style>{GRID_CSS}</style>
-      <div style={{ padding: `${SPACE.xs}px ${SPACE.lg}px ${SPACE.lg}px`, fontFamily: 'Inter,sans-serif' }}>
-        {critical.length > 0 && (
-          <>
-            <SectionLabel t={t}>Critical</SectionLabel>
-            <div className="mb-vs-grid mb-vs-grid--critical">
-              {critical.map(h => <Card key={h.id} h={h} t={t} critical selected={selectedId === h.id} onSelect={() => toggle(h.id)} />)}
-            </div>
-          </>
-        )}
-        {high.length > 0 && (
-          <>
-            <SectionLabel t={t}>Important</SectionLabel>
-            <div className="mb-vs-grid">
-              {high.map(h => <Card key={h.id} h={h} t={t} selected={selectedId === h.id} onSelect={() => toggle(h.id)} />)}
-            </div>
-          </>
-        )}
-        {standard.length > 0 && (
-          <>
-            <SectionLabel t={t}>Also worth knowing</SectionLabel>
-            <div style={{ border: `1px solid ${t.border}`, borderRadius: RADIUS.md, background: t.surface }}>
-              {standard.map((h, i) => <Row key={h.id} h={h} t={t} selected={selectedId === h.id} last={i === standard.length - 1} onSelect={() => toggle(h.id)} />)}
-            </div>
-          </>
-        )}
+    <ContentDiagramFrame title={diagram?.topic || 'Visual summary'}>
+      <div style={{ maxWidth: 760, padding: `${SPACE.sm}px 20px ${SPACE.xl}px 14px`, fontFamily: 'Inter,sans-serif' }}>
+        {groups.map((g, gi) => (
+          <section key={g.key}>
+            <h4 style={{ position: 'relative', margin: 0, padding: `${gi ? 26 : 4}px 0 12px ${RAIL + 14}px`, fontSize: TYPE.sm, fontWeight: FONT.weight.medium, color: t.text2, lineHeight: 1.4 }}>
+              {gi > 0 && <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, left: RAIL / 2 - 4.5, width: 9, background: line, clipPath: `inset(0 ${(9 - g.thick[0]) / 2}px)` }} />}
+              {g.title}
+            </h4>
+            {g.items.map((h, i) => {
+              const kind = kindFor(h), end = gi === last && i === g.items.length - 1;
+              const at = (k) => g.thick[0] + (g.thick[1] - g.thick[0]) * (k / g.items.length);
+              const [top, bottom] = [at(i), at(i + 1)].map(w => (w / 9) * 50);
+              return (
+                <div key={h.id} className="mb-vs-item" style={{ position: 'relative', display: 'flex', gap: 14, paddingBottom: end ? 0 : g.gap }}>
+                  {!end && (
+                    <span aria-hidden style={{ position: 'absolute', top: g.r, bottom: 0, left: RAIL / 2 - 4.5, width: 9, background: line,
+                      clipPath: `polygon(${50 - top}% 0, ${50 + top}% 0, ${50 + bottom}% 100%, ${50 - bottom}% 100%)` }} />
+                  )}
+                  <span style={{ width: RAIL, flexShrink: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
+                    <Mark kind={kind} r={g.r} color={kindColor(kind, isDark)} page={page} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0, paddingTop: g.r > 25 ? 0 : g.r - 14, overflowWrap: 'anywhere' }}>
+                    {g.key === 'critical' && <div style={{ fontSize: TYPE.xs, fontWeight: FONT.weight.medium, color: t.text2, lineHeight: 1.4 }}>{kindName(kind)}</div>}
+                    <div style={{ fontSize: g.headline, fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.3, fontVariantNumeric: kind === 'number' ? 'tabular-nums' : undefined }}>{h.headline}</div>
+                    {h.detail && <div style={{ fontSize: g.detail, color: t.text2, lineHeight: 1.55, marginTop: 4 }}>{h.detail}</div>}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        ))}
       </div>
     </ContentDiagramFrame>
   );

@@ -138,6 +138,20 @@ export function edgeDisplayLabel(edge) {
   return `${rel} (${lab})`;
 }
 
+/**
+ * The fact shown under a node's label: its explanation, or '' when that
+ * adds no word or number the label doesn't already have, or when it is
+ * only the node's quote of the entry title (a root without a takeaway).
+ */
+export function nodeFact(node) {
+  const fact = String(node?.explanation || '').replace(/\s+/g, ' ').trim();
+  if (!fact || isMachineLabel(fact)) return '';
+  if (node.category === 'root' && conceptKey(fact) === conceptKey(node.sourceRef)) return '';
+  const have = new Set(relWords(humanizeLabel(node.label, { sourceRef: node.sourceRef })).map(relStem));
+  const adds = relWords(fact).some(w => (w.length > 2 || /\d/.test(w)) && !STOP.has(w) && !REL_FILLER.has(w) && !have.has(relStem(w)));
+  return adds ? fact : '';
+}
+
 /** Comparison key for "the same concept" (case/punctuation/article-insensitive). */
 export function conceptKey(label) {
   return String(label || '').toLowerCase()

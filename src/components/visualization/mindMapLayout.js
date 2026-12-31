@@ -1,179 +1,82 @@
 // components/visualization/mindMapLayout.js
 //
-// Mind Map layout: a balanced TWO-SIDED TREE — the central topic in the
-// middle, depth-1 branches split between the right and left sides (by
-// subtree height, keeping the model's order), and each deeper level in its
-// own aligned column further out. This replaced a radial layout that had
-// no knowledge of node size: wide text labels competed for arc length, so
-// small maps overlapped and large maps sprawled. Stacking nodes vertically
-// spends their HEIGHT (~40px) instead of their width (~200px), which is
-// why it's both overlap-free by construction and far more compact.
-//
-// Positions are node CENTRES; mindMapGraph.js converts to React Flow's
-// top-left anchor. Never mutates the diagram.
-import { sizeForNode } from './nodeTheme';
+// Mind Map layout, made for reading: the central topic on top, and its
+// branches under it in columns like a page of notes, read down one column
+// and then the next. Each branch's facts follow straight under it. A
+// column's trunk runs down its left side, clear of all text.
+// Pure and deterministic; nothing can overlap by construction.
 
-export const MIND_MAP_NODE_SPEC = {
-  central_topic: { variant: 'root', tone: 'root' },
-  branch: { variant: 'primary', tone: 'accent' },
-  red_flag: { variant: 'standard', tone: 'danger', icon: 'flag' },
-  high_yield: { variant: 'standard', tone: 'warn', icon: 'star' },
-  subtopic: { variant: 'secondary', tone: 'neutral' },
-};
+const TEXT_GAP = 12;     // disc to its text
+const TRUNK = 20;        // trunk to the branches' discs
+const INDENT = 34;       // branch to its facts
+const DEEPER = 24;       // and each level further
+const FACT_GAP = 9;
+const BRANCH_GAP = 30;
+const COLUMN_GAP = 44;
+const MIN_COLUMN = 280, MAX_COLUMN = 380, MAX_COLUMNS = 4;
+const MIN_TEXT = 140;
+const HUB_ROOM = 62;     // central topic to the columns, for the links to spread in
 
-const COLUMN_GAP = 60;   // horizontal gap between a parent column and its children's column
-const SIBLING_GAP = 10;  // vertical gap between siblings
-const BRANCH_GAP = 22;   // vertical gap between depth-1 branches (separates groups)
-
-export function defaultMindMapSize(node) {
-  const spec = MIND_MAP_NODE_SPEC[node?.category] || MIND_MAP_NODE_SPEC.subtopic;
-  return sizeForNode({ label: node?.label, ...spec });
+/** Splits heights, in order, into `count` columns with the shortest tallest column. */
+function split(heights, count) {
+  const at = (from, left) => {
+    if (left === 1 || heights.length - from <= 1) return { tall: heights.slice(from).reduce((s, h) => s + h + BRANCH_GAP, 0), cuts: [] };
+    let best = null, sum = 0;
+    for (let i = from; i <= heights.length - left; i++) {
+      sum += heights[i] + BRANCH_GAP;
+      if (best && sum >= best.tall) break;
+      const rest = at(i + 1, left - 1), tall = Math.max(sum, rest.tall);
+      if (!best || tall < best.tall) best = { tall, cuts: [i + 1, ...rest.cuts] };
+    }
+    return best;
+  };
+  return at(0, count);
 }
 
-const OUTLINE_INDENT = 30;      // per-depth indent in outline mode
-const OUTLINE_ROOT_INDENT = 40; // children of the (pill-shaped) root sit a little further in
-const OUTLINE_GAP = 8;
-const OUTLINE_GROUP_GAP = 16;
-
 /**
- * @param {{nodes:Array, edges:Array}} diagram — validated Mind Map shape.
- * @param {(node)=>{width:number,height:number}} [sizeOf]
- * @param {{mode?:'balanced'|'right'|'outline'}} [options]
- *   'balanced': branches split left/right around the centre (default);
- *   'right': every branch to the right (narrower, taller);
- *   'outline': a vertical indented tree for narrow (phone) screens.
- * @returns {Map<string,{x:number,y:number,depth:number,side:number}>} centres; side is +1 right, -1 left, 0 centre.
+ * @param {{ hubR:number, branches:Array<Array<{id:string, depth:number}>>, width:number, height:number,
+ *           radiusOf:(id)=>number, measure:(id, maxWidth:number)=>{w,h,top} }} p
+ *   branches: each branch and everything under it, in reading order (depth 1 = the branch)
+ * @returns {{ hub:{x,y}, rows:Map<string,{x,y,text}>, trunks:Map<string,{x,y}>, columns:number }}
+ *   disc centres; trunks: by branch id, the top of the trunk it hangs from
  */
-export function computeMindMapLayout(diagram, sizeOf = defaultMindMapSize, { mode = 'balanced' } = {}) {
-  const nodes = diagram?.nodes || [];
-  const edges = diagram?.edges || [];
-  const positions = new Map();
-  if (nodes.length === 0) return positions;
-
-  const size =new Map(nodes.map(n => [n.id, sizeOf(n)]));
-  const central = nodes.find(n => n.category === 'central_topic') || nodes[0];
-
-  const adjacency = new Map(nodes.map(n => [n.id, []]));
-  for (const e of edges) {
-    if (adjacency.has(e.source) && adjacency.has(e.target) && e.source !== e.target) {
-      adjacency.get(e.source).push(e.target);
-      adjacency.get(e.target).push(e.source);
-    }
-  }
-
-  // BFS spanning tree: each node gets exactly one parent (first edge to reach it).
-  const depth = new Map([[central.id, 0]]);
-  const children = new Map(nodes.map(n => [n.id, []]));
-  const queue = [central.id];
-  while (queue.length) {
-    const id = queue.shift();
-    for (const nb of adjacency.get(id)) {
-      if (depth.has(nb)) continue;
-      depth.set(nb, depth.get(id) + 1);
-      children.get(id).push(nb);
-      queue.push(nb);
-    }
-  }
-  // Unreachable nodes hang directly off the centre rather than being dropped.
-  for (const n of nodes) {
-    if (!depth.has(n.id)) { depth.set(n.id, 1); children.get(central.id).push(n.id); }
-  }
-
-  if (mode === 'outline') {
-    // Depth-first, top to bottom; each level indented under its parent.
-    let y = 0;
-    const walk = (id, left, d) => {
-      const { width, height } = size.get(id);
-      positions.set(id, { x: left + width / 2, y: y + height / 2, depth: d, side: d === 0 ? 0 : 1 });
-      y += height + OUTLINE_GAP;
-      const kids = children.get(id);
-      kids.forEach((k, i) => {
-        walk(k, left + (d === 0 ? OUTLINE_ROOT_INDENT : OUTLINE_INDENT), d + 1);
-        if (d === 0 && i < kids.length - 1) y += OUTLINE_GROUP_GAP - OUTLINE_GAP;
+export function layoutMindMap({ hubR, branches, width, height, radiusOf, measure }) {
+  const headR = Math.max(0, ...branches.map(b => radiusOf(b[0].id)));
+  const top = hubR * 2 + HUB_ROOM;
+  const place = (columns) => {
+    const inset = columns === 1 ? hubR * 0.45 : 0; // one column hangs from the topic itself
+    const col = columns === 1 ? Math.min(MAX_COLUMN + 60, width - inset) : Math.min(MAX_COLUMN, (width - COLUMN_GAP * (columns - 1)) / columns);
+    const blocks = branches.map(rows => {
+      const out = [];
+      let y = 0;
+      rows.forEach(({ id, depth }, i) => {
+        const r = radiusOf(id), x = TRUNK + headR + (depth > 1 ? INDENT + (depth - 2) * DEEPER : 0);
+        const text = measure(id, Math.floor(Math.max(MIN_TEXT, col - x - r - TEXT_GAP)));
+        const up = Math.max(r, -text.top);
+        if (i) y += FACT_GAP + (i === 1 ? 3 : 0);
+        out.push({ id, x, y: y + up, text });
+        y += up + Math.max(r, text.top + text.h);
       });
-    };
-    walk(central.id, 0, 0);
-    return positions;
-  }
-
-  const subtreeHeight = new Map();
-  function measure(id) {
-    const kids = children.get(id);
-    const own = size.get(id).height;
-    if (!kids.length) { subtreeHeight.set(id, own); return own; }
-    const gap = id === central.id ? BRANCH_GAP : SIBLING_GAP;
-    const stacked = kids.reduce((s, k) => s + measure(k), 0) + gap * (kids.length - 1);
-    const h = Math.max(own, stacked);
-    subtreeHeight.set(id, h);
-    return h;
-  }
-  measure(central.id);
-
-  // Split depth-1 branches between sides, in order, balancing total height.
-  const top = children.get(central.id);
-  const total = top.reduce((s, k) => s + subtreeHeight.get(k), 0);
-  const right = [], left = [];
-  let rightH = 0;
-  for (const k of top) {
-    const h = subtreeHeight.get(k);
-    if (mode === 'right' || right.length === 0 || rightH + h / 2 <= total / 2) { right.push(k); rightH += h; } else left.push(k);
-  }
-
-  // Column x per (side, depth): aligned columns, each as wide as its widest node.
-  const sideOf = new Map();
-  const markSide = (list, s) => {
-    const stack = [...list];
-    while (stack.length) { const id = stack.pop(); sideOf.set(id, s); stack.push(...children.get(id)); }
+      return { rows: out, h: y };
+    });
+    return { columns, inset, col, blocks, ...split(blocks.map(b => b.h), columns) };
   };
-  markSide(right, 1);
-  markSide(left, -1);
+  // As few columns as show it all at once; the most that fit when none do.
+  // Facts many levels deep need the whole width.
+  const deep = branches.some(b => b.some(row => row.depth > 4));
+  const most = deep ? 1 : Math.max(1, Math.min(MAX_COLUMNS, branches.length, Math.floor((width + COLUMN_GAP) / (MIN_COLUMN + COLUMN_GAP))));
+  let page = place(1);
+  for (let c = 2; c <= most && top + page.tall - BRANCH_GAP > height; c++) page = place(c);
 
-  const colWidth = new Map(); // key `${side}:${depth}`
-  for (const n of nodes) {
-    if (n.id === central.id) continue;
-    const key = `${sideOf.get(n.id)}:${depth.get(n.id)}`;
-    colWidth.set(key, Math.max(colWidth.get(key) || 0, size.get(n.id).width));
-  }
-  const colStart = new Map(); // distance from centre to the column's inner edge
-  for (const s of [1, -1]) {
-    let edge = size.get(central.id).width / 2;
-    for (let d = 1; colWidth.has(`${s}:${d}`); d++) {
-      colStart.set(`${s}:${d}`, edge + COLUMN_GAP);
-      edge = edge + COLUMN_GAP + colWidth.get(`${s}:${d}`);
-    }
-  }
-
-  positions.set(central.id, { x: 0, y: 0, depth: 0, side: 0 });
-  function place(id, centreY) {
-    const kids = children.get(id);
-    if (!kids.length) return;
-    const gap = id === central.id ? BRANCH_GAP : SIBLING_GAP;
-    const stacked = kids.reduce((s, k) => s + subtreeHeight.get(k), 0) + gap * (kids.length - 1);
-    let cursor = centreY - stacked / 2;
-    for (const k of kids) {
-      const h = subtreeHeight.get(k);
-      const s = sideOf.get(k), d = depth.get(k);
-      const x = s * (colStart.get(`${s}:${d}`) + size.get(k).width / 2);
-      const y = cursor + h / 2;
-      positions.set(k, { x, y, depth: d, side: s });
-      place(k, y);
-      cursor += h + gap;
-    }
-  }
-  // Each side is stacked independently around the centre line.
-  for (const [list] of [[right], [left]]) {
-    if (!list.length) continue;
-    const stacked = list.reduce((s, k) => s + subtreeHeight.get(k), 0) + BRANCH_GAP * (list.length - 1);
-    let cursor = -stacked / 2;
-    for (const k of list) {
-      const h = subtreeHeight.get(k);
-      const s = sideOf.get(k);
-      const x = s * (colStart.get(`${s}:1`) + size.get(k).width / 2);
-      const y = cursor + h / 2;
-      positions.set(k, { x, y, depth: 1, side: s });
-      place(k, y);
-      cursor += h + BRANCH_GAP;
-    }
-  }
-  return positions;
+  const wide = page.col * page.columns + COLUMN_GAP * (page.columns - 1);
+  const rows = new Map(), trunks = new Map();
+  let column = 0, y = top;
+  page.blocks.forEach((b, i) => {
+    if (page.cuts.includes(i)) { column++; y = top; }
+    const x = column * (page.col + COLUMN_GAP) + page.inset;
+    trunks.set(b.rows[0].id, { x, y: top - 8 });
+    b.rows.forEach(({ id, ...r }) => rows.set(id, { ...r, x: r.x + x, y: r.y + y }));
+    y += b.h + BRANCH_GAP;
+  });
+  return { hub: { x: page.columns === 1 ? hubR : wide / 2, y: hubR }, rows, trunks, columns: page.columns };
 }

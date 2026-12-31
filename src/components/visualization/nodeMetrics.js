@@ -1,9 +1,8 @@
 // components/visualization/nodeMetrics.js
 //
 // Text measurement for diagram nodes, so every layout positions nodes from
-// their real rendered size instead of a fixed guess (a fixed 48px-tall
-// estimate was why ELK packed wrapped flowchart nodes into each other, and
-// why the radial Mind Map overlapped long labels). Node components render
+// their real rendered size instead of a fixed guess, which let long labels
+// run into each other. Node components render
 // at exactly the width computed here and never shorter than the height, so
 // layout and DOM agree.
 //
