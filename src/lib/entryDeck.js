@@ -83,6 +83,23 @@ export async function fetchGeneratedRows({ userId, entry, cards }) {
   return [...(linked || []), ...unlinked];
 }
 
+/**
+ * The deck cards that go when suggestion `i` is deleted from its entry: its
+ * own card, in this or its older wording, and the copies filed under other
+ * systems. A deck card that another suggestion still stands for is kept.
+ */
+export async function fetchRowsOfCard({ userId, entry, cards, i }) {
+  const [generated, rows] = await Promise.all([
+    fetchGeneratedRows({ userId, entry, cards }), fetchDeckRows({ userId, entryId: entry.id, cards })]);
+  const match = matchDeck(cards, rows, { entryId: entry.id, system: entry.system });
+  const { status, row } = match[i];
+  const same = (r, front, back) => trim(r.question) === trim(front) && trim(r.answer) === trim(back);
+  const kept = (r) => cards.some((c, j) => j !== i && (match[j].row?.id === r.id || same(r, c.front, c.back)));
+  const own = generated.filter(r => same(r, cards[i].front, cards[i].back) || (row && same(r, row.question, row.answer)));
+  const all = new Map([...own, ...(status === 'in' ? [row] : [])].map(r => [r.id, r]));
+  return [...all.values()].filter(r => !kept(r));
+}
+
 /** Deletes these deck cards, with their review progress. */
 export async function removeDeckCards({ userId, ids }) {
   const { error } = await supabase.from('flashcards').delete().in('id', ids).eq('user_id', userId);

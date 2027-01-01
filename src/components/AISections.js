@@ -27,11 +27,13 @@ function AutoGrowTextarea({ value, onChange, placeholder, style, autoFocus, labe
   );
 }
 
-export function FlashcardSection({ cards, deck, onChange, onSaveCard, onAddToDeck, onReplaceInDeck, busy, arrived = 0 }) {
+export function FlashcardSection({ cards, deck, onSaveCard, onAskDelete, onDeleteCard, onAddToDeck, onReplaceInDeck, busy, arrived = 0 }) {
   const { t } = useTheme();
   const [adding, setAdding] = useState(false);
+  const [working, setWorking] = useState(false);
   const [draft, setDraft] = useState(null); // { i, front, back }
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(null); // { card, ids }: waiting for a yes
 
   // Newly generated cards rise in one after another (`arrived` counts
   // generations); a card settles when it opens for editing or closes again.
@@ -51,7 +53,7 @@ export function FlashcardSection({ cards, deck, onChange, onSaveCard, onAddToDec
   }, [openCard]);
 
   const pending = cards.filter((c, i) => !deck[i]?.status && c.front?.trim() && c.back?.trim());
-  const locked = busy || adding || saving;
+  const locked = busy || adding || saving || working;
 
   const run = async (work) => { setAdding(true); await work(); setAdding(false); };
   const save = async () => {
@@ -63,11 +65,23 @@ export function FlashcardSection({ cards, deck, onChange, onSaveCard, onAddToDec
     if (ok) setDraft(null);
   };
 
+  const askDelete = async (i) => {
+    setWorking(true); setDraft(null);
+    const ids = await onAskDelete(i);
+    setDeleting(ids && { card: cards[i], ids });
+    setWorking(false);
+  };
+  const confirmDelete = async () => {
+    setWorking(true);
+    await onDeleteCard(deleting.card, deleting.ids);
+    setDeleting(null); setWorking(false);
+  };
+
   const label = { display: 'block', fontSize: fs(12), fontWeight: 500, color: t.text3, marginBottom: 6 };
   const ghostBtn = { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: fs(12), fontWeight: 600,
     fontFamily: 'Inter,sans-serif', background: 'none', border: `1px solid ${t.border}`, color: t.text3,
     borderRadius: 14, padding: '0 11px', height: 32, cursor: 'pointer' };
-  const accentBtn = { ...ghostBtn, color: t.navActiveText, background: t.navActiveBg, borderColor: t.navActiveBorder };
+  const accentBtn = { ...ghostBtn, color: t.navActiveText, background: t.navActiveBg, border: `1px solid ${t.navActiveBorder}` };
   const off = { cursor: 'default', opacity: .55 };
   const field = { background: t.surface, border: `1px solid ${t.borderStrong}`, borderRadius: 14, color: t.text,
     padding: '8px 10px', lineHeight: 1.5, outline: 'none', fontFamily: 'Inter,sans-serif' };
@@ -142,6 +156,20 @@ export function FlashcardSection({ cards, deck, onChange, onSaveCard, onAddToDec
                     {why && <div style={{ ...text, fontSize: fs(12), color: t.text3, marginTop: 4 }}>{why}</div>}
                   </div>
                   {deckHas}
+                  {deleting?.card === c ? (
+                  <div role="alertdialog" aria-label={`Delete card ${i + 1}?`} style={{ marginTop: 12, fontSize: fs(12), lineHeight: 1.5, color: t.text2 }}>
+                    {deleting.ids.length > 0
+                      ? 'Delete this card? It will be deleted from your deck too, with its review progress.'
+                      : 'Delete this card?'}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                      <button type="button" onClick={() => setDeleting(null)} disabled={locked} style={ghostBtn}>Keep card</button>
+                      <button type="button" onClick={confirmDelete} disabled={locked}
+                        style={{ ...ghostBtn, color: t.danger, background: t.dangerBg, border: `1px solid ${t.dangerBorder}`, ...(locked ? off : {}) }}>
+                        Delete card
+                      </button>
+                    </div>
+                  </div>
+                  ) : (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                     {status === 'in' ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: fs(12), fontWeight: 600, color: t.ok }}>
@@ -160,13 +188,14 @@ export function FlashcardSection({ cards, deck, onChange, onSaveCard, onAddToDec
                       disabled={locked} style={ghostBtn} aria-label={`Edit card ${i + 1}`}>
                       <IconEdit size={13} /> Edit
                     </button>
-                    <button type="button" onClick={() => { setDraft(null); onChange(cards.filter((_, j) => j !== i)); }}
+                    <button type="button" onClick={() => askDelete(i)}
                       disabled={locked} style={{ ...ghostBtn, padding: 0, width: 32, justifyContent: 'center' }}
-                      aria-label={`Remove card ${i + 1} from this list`} title="Remove from this list. A card in your deck stays there.">
+                      aria-label={`Delete card ${i + 1}`} title="Delete">
                       <IconTrash size={14} />
                     </button>
                     </div>
                   </div>
+                  )}
                 </div>
               )}
             </li>
