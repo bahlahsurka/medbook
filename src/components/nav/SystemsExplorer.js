@@ -9,12 +9,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import PillSlider from '../PillSlider';
-import { FONT, MOTION } from '../../lib/theme';
+import { FONT, TYPE, RADIUS, SPACE, MOTION } from '../../lib/theme';
 import { timeAgo } from '../../lib/timeAgo';
 import { IconSearch, IconX, IconChevronLeft, IconChevronDown, IconSettings } from '../../lib/icons';
 import { EXPLORER_FILTERS, EXPLORER_SORTS, matchesFilter, systemMatches, sortSystems, recentSystems,
   systemStatus, progressPct, totalDue, monogram } from '../../lib/navSystems';
-import { DuePill, ProgressBar, CompletedMark } from './navParts';
+import { DuePill, CompletedMark } from './navParts';
 import { ensureDarkContrastFloor } from '../../lib/colorContrast';
 import ClearInputButton from '../ClearInputButton';
 
@@ -153,7 +153,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
     else if (!down) searchRef.current?.focus();
   };
 
-  const pad = full ? 18 : 28;
+  const pad = full ? SPACE.lg : SPACE.xl2;
   return (
     <div ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="mb-explorer-title" tabIndex={-1}
       className="mb-sx"
@@ -184,8 +184,8 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
             </button>
           )}
           <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <h2 id="mb-explorer-title" style={{ margin: 0, fontSize: full ? FONT.size.xl : FONT.size.xl2, fontWeight: FONT.weight.bold,
-              color: t.text, letterSpacing: -0.3, lineHeight: 1.2 }}>Systems</h2>
+            <h2 id="mb-explorer-title" style={{ margin: 0, fontSize: TYPE.lg, fontWeight: FONT.weight.bold,
+              color: t.text, lineHeight: 1.3 }}>Systems</h2>
             {!browsing && (
               <span className={`mb-sx-now${collapsed ? ' mb-sx-now--on' : ''}`} aria-hidden={!collapsed} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap', fontSize: FONT.size.sm, color: t.text3 }}>
@@ -201,8 +201,8 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
           </button>
           {onManage && (
             <button type="button" className="mb-nav-btn" onClick={onManage} title="Add, rename, recolour, reorder or remove systems"
-              style={{ minHeight: 40, padding: '0 14px', border: `1px solid ${t.borderStrong}`, background: t.surface, color: t.text2,
-                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, fontSize: FONT.size.md, fontWeight: FONT.weight.medium,
+              style={{ minHeight: 40, padding: '0 14px', border: 'none', background: t.surface2, color: t.text2,
+                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, fontSize: TYPE.sm, fontWeight: FONT.weight.medium,
                 flexShrink: 0, fontFamily: 'inherit' }}>
               <IconSettings size={16} /> {full ? 'Manage' : 'Manage systems'}
             </button>
@@ -221,11 +221,11 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
         padding: `0 ${pad}px ${pad}px`, scrollPaddingTop: controlsH + 6 }}>
       <div ref={controlsRef} className="mb-sx-controls" onTransitionEnd={onTransitionEnd}
         style={{ position: mode === 'flow' ? 'relative' : 'sticky', top: 0, zIndex: 1, background: t.bg, margin: `0 -${pad}px 6px`, padding: `0 ${pad}px 14px` }}>
-        <div style={{ fontSize: FONT.size.sm, color: t.text3, marginBottom: 12, paddingLeft: full ? 40 : 0 }}>
+        <div style={{ fontSize: TYPE.sm, color: t.text3, marginBottom: SPACE.lg, paddingLeft: full ? 40 : 0, fontVariantNumeric: 'tabular-nums' }}>
           {stats.length} systems · {entries.toLocaleString()} entries{due > 0 ? ` · ${due.toLocaleString()} due` : ''}
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <label style={{ position: 'relative', flex: '1 1 240px', minWidth: 0 }}>
+        <div style={{ display: 'flex', gap: SPACE.sm, flexWrap: 'wrap' }}>
+          <label style={{ position: 'relative', flex: '1 1 180px', minWidth: 0 }}>
             <span className="mb-sr-only">Search systems</span>
             <IconSearch size={16} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: t.text4, pointerEvents: 'none' }} />
             <input ref={searchRef} className="mb-nav-input" type="search" value={query} onChange={e => setQuery(e.target.value)}
@@ -235,17 +235,17 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
                 else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
               }}
               placeholder="Search systems" autoComplete="off" spellCheck={false} enterKeyHint="go"
-              style={{ width: '100%', boxSizing: 'border-box', height: 44, padding: '0 36px 0 40px', borderRadius: 18,
+              style={{ width: '100%', boxSizing: 'border-box', height: 44, padding: '0 36px 0 40px', borderRadius: RADIUS.md,
                 border: `1px solid ${t.border}`, background: t.surface, color: t.text, fontFamily: 'inherit',
-                fontSize: FONT.size.md, outline: 'none', transition: `border-color ${MOTION.fast} ${MOTION.ease}` }} />
+                fontSize: TYPE.md, outline: 'none', transition: `border-color ${MOTION.fast} ${MOTION.ease}` }} />
             <ClearInputButton value={query} onClear={() => setQuery('')} right={9} />
           </label>
           <label style={{ position: 'relative', flex: '0 0 auto' }}>
             <span className="mb-sr-only">Sort systems</span>
             <select className="mb-nav-select" value={sort} onChange={e => setSort(e.target.value)}
-              style={{ appearance: 'none', WebkitAppearance: 'none', height: 44, padding: '0 36px 0 14px', borderRadius: 18,
+              style={{ appearance: 'none', WebkitAppearance: 'none', fieldSizing: 'content', height: 44, padding: '0 36px 0 14px', borderRadius: RADIUS.md,
                 border: `1px solid ${t.border}`, background: t.surface, color: t.text2, fontFamily: 'inherit',
-                fontSize: FONT.size.sm, fontWeight: FONT.weight.medium, cursor: 'pointer', outline: 'none' }}>
+                fontSize: TYPE.sm, fontWeight: FONT.weight.medium, cursor: 'pointer', outline: 'none' }}>
               {EXPLORER_SORTS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>
             <IconChevronDown size={14} style={{ position: 'absolute', right: 13, top: '50%', transform: 'translateY(-50%)',
@@ -253,15 +253,15 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
           </label>
         </div>
 
-        <div role="group" aria-label="Filter systems" className="mb-pill-track" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
+        <div role="group" aria-label="Filter systems" className="mb-pill-track" style={{ display: 'flex', gap: SPACE.sm, flexWrap: 'wrap', marginTop: SPACE.md }}>
           <PillSlider style={{ background: t.navActiveBg, border: `1px solid ${t.navActiveBorder}`, borderRadius: 999 }} />
           {EXPLORER_FILTERS.filter(f => f.key === 'all' || counts[f.key] > 0 || filter === f.key).map(f => {
             const on = filter === f.key;
             return (
               <button key={f.key} type="button" className="mb-nav-chip" aria-pressed={on} onClick={() => setFilter(f.key)}
-                style={{ height: 32, padding: '0 12px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit',
-                  fontSize: FONT.size.sm, fontWeight: on ? FONT.weight.semibold : FONT.weight.medium,
-                  border: `1px solid ${on ? t.navActiveBorder : t.border}`, background: on ? t.navActiveBg : 'transparent',
+                style={{ height: 36, padding: '0 12px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit',
+                  fontSize: TYPE.sm, fontWeight: FONT.weight.medium,
+                  border: `1px solid ${on ? t.navActiveBorder : 'transparent'}`, background: on ? t.navActiveBg : 'transparent',
                   color: on ? t.navActiveText : t.text3, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {f.label}
                 <span style={{ fontVariantNumeric: 'tabular-nums', opacity: on ? 0.9 : 0.75 }}>{counts[f.key]}</span>
@@ -274,9 +274,9 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
       {/* Results */}
         <div ref={gridRef} onKeyDown={onGridKey}>
           {browsing && recent.length > 0 && (
-            <section aria-label="Recently studied" style={{ marginBottom: 22 }}>
+            <section aria-label="Recently studied" style={{ marginBottom: SPACE.xl2 }}>
               <SectionLabel t={t}>Recently studied</SectionLabel>
-              <div className="mb-stagger" style={{ display: 'grid', gap: full ? 10 : 14, '--d': '80ms',
+              <div className="mb-stagger" style={{ display: 'grid', gap: SPACE.md, '--d': '80ms',
                 gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${full ? 260 : 300}px), 1fr))` }}>
                 {recent.map(s => (
                   <SystemTile key={`recent-${s.name}`} featured t={t} isDark={isDark} s={s} active={inSystem && s.name === activeSystem}
@@ -298,7 +298,7 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
                 ))}
               </div>
             ) : (
-              <div style={{ padding: '36px 12px', textAlign: 'center', color: t.text4, fontSize: FONT.size.base, lineHeight: 1.6 }}>
+              <div style={{ padding: '36px 12px', textAlign: 'center', color: t.text3, fontSize: TYPE.sm, lineHeight: 1.5 }}>
                 No systems match{query.trim() ? <> “{query.trim()}”</> : ' this filter'}.
                 <div>
                   <button type="button" className="mb-nav-btn" onClick={() => { setQuery(''); setFilter('all'); }}
@@ -318,12 +318,12 @@ export default function SystemsExplorer({ t, isDark, full, width, initialQuery =
 }
 
 function gridStyle(full) {
-  return { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${full ? 156 : 196}px), 1fr))`, gap: full ? 10 : 14 };
+  return { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${full ? 156 : 196}px), 1fr))`, gap: SPACE.md };
 }
 
 function SectionLabel({ t, children }) {
   return (
-    <div style={{ fontSize: FONT.size.sm, color: t.text3, fontWeight: FONT.weight.medium, margin: '8px 2px 8px' }}>{children}</div>
+    <div style={{ fontSize: TYPE.sm, color: t.text2, fontWeight: FONT.weight.medium, margin: '8px 0 12px' }}>{children}</div>
   );
 }
 
@@ -353,8 +353,8 @@ function ProgressRing({ t, isDark, s, pct, size }) {
 }
 
 // One system. Grid tile: ring + due on top, name, history, then progress.
-// `featured` (Recently studied): a wider card, ring beside the text, with a
-// progress line under it.
+// `featured` (Recently studied): a wider card, ring beside the text, with due
+// and progress at the end of the row.
 function SystemTile({ t, isDark, s, active, onClick, featured = false }) {
   const status = systemStatus(s);
   const pct = progressPct(s);
@@ -362,8 +362,8 @@ function SystemTile({ t, isDark, s, active, onClick, featured = false }) {
     : s.lastStudied ? `${s.count} entries · ${timeAgo(s.lastStudied)}`
     : `${s.count} entries · not studied yet`;
   const name = (
-    <span style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: featured ? FONT.size.lg : FONT.size.md,
-      fontWeight: FONT.weight.semibold, color: t.text, lineHeight: 1.3 }}>
+    <span style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: TYPE.md,
+      fontWeight: FONT.weight.medium, color: t.text, lineHeight: 1.3 }}>
       <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>
         {s.name}
       </span>
@@ -375,41 +375,39 @@ function SystemTile({ t, isDark, s, active, onClick, featured = false }) {
       aria-current={active ? 'page' : undefined}
       aria-label={`${s.name}: ${s.count} entries, ${pct}% reviewed${s.dueCount ? `, ${s.dueCount} due` : ''}`}
       style={{ position: 'relative', display: 'flex', flexDirection: featured ? 'row' : 'column', alignItems: featured ? 'center' : 'stretch',
-        gap: featured ? 16 : 12, minHeight: featured ? 108 : 148, padding: featured ? '18px 20px' : '16px 16px 15px',
-        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', borderRadius: 22, overflow: 'hidden', boxSizing: 'border-box',
+        gap: featured ? SPACE.lg : SPACE.md, minHeight: featured ? 88 : 152, padding: SPACE.lg,
+        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', borderRadius: RADIUS.xl, overflow: 'hidden', boxSizing: 'border-box',
         border: `1px solid ${active ? s.color : t.border}`,
         background: active ? `${s.color}${isDark ? '1f' : '12'}` : t.surface,
         opacity: s.count ? 1 : 0.72 }}>
       {featured ? (
         <>
-          <ProgressRing t={t} isDark={isDark} s={s} pct={pct} size={58} />
-          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <ProgressRing t={t} isDark={isDark} s={s} pct={pct} size={52} />
+          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
             {name}
-            <span style={{ fontSize: FONT.size.xs, color: t.text4 }}>{meta}</span>
-            {s.count > 0 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
-                <span style={{ flex: 1 }}><ProgressBar t={t} pct={pct} color={s.color} height={4} isDark={isDark} /></span>
-                <span style={{ fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.semibold, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>
-                <DuePill t={t} count={s.dueCount} strong />
-              </span>
-            )}
+            <span style={{ fontSize: TYPE.sm, color: t.text3, lineHeight: 1.4 }}>{meta}</span>
           </span>
+          {/* The ring already draws the progress; here it is only named. */}
+          {s.count > 0 && (
+            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, flexShrink: 0, lineHeight: 1.4 }}>
+              <DuePill t={t} count={s.dueCount} strong size={TYPE.sm} />
+              <span style={{ fontSize: TYPE.sm, color: t.text3, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>
+            </span>
+          )}
         </>
       ) : (
         <>
           <span style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
             <ProgressRing t={t} isDark={isDark} s={s} pct={pct} size={46} />
             {s.dueCount > 0 && (
-              <span style={{ padding: '3px 9px', borderRadius: 999, background: t.navActiveBg, lineHeight: 1 }}>
-                <DuePill t={t} count={s.dueCount} strong />
-              </span>
+              <span style={{ lineHeight: 1.4 }}><DuePill t={t} count={s.dueCount} strong size={TYPE.sm} /></span>
             )}
           </span>
           <span style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
             {name}
-            <span style={{ fontSize: FONT.size.xs, color: t.text4, lineHeight: 1.4 }}>{meta}</span>
+            <span style={{ fontSize: TYPE.xs, color: t.text3, lineHeight: 1.5 }}>{meta}</span>
           </span>
-          <span style={{ marginTop: 'auto', fontSize: FONT.size.xs, color: t.text3, fontWeight: FONT.weight.medium,
+          <span style={{ marginTop: 'auto', fontSize: TYPE.sm, color: t.text3, fontWeight: FONT.weight.medium,
             fontVariantNumeric: 'tabular-nums' }}>
             {s.count > 0 ? <><span style={{ color: t.text, fontWeight: FONT.weight.semibold }}>{pct}%</span> reviewed</> : 'Add notes to start'}
           </span>

@@ -6,11 +6,11 @@ import { DIFFICULTY, DIFF_COLOR } from '../lib/constants';
 import { toTitleCase } from '../lib/titleCase';
 import { adjustHighlights, markedTextToHtml } from '../lib/highlights';
 import { useHighlight } from '../lib/useHighlight';
-import { useTheme, SPACE, RADIUS, FONT, MOTION, elevation } from '../lib/theme';
+import { useTheme, SPACE, RADIUS, FONT, TYPE, MOTION, elevation } from '../lib/theme';
 import AutoFormatControl from './AutoFormatControl';
 import FormatOffer from './FormatOffer';
 import { useAutoFormat } from '../lib/useAutoFormat';
-import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconListBullet } from '../lib/icons';
+import { IconEdit, IconImages, IconUpload, IconX, IconCheck, IconListBullet, IconPlus, IconChevronDown } from '../lib/icons';
 import HLToolbar from './HLToolbar';
 import ImageDropOverlay from './ImageDropOverlay';
 import AIService from '../services/ai';
@@ -34,7 +34,7 @@ function F({ label, children }) {
   const { t } = useTheme();
   return (
     <div>
-      <div style={{fontSize:FONT.size.micro,color:t.text4,letterSpacing:.8,fontWeight:FONT.weight.semibold,textTransform:'uppercase'}}>{label}</div>
+      <div style={{fontSize:TYPE.sm,color:t.text2,fontWeight:FONT.weight.medium,lineHeight:1.4}}>{label}</div>
       {children}
     </div>
   );
@@ -80,7 +80,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
   const inp = {
     display:'block', width:'100%', marginTop:8, background:t.surface2,
     border:'1px solid transparent', borderRadius:RADIUS.md, color:t.text,
-    padding:'10px 12px', fontSize:FONT.size.md, outline:'none', boxSizing:'border-box',
+    padding:`${SPACE.sm}px ${SPACE.md}px`, minHeight:44, fontSize:TYPE.md, outline:'none', boxSizing:'border-box',
     fontFamily:'Inter,sans-serif'
   };
 
@@ -185,19 +185,29 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
     .mb-ae-btn:hover:not(:disabled) { filter: brightness(0.97); }
     body.medbook-dark .mb-ae-btn:hover:not(:disabled) { filter: brightness(1.15); }
     .mb-ae-btn:active:not(:disabled) { transform: scale(0.96); }
-    .mb-ae-drop { transition: border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}, box-shadow ${MOTION.fast} ${MOTION.ease}; }
-    .mb-ae-drop:hover { border-color: ${color}; box-shadow: 0 6px 20px -10px ${color}50; }
+    .mb-ae-drop { transition: border-color ${MOTION.fast} ${MOTION.ease}, background ${MOTION.fast} ${MOTION.ease}; }
+    @media (hover: hover) { .mb-ae-drop:hover { border-color: ${t.text3}; } }
     .mb-ae-chip { transition: filter ${MOTION.fast} ${MOTION.ease}; }
     .mb-ae-chip:hover { filter: brightness(0.96); }
     .mb-ae-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
     .mb-ae-thumb-x { transition: transform ${MOTION.fast} ${MOTION.ease}; }
     .mb-ae-thumb-x:hover { transform: scale(1.12); }
     /* The one "field becomes active" treatment shared by the title input
-       and the notes editor — a colour-matched border + soft glow ring on
-       focus, instead of a permanent hard grey line sitting there unused
-       95% of the time. */
+       and the notes editor: an accent border on focus. */
     .mb-ae-input { transition: border-color ${MOTION.fast} ${MOTION.ease}, box-shadow ${MOTION.fast} ${MOTION.ease}; }
-    .mb-ae-input:focus { border-color: ${color}; box-shadow: 0 0 0 3px ${color}1f; outline: none; }
+    .mb-ae-input:focus { border-color: ${t.accent}; box-shadow: inset 0 0 0 1px ${t.accent}; outline: none; }
+    .mb-ae-btn:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 2px; }
+    /* The notes tools sit in one strip; on a phone they share two full rows. */
+    .mb-ae-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px; }
+    .mb-ae-strip > button { min-height: 36px; justify-content: center; }
+    @media (max-width: 600px) {
+      .mb-ae-strip > button { flex: 1 0 40%; }
+      .mb-ae-diff { display: flex !important; gap: 0 !important; }
+      .mb-ae-diff > button { flex: 1 0 auto; padding: 0 8px !important; }
+      .mb-ae-save { flex: 1 0 100%; }
+      .mb-ae-foot > * { flex: 1 1 auto; }
+      .mb-ae-foot .mb-ae-btn { width: 100%; }
+    }
     /* contentEditable has no native placeholder attribute — :empty only
        matches when it truly has zero child nodes, which is exactly what
        dangerouslySetInnerHTML leaves it with for an empty note. */
@@ -212,26 +222,16 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
 
       <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:SPACE.xl}}>
         <span style={{width:8,height:8,borderRadius:RADIUS.circle,background:color,flexShrink:0}} />
-        <div style={{fontSize:FONT.size.xl,fontWeight:FONT.weight.bold,color:t.text}}>New Entry</div>
-        {hasDraft && <span style={{fontSize:FONT.size.xs,background:t.hlBtnBg,color:t.hlBtnText,
-          borderRadius:RADIUS.sm-1,padding:'2px 9px',fontWeight:FONT.weight.semibold,border:`1px solid ${t.hlBtnBorder}`}}>
+        <div style={{fontSize:TYPE.lg,fontWeight:FONT.weight.bold,color:t.text,lineHeight:1.3}}>New Entry</div>
+        {hasDraft && <span style={{fontSize:TYPE.sm,color:t.text3}}>
           Draft restored</span>}
       </div>
 
-      {/* One premium-feeling shell for the whole form — a colour-tinted
-          wash fading into the surface plus a colour-matched glow shadow
-          (the same language the Review Queue card and the Add Entry CTA
-          elsewhere in the app already use), instead of a flat bordered
-          rectangle. Inner fields are deliberately simpler (a recessed
-          surface2 fill, see .mb-ae-input) so this one shell reads as the
-          premium surface rather than every element piling on its own
-          gradient. */}
-      <div style={{background:`linear-gradient(180deg, ${color}10 0%, ${t.surface} 240px)`,
-        border:`1px solid ${t.border}`,borderRadius:RADIUS.xl2,
-        boxShadow:`0 24px 56px -30px ${color}40, ${elevation(t,'sm')}`,padding:SPACE.xl2}}>
-        <div style={{display:'flex',flexDirection:'column',gap:SPACE.xl}}>
+      {/* One solid panel for the whole form; the fields inside are recessed. */}
+      <div className="mb-ae-panel" style={{background:t.surface,border:`1px solid ${t.border}`,borderRadius:RADIUS.xl,padding:SPACE.xl2}}>
+        <div style={{display:'flex',flexDirection:'column',gap:SPACE.xl2}}>
 
-          <F label="TITLE *">
+          <F label="Title *">
             <input value={title} onChange={e=>setTitle(e.target.value)}
               onBlur={()=>setTitle(tt=>toTitleCase(tt))}
               onKeyDown={e=>{ if (e.key==='Enter') e.target.blur(); }}
@@ -240,7 +240,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
               style={inp} autoFocus disabled={saving} />
           </F>
 
-          <F label="SYSTEMS">
+          <F label="Systems">
             <div style={{marginTop:8}}>
               <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:8}}>
                 {systems.map(s => {
@@ -248,33 +248,32 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   const c = sys?.color||'#2563eb';
                   return (
                     <span key={s} className="mb-ae-chip" onClick={()=>!saving&&toggleSys(s)} style={{
-                      display:'flex',alignItems:'center',gap:5,fontSize:FONT.size.sm,fontWeight:FONT.weight.semibold,
-                      background:`${c}1f`,color:c,border:`1px solid ${c}55`,
-                      borderRadius:RADIUS.sm-1,padding:'3px 10px',cursor:saving?'default':'pointer'
-                    }}>{s}{!saving&&<IconX size={9} />}</span>
+                      display:'flex',alignItems:'center',gap:SPACE.sm,fontSize:TYPE.sm,fontWeight:FONT.weight.medium,minHeight:36,
+                      boxSizing:'border-box',background:t.surface2,color:t.text,
+                      borderRadius:RADIUS.pill,padding:`0 ${SPACE.md}px`,cursor:saving?'default':'pointer'
+                    }}><span aria-hidden style={{width:8,height:8,borderRadius:RADIUS.circle,background:c,flexShrink:0}} />{s}{!saving&&<IconX size={12} style={{color:t.text3}} />}</span>
                   );
                 })}
                 {!saving && <button className="mb-ae-btn" onClick={()=>setSysOpen(p=>!p)} style={{
-                  fontSize:FONT.size.sm,background:t.surface3,border:`1px solid ${t.border}`,
-                  borderRadius:RADIUS.sm-1,padding:'3px 12px',cursor:'pointer',
-                  color:t.text2,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif'
-                }}>{sysOpen?'▲ Close':'+ Add System'}</button>}
+                  display:'inline-flex',alignItems:'center',gap:6,fontSize:TYPE.sm,background:'transparent',border:`1px solid ${t.border}`,
+                  borderRadius:RADIUS.pill,minHeight:36,padding:`0 ${SPACE.md}px`,cursor:'pointer',
+                  color:t.text2,fontWeight:FONT.weight.medium,fontFamily:'Inter,sans-serif'
+                }}>{sysOpen?<><IconChevronDown size={14} style={{transform:'rotate(180deg)'}} /> Close</>:<><IconPlus size={14} /> Add System</>}</button>}
               </div>
               {sysOpen && !saving && (
                 <div style={{background:t.surface2,border:`1px solid ${t.border}`,borderRadius:RADIUS.md,
-                  padding:SPACE.md,display:'flex',flexWrap:'wrap',gap:6,
-                  boxShadow:elevation(t,'sm')}}>
+                  padding:SPACE.md,display:'flex',flexWrap:'wrap',gap:SPACE.sm}}>
                   {/* Every system visible at once (wrapped chips) — no
                       small inner scroll box to hunt through. */}
                   {(userSystems||[]).map(s => {
                     const sel = systems.includes(s.name); const c = s.color||'#2563eb';
                     return (
                       <button key={s.name} className="mb-ae-btn" onClick={()=>toggleSys(s.name)} style={{
-                        fontSize:FONT.size.sm,fontWeight:sel?FONT.weight.semibold:FONT.weight.regular,
-                        background:sel?`${c}1f`:t.surface,color:sel?c:t.text2,
-                        border:`1px solid ${sel?c+'66':t.border}`,
-                        borderRadius:RADIUS.sm-1,padding:'5px 12px',cursor:'pointer',fontFamily:'Inter,sans-serif'
-                      }}>{s.name}</button>
+                        display:'inline-flex',alignItems:'center',gap:SPACE.sm,fontSize:TYPE.sm,fontWeight:FONT.weight.medium,
+                        background:sel?t.navActiveBg:t.surface,color:sel?t.navActiveText:t.text2,
+                        border:`1px solid ${sel?t.navActiveBorder:t.border}`,minHeight:36,
+                        borderRadius:RADIUS.pill,padding:`0 ${SPACE.md}px`,cursor:'pointer',fontFamily:'Inter,sans-serif'
+                      }} aria-pressed={sel}><span aria-hidden style={{width:8,height:8,borderRadius:RADIUS.circle,background:c,flexShrink:0}} />{s.name}</button>
                     );
                   })}
                 </div>
@@ -282,14 +281,14 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="DIFFICULTY">
-<div className="mb-pill-track" role="group" aria-label="Difficulty" style={{display:'inline-flex',gap:4,marginTop:8,flexWrap:'wrap',padding:4,background:t.surface2,borderRadius:RADIUS.pill,maxWidth:'100%'}}>
-              <PillSlider style={{background:`${DIFF_COLOR[difficulty]}1f`,borderRadius:RADIUS.pill,boxShadow:`0 2px 10px -4px ${DIFF_COLOR[difficulty]}60`}} />
+          <F label="Difficulty">
+            <div className="mb-pill-track mb-ae-diff" role="group" aria-label="Difficulty" style={{display:'inline-flex',gap:4,marginTop:8,flexWrap:'wrap',padding:4,background:t.surface2,borderRadius:RADIUS.pill,maxWidth:'100%'}}>
+              <PillSlider style={{background:`${DIFF_COLOR[difficulty]}1f`,borderRadius:RADIUS.pill}} />
               {DIFFICULTY.map(d => (
                 <button key={d} type="button" aria-pressed={difficulty===d} className="mb-ae-btn" onClick={()=>!saving&&setDiff(d)} style={{
-                  padding:'7px 16px',borderRadius:RADIUS.pill,
+                  padding:`0 ${SPACE.lg}px`,minHeight:36,borderRadius:RADIUS.pill,
                   border:'none',
-                  cursor:saving?'default':'pointer',fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,
+                  cursor:saving?'default':'pointer',fontSize:TYPE.sm,fontWeight:FONT.weight.medium,
                   background:'transparent',
                   color:difficulty===d?DIFF_COLOR[d]:t.text3,fontFamily:'Inter,sans-serif'
                 }}>{d}</button>
@@ -297,20 +296,20 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="REVIEW NOTES">
-            <div style={{display:'flex',alignItems:'center',gap:8,marginTop:8,marginBottom:6,flexWrap:'wrap'}}>
+          <F label="Review notes">
+            <div className="mb-ae-strip" style={{marginTop:SPACE.sm,background:t.surface2,borderRadius:RADIUS.lg}}>
               <button
                 className="mb-ae-btn"
                 onMouseDown={e=>e.preventDefault()}
                 onTouchStart={e=>e.preventDefault()}
                 onClick={()=>setHlMode(p=>!p)}
                 style={{
-                  fontSize:FONT.size.xs,background:hlMode?t.hlBtnBg:t.surface2,
+                  fontSize:TYPE.sm,background:hlMode?t.hlBtnBg:'transparent',
                   border:'none',
-                  borderRadius:RADIUS.pill,padding:'5px 11px',cursor:'pointer',
-                  color:hlMode?t.hlBtnText:t.text3,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
+                  borderRadius:RADIUS.pill,padding:`0 ${SPACE.md}px`,cursor:'pointer',
+                  color:hlMode?t.hlBtnText:t.text2,fontWeight:FONT.weight.medium,fontFamily:'Inter,sans-serif',
                   display:'flex',alignItems:'center',gap:5
-                }}><IconEdit size={11} /> {hlMode?'Highlighting on':'Highlight'}</button>
+                }}><IconEdit size={14} /> {hlMode?'Highlighting on':'Highlight'}</button>
               <button
                 className="mb-ae-btn"
                 onMouseDown={e=>e.preventDefault()}
@@ -318,11 +317,11 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 onClick={()=>{ const next = hl.toggleBullets(); if (next != null) setNotes(next); }}
                 title="Turn the current line (or selected lines) into bullet points"
                 style={{
-                  fontSize:FONT.size.xs,background:t.surface2,border:'none',
-                  borderRadius:RADIUS.pill,padding:'5px 11px',cursor:'pointer',
-                  color:t.text3,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
-                  display:'flex',alignItems:'center',gap:5
-                }}><IconListBullet size={11} /> Bullets</button>
+                  fontSize:TYPE.sm,background:'transparent',border:'none',
+                  borderRadius:RADIUS.pill,padding:`0 ${SPACE.md}px`,cursor:'pointer',
+                  color:t.text2,fontWeight:FONT.weight.medium,fontFamily:'Inter,sans-serif',
+                  display:'flex',alignItems:'center',gap:6
+                }}><IconListBullet size={14} /> Bullets</button>
               <button
                 className="mb-ae-btn"
                 onMouseDown={e=>e.preventDefault()}
@@ -330,15 +329,16 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 onClick={()=>setPP(p=>!p)}
                 title="While on, pasted text is inserted exactly as copied — no auto bold/italic/bullets — so you can format it yourself"
                 style={{
-                  fontSize:FONT.size.xs,background:plainPaste?t.hlBtnBg:t.surface2,
+                  fontSize:TYPE.sm,background:plainPaste?t.hlBtnBg:'transparent',
                   border:'none',
-                  borderRadius:RADIUS.pill,padding:'5px 11px',cursor:'pointer',
-                  color:plainPaste?t.hlBtnText:t.text3,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
+                  borderRadius:RADIUS.pill,padding:`0 ${SPACE.md}px`,cursor:'pointer',
+                  color:plainPaste?t.hlBtnText:t.text2,fontWeight:FONT.weight.medium,fontFamily:'Inter,sans-serif',
                   display:'flex',alignItems:'center',gap:5
                 }}>{plainPaste?'Plain paste on':'Plain Paste'}</button>
-              <AutoFormatControl fmt={fmt} className="mb-ae-btn" disabled={saving} />
+              <AutoFormatControl fmt={fmt} className="mb-ae-btn" disabled={saving}
+                pillStyle={{fontSize:TYPE.sm,background:'transparent',color:t.text2,fontWeight:FONT.weight.medium,padding:`0 ${SPACE.md}px`,gap:6}} />
               {hl.highlights.length>0 && (
-                <span style={{fontSize:FONT.size.xs,color:t.text4}}>
+                <span style={{fontSize:TYPE.sm,color:t.text3,padding:`0 ${SPACE.sm}px`}}>
                   {hl.highlights.length} highlight{hl.highlights.length!==1?'s':''}
                 </span>
               )}
@@ -396,7 +396,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 data-placeholder="Key concepts, mnemonics, clinical pearls…"
                 style={{
                   ...inp, minHeight:200, lineHeight:'1.7', marginTop:0,
-                  fontSize:FONT.size.lg, whiteSpace:'pre-wrap', overflowWrap:'break-word',
+                  fontSize:TYPE.md, whiteSpace:'pre-wrap', overflowWrap:'break-word',
                   fontWeight:400, letterSpacing:'normal',
                   WebkitTextSizeAdjust:'100%', textSizeAdjust:'100%',
                   borderRadius:RADIUS.xl,
@@ -407,21 +407,21 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             </div>
           </F>
 
-          <F label="SCREENSHOTS / IMAGES">
+          <F label="Screenshots / images">
             <div style={{display:'flex',gap:10,marginTop:8,flexWrap:'wrap'}}>
               <div className="mb-ae-drop" data-image-drop
                 onClick={()=>!saving&&fileRef.current?.click()}
-                style={{flex:1,minWidth:120,border:`2px dashed ${drop.dragging?color:t.borderStrong}`,
-                  borderRadius:RADIUS.xl,padding:'20px 14px',textAlign:'center',
-                  cursor:saving?'default':'pointer',background:drop.dragging?`${color}12`:t.surface2}}>
+                style={{flex:1,minWidth:120,border:`1px dashed ${drop.dragging?t.accent:t.borderStrong}`,
+                  borderRadius:RADIUS.md,padding:SPACE.lg,textAlign:'center',
+                  cursor:saving?'default':'pointer',background:drop.dragging?t.navActiveBg:'transparent'}}>
                 <IconImages size={20} style={{color:t.text3,marginBottom:6}} />
-                <div style={{fontSize:FONT.size.sm,color:t.text3}}>Drag & Drop or Paste</div>
+                <div style={{fontSize:TYPE.sm,color:t.text2}}>Drag & Drop or Paste</div>
               </div>
               <div className="mb-ae-drop" onClick={()=>!saving&&galRef.current?.click()}
-                style={{flex:1,minWidth:120,border:`2px dashed ${t.borderStrong}`,borderRadius:RADIUS.xl,
-                  padding:'20px 14px',textAlign:'center',cursor:saving?'default':'pointer',background:t.surface2}}>
+                style={{flex:1,minWidth:120,border:`1px dashed ${t.borderStrong}`,borderRadius:RADIUS.md,
+                  padding:SPACE.lg,textAlign:'center',cursor:saving?'default':'pointer',background:'transparent'}}>
                 <IconUpload size={20} style={{color:t.text3,marginBottom:6}} />
-                <div style={{fontSize:FONT.size.sm,color:t.text3}}>From Gallery</div>
+                <div style={{fontSize:TYPE.sm,color:t.text2}}>From Gallery</div>
               </div>
             </div>
             <input ref={fileRef} type="file" accept="image/*" multiple style={{display:'none'}}
@@ -429,7 +429,7 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
             <input ref={galRef} type="file" accept="image/*" multiple style={{display:'none'}}
               onChange={e=>loadFiles(e.target.files)} />
             {drop.notice && (
-              <div role="status" style={{fontSize:FONT.size.sm,color:t.text3,marginTop:8}}>{drop.notice}</div>
+              <div role="status" style={{fontSize:TYPE.sm,color:t.text3,marginTop:8}}>{drop.notice}</div>
             )}
             {images.length > 0 && (
               <div style={{display:'flex',flexWrap:'wrap',gap:10,marginTop:12}}>
@@ -447,26 +447,25 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                 ))}
               </div>
             )}
-            <div style={{fontSize:FONT.size.xs,color:t.text4,marginTop:8}}>
+            <div style={{fontSize:TYPE.xs,color:t.text3,marginTop:SPACE.sm,lineHeight:1.5}}>
               Text, highlights and images are kept as a draft until you save.
             </div>
           </F>
 
           {err && (
             <div style={{background:t.dangerBg,border:`1px solid ${t.dangerBorder}`,
-              borderRadius:RADIUS.md,padding:'12px 16px',fontSize:FONT.size.base,color:t.danger}}>
+              borderRadius:RADIUS.md,padding:`${SPACE.md}px ${SPACE.lg}px`,fontSize:TYPE.sm,lineHeight:1.5,color:t.danger}}>
               <strong>Error:</strong> {err}
-              <div style={{marginTop:6,fontSize:FONT.size.sm,color:t.danger}}>Your draft, including images, is kept. Tap Save to try again.</div>
+              <div style={{marginTop:SPACE.xs,color:t.danger}}>Your draft, including images, is kept. Tap Save to try again.</div>
             </div>
           )}
 
-          <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-            <button className="mb-ae-btn" onClick={()=>save(false)} disabled={saving} style={{
-              background:saving?'#93c5fd':color, color:'#fff', border:'none',
-              borderRadius:RADIUS.md, padding:'12px 28px', fontSize:FONT.size.md, fontWeight:FONT.weight.semibold,
+          <div className="mb-ae-foot" style={{display:'flex',gap:SPACE.sm,alignItems:'center',flexWrap:'wrap'}}>
+            <button className="mb-ae-btn mb-ae-save" onClick={()=>save(false)} disabled={saving} style={{
+              background:t.accent, opacity:saving?.6:1, color:'#fff', border:'none',
+              borderRadius:RADIUS.md, padding:`0 ${SPACE.xl2}px`, minHeight:44, fontSize:TYPE.sm, fontWeight:FONT.weight.semibold,
               cursor:saving?'not-allowed':'pointer', fontFamily:'Inter,sans-serif',
-              minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:8,
-              boxShadow:saving?'none':`0 4px 14px -2px ${color}55`
+              minWidth:180, display:'flex', alignItems:'center', justifyContent:'center', gap:SPACE.sm
             }}>
               {saving ? <>
                 <span style={{display:'inline-block',width:14,height:14,
@@ -489,8 +488,8 @@ export default function AddEntry({ activeSystem, color, userId, onSaved, onCance
                   && !window.confirm('Discard this draft? Its text and images will be deleted.')) return;
                 clearDraft(activeSystem); clearDraftImages(activeSystem); onCancel();
               }} style={{
-                background:t.surface3,color:t.text3,border:`1px solid ${t.border}`,
-                borderRadius:RADIUS.md,padding:'12px 20px',fontSize:FONT.size.md,
+                background:'transparent',color:t.text3,border:'none',minHeight:44,
+                borderRadius:RADIUS.md,padding:`0 ${SPACE.lg}px`,fontSize:TYPE.sm,fontWeight:FONT.weight.medium,
                 cursor:'pointer',fontFamily:'Inter,sans-serif'}}>Cancel</button>
             )}
           </div>
