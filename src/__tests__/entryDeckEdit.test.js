@@ -182,3 +182,58 @@ test('a card edited in My Cards changes in its entry too, so it still counts as 
   await click(/^Add all \(1\)$/);
   expect(mockDb.flashcards).toHaveLength(2);
 });
+
+test('deleting a card asks, then deletes it from the entry and the deck, with its copies, and nothing else', async () => {
+  const row = (id, extra) => ({ id, user_id: 'u1', system: 'Renal', source_entry_id: null, question: Q, answer: A, ...extra });
+  mockDb.entries.push({ ...mockCopy(mockDb.entries[0]), id: 'copy', system: 'Cardiology' });
+  mockDb.flashcards.push(row('fromCopy', { source_entry_id: 'copy', system: 'Cardiology' }), row('unlinked'),
+    row('otherSystem', { system: 'GI' }), row('older', { source_entry_id: 'e1', question: 'Older?', answer: 'Older' }),
+    row('card2', { source_entry_id: 'e1', question: 'Fastest potassium shift?', answer: 'Insulin with glucose' }), row('someoneElse', { user_id: 'u2' }));
+  await open();
+  const before = mockCopy(mockDb);
+  await click(/^Delete card 1$/);
+  expect(panel().textContent).toContain('deleted from your deck too');
+  await click(/^Keep card$/);
+  expect(mockDb).toEqual(before);
+  await click(/^Delete card 1$/); await click(/^Delete card$/);
+  expect(mockDb.flashcards.map(r => r.id)).toEqual(['otherSystem', 'older', 'card2', 'someoneElse']);
+  for (const e of mockDb.entries) expect(e.ai_sections.flashcards.map(c => c.front)).toEqual(['Fastest potassium shift?']);
+  expect(mockDb.entries[0].ai_sections.keyPoints).toBeTruthy();
+  expect(panel().textContent).toContain('All in my deck');
+  await click(/^Delete card 1$/); await click(/^Delete card$/);
+  expect(mockDb.flashcards.map(r => r.id)).toEqual(['otherSystem', 'older', 'someoneElse']);
+  await open();
+  expect(button(/^Generate$/)).toBeTruthy();
+});
+
+test('deleting: a card not in the deck leaves the deck alone; its older wording goes; a question you wrote stays', async () => {
+  await open();
+  await click(/^Delete card 2$/);
+  expect(panel().textContent).not.toContain('from your deck too');
+  await click(/^Delete card$/);
+  expect(inDeck()).toEqual([[Q, A]]);
+  mockDb.flashcards[0].answer = 'Calcium gluconate, IV';
+  mockDb.flashcards.push({ id: 'mine', user_id: 'u1', system: 'Renal', source_entry_id: null, question: Q, answer: 'My own answer' });
+  await open();
+  await click(/^Delete card 1$/); await click(/^Delete card$/);
+  expect(mockDb.flashcards.map(r => r.id)).toEqual(['mine']);
+});
+
+test('a delete that fails says so, and can be tried again', async () => {
+  await open();
+  const before = mockCopy(mockDb);
+  mockFail = 'select flashcards';
+  await click(/^Delete card 1$/);
+  expect(panel().textContent).toContain("Couldn't check your deck");
+  mockFail = 'delete flashcards';
+  await click(/^Delete card 1$/); await click(/^Delete card$/);
+  expect(panel().textContent).toContain("Couldn't delete the card");
+  expect(mockDb).toEqual(before);
+  mockFail = 'update entries';
+  await click(/^Delete card 1$/); await click(/^Delete card$/);
+  expect(mockDb.entries).toEqual(before.entries);
+  expect(mockDb.flashcards).toEqual([]);
+  mockFail = null;
+  await click(/^Delete card 1$/); await click(/^Delete card$/);
+  expect(mockDb.entries[0].ai_sections.flashcards).toHaveLength(1);
+});

@@ -17,7 +17,7 @@ import { useAutoFormat } from '../lib/useAutoFormat';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
-import { fetchDeckRows, fetchGeneratedRows, matchDeck, removeDeckCards, updateDeckCard } from '../lib/entryDeck';
+import { fetchDeckRows, fetchGeneratedRows, fetchRowsOfCard, matchDeck, removeDeckCards, updateDeckCard } from '../lib/entryDeck';
 import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
 import { useContentHash } from '../lib/contentHash';
@@ -394,7 +394,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // Save-confirmation feedback (batch 6) — purely additive UI state, doesn't
   // change what's persisted or when. See useFlash() above.
   const [savedFlash,    fireSavedFlash]    = useFlash();
-  const [aiSavedFlash,  fireAiSavedFlash]  = useFlash();
   const [reviewedFlash, fireReviewedFlash] = useFlash(1400);
 
   // ---- AI (Sprint 2) --------------------------------------------------------
@@ -403,7 +402,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const [ai, setAi]           = useState(() => normalizeSections(entry.ai_sections));
   const [aiBusy, setAiBusy]   = useState(false);
   const [aiErr, setAiErr]     = useState('');
-  const [aiDirty, setAiDirty] = useState(false);
   const [aiNote, setAiNote]   = useState('');
   const [replacing, setReplacing] = useState(null); // { ids, edited }: waiting for a yes to Re-generate
   const [arrived, setArrived] = useState(0);     // generations finished on this screen
@@ -417,7 +415,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   // under entries.ai_sections.keyPoints — no migration, no new column.
   // Both `ai` and `kp` are read from the SAME entry.ai_sections object at
   // mount; whichever one writes next must spread the OTHER's current value
-  // back in (see runAnalyze/saveAiEdits/runKeyPoints below), or a save from
+  // back in (see runAnalyze/saveCard/runKeyPoints below), or a save from
   // one pipeline would silently erase whatever the other already stored.
   const [kp, setKp]       = useState(() => entry.ai_sections?.keyPoints || null);
   const [kpBusy, setKpBusy] = useState(false);
@@ -434,7 +432,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     seenAiSections.current = s;
     if (!s || typeof s !== 'object') return;
     if (s.keyPoints && !kpInFlight.current) setKp(s.keyPoints);
-    if (!aiDirty && !analyzeInFlight.current && Array.isArray(s.flashcards)) {
+    if (!analyzeInFlight.current && Array.isArray(s.flashcards)) {
       setAi(normalizeSections(s));
       refreshDeck(s.flashcards);
     }
@@ -728,7 +726,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       // Only flashcards come back now; the old analysis lists stay as saved.
       setAi(prev => ({ ...prev, ...sections }));
       setArrived(n => n + 1);
-      setAiDirty(false);
       result = { made, added: 0 };
       if (opts.replaceIds?.length) {
         try {
@@ -769,23 +766,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     const edited = (ai.flashcards || []).some(c => c.edited);
     if (ids.length || edited) setReplacing({ ids, edited });
     else runAnalyze();
-  };
-
-  const saveAiEdits = async () => {
-    setAiErr(''); setAiBusy(true);
-    try {
-      // Never `notes`; keyPoints kept as currently saved.
-      await writeAiSections(current => {
-        const next = { ...current, ...ai };
-        if (current.keyPoints !== undefined) next.keyPoints = current.keyPoints;
-        return next;
-      }, {}, ANALYSIS_KEYS);
-    } catch (e) {
-      setAiErr(`Couldn't save: ${e.message}`); setAiBusy(false); return;
-    }
-    setAiDirty(false);
-    setAiBusy(false);
-    fireAiSavedFlash();
   };
 
   // Adds the given suggestions to the permanent deck, except any the deck
@@ -835,11 +815,34 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
       const list = ai.flashcards.map((c, j) => (j === i ? { ...next, edited: true } : c));
       await writeAiSections(current => ({ ...current, flashcards: list }), {}, ['flashcards']);
       setAi(prev => ({ ...prev, flashcards: list }));
-      setAiDirty(false);
       return true;
     } catch (e) {
       setAiErr(`Couldn't save the card: ${e.message}`);
       return false;
+    } finally { setAiBusy(false); }
+  };
+
+  // Deleting a card deletes it from the deck too. The bin first looks up
+  // which deck cards go with it (null = couldn't check), then asks.
+  const findDeckCopies = async (i) => {
+    setAiErr('');
+    try {
+      return (await fetchRowsOfCard({ userId, entry, cards: ai.flashcards, i })).map(r => r.id);
+    } catch (e) { setAiErr(`Couldn't check your deck: ${e.message}`); return null; }
+  };
+  const deleteCard = async (card, ids) => {
+    if (analyzeInFlight.current) return;
+    setAiErr(''); setAiBusy(true);
+    try {
+      if (ids.length) {
+        await removeDeckCards({ userId, ids });
+        setDeckRows(prev => prev.filter(r => !ids.includes(r.id)));
+      }
+      const list = ai.flashcards.filter(c => c !== card);
+      await writeAiSections(current => ({ ...current, flashcards: list }), {}, ['flashcards']);
+      setAi(prev => ({ ...prev, flashcards: list }));
+    } catch (e) {
+      setAiErr(`Couldn't delete the card: ${e.message}`);
     } finally { setAiBusy(false); }
   };
 
@@ -1746,7 +1749,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
           protects "the flashcard generation pipeline", and the Groq call
           generating these suggestions (and the six-field schema it returns)
           is exactly that pipeline, so it is completely unchanged here: same
-          runAnalyze/saveAiEdits/addCardToDeck/addAllCardsToDeck functions,
+          runAnalyze/saveCard/addToDeck functions,
           same entries.ai_sections.flashcards field, same "flashcards" table
           writes for "Add to my deck" — only the surrounding presentation
           (this card's own header/labels, and no longer showing the other
@@ -1776,15 +1779,6 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
                   transition:`transform ${MOTION.fast} ${MOTION.ease}`}} />
               )}
             </button>
-            {aiSavedFlash && <SavedChip t={t} />}
-            {aiDirty && (
-              <button className="mb-detailbtn" onClick={saveAiEdits} disabled={aiBusy} style={{
-                fontSize:TYPE.sm,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
-                background:t.okBg,border:`1px solid ${t.okBorder}`,color:t.ok,
-                borderRadius:RADIUS.md,padding:'0 16px',height:38,boxSizing:'border-box',cursor:aiBusy?'default':'pointer'}}>
-                Save changes
-              </button>
-            )}
             <button className="mb-detailbtn" onClick={startGenerate} disabled={aiBusy || !!replacing} style={{
               fontSize:TYPE.sm,fontWeight:FONT.weight.semibold,fontFamily:'Inter,sans-serif',
               background:aiBusy?t.surface3:t.navActiveBg,
@@ -1847,9 +1841,10 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             {hasFlashcards ? (
               <FlashcardSection
                 cards={Array.isArray(ai?.flashcards) ? ai.flashcards : []}
-                onChange={list => { setAi(prev => ({ ...prev, flashcards: list })); setAiDirty(true); }}
                 deck={deckMatch(ai.flashcards, deckRows)}
                 onSaveCard={saveCard}
+                onAskDelete={findDeckCopies}
+                onDeleteCard={deleteCard}
                 onAddToDeck={addToDeck}
                 onReplaceInDeck={replaceInDeck}
                 busy={aiBusy || !!replacing}
