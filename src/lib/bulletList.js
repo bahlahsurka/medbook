@@ -541,6 +541,13 @@ function collectLines(node, depth, lines) {
       continue;
     }
 
+    // An empty box (a page's invisible pop-up anchor in front of a linked
+    // term) shows nothing, so it must not cut the sentence it sits in.
+    if (tag !== 'br' && tag !== 'hr' && !child.textContent.trim() && !child.querySelector('br,hr')) {
+      run += child.textContent;
+      continue;
+    }
+
     const hadText = endRun();
     if (tag === 'br') {
       if (!hadText) pushParagraphBreak(lines); // two in a row = a blank line
@@ -568,6 +575,40 @@ function collectLines(node, depth, lines) {
     }
   }
   endRun();
+}
+
+// --- Sentences cut by stray line breaks ------------------------------------
+// Some apps copy a line break in front of every linked term, so a sentence
+// arrives as "...anti-inflammatory drug (\nNSAID), such as\nindomethacin".
+// A line can't end on an open bracket or a word like "of", so that proves the
+// block is a broken sentence; only then are its other unfinished lines joined
+// too. Blank lines, bullets, numbered items and headings are never touched,
+// and neither is a plain list of short lines.
+const bare = (l) => l.replace(/\*\*|\{\{[^}]*\}\}/g, '').trim();
+const OWN_LINE = /^\s*(?:\{\{(?:xl|lg|sm)\}\}|#{1,6} |[-*•–] |\d+[.)] )/;
+const CUT_OFF = /(?:[([]|\S\s+(?:a|an|the|of|as|or|and|with|without|to|in|on|by|for|from|after|before|between|than|is|are|was|were|has|have|that|which|who|such|can|may|should|be))$/;
+const SENTENCE_END = /[.!?:;]["'”’)\]]*$/;
+
+export function joinBrokenSentences(text) {
+  const lines = text.split('\n');
+  const canJoin = (i) => !!bare(lines[i - 1]) && !!bare(lines[i]) && !OWN_LINE.test(lines[i - 1]) && !OWN_LINE.test(lines[i]);
+  const cutAt = (i) => canJoin(i) && (CUT_OFF.test(bare(lines[i - 1])) || /^[),.;\]]/.test(bare(lines[i])));
+  const out = [lines[0]];
+  let broken = false; // does the block around line i hold a proven cut?
+  for (let i = 1; i < lines.length; i++) {
+    if (i === 1 || !bare(lines[i - 1])) {
+      broken = false;
+      for (let j = i; j < lines.length && bare(lines[j]); j++) if (cutAt(j)) { broken = true; break; }
+    }
+    const prev = bare(lines[i - 1]);
+    const join = cutAt(i) || (broken && canJoin(i) && !SENTENCE_END.test(prev) && prev.split(/\s+/).length >= 5);
+    if (!join) { out.push(lines[i]); continue; }
+    const before = out[out.length - 1].trimEnd();
+    const after = lines[i].trimStart();
+    const gap = /[([]$/.test(bare(before)) || /^[),.;\]]/.test(bare(after)) ? '' : ' ';
+    out[out.length - 1] = before + gap + after;
+  }
+  return out.join('\n');
 }
 
 // --- Plain-text markdown fallback ----------------------------------------
@@ -663,11 +704,19 @@ export function handleRichPaste(e, textColor) {
       if (plain && document.execCommand) document.execCommand('insertText', false, plain);
       return;
     }
-    block = lines.join('\n');
+    block = joinBrokenSentences(lines.join('\n'));
   } else {
     const plain = e.clipboardData && e.clipboardData.getData('text/plain');
-    if (!plain || !looksLikeMarkdown(plain)) return;
-    block = markdownPlainTextToMarked(plain);
+    if (!plain) return;
+    const text = plain.replace(/\r\n?/g, '\n');
+    const joined = joinBrokenSentences(text);
+    if (!looksLikeMarkdown(plain)) {
+      if (joined === text) return; // ordinary text: the browser's own paste is right
+      e.preventDefault();
+      document.execCommand && document.execCommand('insertText', false, joined);
+      return;
+    }
+    block = markdownPlainTextToMarked(joined);
   }
 
   const root = e.currentTarget;
