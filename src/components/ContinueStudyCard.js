@@ -6,7 +6,7 @@
 // Continue button. Dismiss forgets that saved place.
 
 import { useState } from 'react';
-import { SPACE, RADIUS, FONT, MOTION } from '../lib/theme';
+import { SPACE, RADIUS, FONT, TYPE, MOTION } from '../lib/theme';
 import { IconPlay } from '../lib/icons';
 import { timeAgo } from '../lib/timeAgo';
 import { loadResumableStudy, dismissResumableStudy } from '../lib/importedDecks/studySessionStore';
@@ -19,8 +19,8 @@ export default function ContinueStudyCard({ t, userId, onContinue }) {
 
   return (
     <section aria-label="Unfinished study session" className="mb-continue"
-      style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.lg,
-        padding: '16px 20px', marginBottom: SPACE.xl, fontFamily: 'Inter,sans-serif' }}>
+      style={{ background: t.surface, border: `1px solid ${t.border}`, borderRadius: RADIUS.xl,
+        padding: SPACE.lg, marginBottom: SPACE.xl2, fontFamily: 'Inter,sans-serif' }}>
       <style>{`
         .mb-continue-row { display:flex; align-items:center; gap:${SPACE.lg}px; flex-wrap:wrap; }
         .mb-continue-btn { transition: filter ${MOTION.fast} ${MOTION.ease}, background-color ${MOTION.fast} ${MOTION.ease}; }
@@ -29,26 +29,26 @@ export default function ContinueStudyCard({ t, userId, onContinue }) {
       `}</style>
       <div className="mb-continue-row">
         <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-          <div style={{ fontSize: FONT.size.sm, color: t.text3 }}>Unfinished session</div>
-          <div style={{ fontSize: FONT.size.md, fontWeight: FONT.weight.semibold, color: t.text, marginTop: 2,
+          <div style={{ fontSize: TYPE.sm, color: t.text3 }}>Unfinished session</div>
+          <div style={{ fontSize: TYPE.md, fontWeight: FONT.weight.semibold, color: t.text, marginTop: 2,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session.name}</div>
-          <div style={{ fontSize: FONT.size.base, color: t.text3, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ fontSize: TYPE.sm, color: t.text3, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
             Card {session.idx + 1} of {session.total}{when ? ` · ${when}` : ''}
           </div>
-          <div aria-hidden="true" style={{ height: 4, borderRadius: 2, background: t.surface3, overflow: 'hidden', marginTop: 10, maxWidth: 320 }}>
+          <div aria-hidden="true" style={{ height: 4, borderRadius: 2, background: t.surface3, overflow: 'hidden', marginTop: SPACE.sm, maxWidth: 320 }}>
             <div style={{ width: `${pct}%`, height: '100%', background: t.accent, borderRadius: 2 }} />
           </div>
         </div>
         <div style={{ display: 'flex', gap: SPACE.sm, marginLeft: 'auto' }}>
           <button type="button" className="mb-continue-btn mb-continue-quiet"
             onClick={() => { dismissResumableStudy(userId); setSession(null); }}
-            style={{ minHeight: 40, padding: '0 14px', borderRadius: RADIUS.md, border: `1px solid ${t.border}`, background: 'transparent',
-              color: t.text3, fontSize: FONT.size.base, fontWeight: FONT.weight.medium, cursor: 'pointer', fontFamily: 'inherit' }}>
+            style={{ minHeight: 40, padding: `0 ${SPACE.lg}px`, borderRadius: RADIUS.md, border: 'none', background: 'transparent',
+              color: t.text3, fontSize: TYPE.sm, fontWeight: FONT.weight.medium, cursor: 'pointer', fontFamily: 'inherit' }}>
             Dismiss
           </button>
           <button type="button" className="mb-continue-btn" onClick={() => onContinue(session.pointer, session.name)}
-            style={{ minHeight: 40, padding: '0 16px 0 14px', borderRadius: RADIUS.md, border: 'none', background: t.accent,
-              color: '#fff', fontSize: FONT.size.base, fontWeight: FONT.weight.semibold, cursor: 'pointer', fontFamily: 'inherit',
+            style={{ minHeight: 40, padding: `0 ${SPACE.lg}px`, borderRadius: RADIUS.md, border: `1px solid ${t.navActiveBorder}`, background: t.navActiveBg,
+              color: t.navActiveText, fontSize: TYPE.sm, fontWeight: FONT.weight.semibold, cursor: 'pointer', fontFamily: 'inherit',
               display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <IconPlay size={13} /> Continue
           </button>
