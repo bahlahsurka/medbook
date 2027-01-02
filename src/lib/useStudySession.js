@@ -13,6 +13,7 @@
 // A piece stays on the device until the server confirms it, and carries its
 // own id, so being offline loses nothing and a resend can't count twice.
 import { useEffect, useRef } from 'react';
+import { newId } from './newId';
 
 // Raw `fetch`, not the supabase-js client, so it can pass `keepalive: true`:
 // the request then survives the page being closed.
@@ -39,15 +40,11 @@ function save(userId, state) {
   try { localStorage.setItem(keyOf(userId), JSON.stringify(state)); delete memory[userId]; } catch { /* memory copy */ }
 }
 
-// The row's id has to be a real uuid; very old browsers lack randomUUID.
-const uuid = () => window.crypto?.randomUUID?.()
-  || 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
-
 // Rounded once, here, never per piece: short pieces would round to zero.
 function toRow(state, minSeconds, context) {
   const seconds = Math.round(state.ms / 1000);
   if (seconds < minSeconds) return state;
-  const row = { id: uuid(), started_at: new Date(state.endedAt - seconds * 1000).toISOString(), duration_seconds: seconds, context };
+  const row = { id: newId(), started_at: new Date(state.endedAt - seconds * 1000).toISOString(), duration_seconds: seconds, context };
   return { ms: 0, endedAt: state.endedAt, rows: [...state.rows, row] };
 }
 
