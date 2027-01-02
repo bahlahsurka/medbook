@@ -34,7 +34,7 @@ psql -qX bk_plain -c 'delete from entries where title = '"'Note 7'"
 PGDATABASE=bk_plain $db compare "$tmp/before" "$tmp/after" && fail 'missing notes were not noticed'
 # The read-only login, exactly as the SQL file makes it.
 sed 's/:= .PUT-A-LONG-PASSWORD-HERE./:= '"'0123456789012345678901234567890'"'/' SUPABASE_BACKUP_USER.sql | psql -qX -v ON_ERROR_STOP=1 bk_source
-PGUSER=backup_reader $db dump "$tmp/b.gpg"
-psql -qX bk_source -U backup_reader -c 'set default_transaction_read_only = off; delete from entries' 2>/dev/null && fail 'the backup login can delete'
+PGPASSWORD=0123456789012345678901234567890 PGUSER=backup_reader $db dump "$tmp/b.gpg"
+PGPASSWORD=0123456789012345678901234567890 psql -qX bk_source -U backup_reader -c 'set default_transaction_read_only = off; delete from entries' 2>/dev/null && fail 'the backup login can delete'
 psql -qX bk_source -c 'drop owned by backup_reader; drop role backup_reader'
 echo "Backup and restore: all checks passed."
