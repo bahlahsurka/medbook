@@ -10,7 +10,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTheme, fs, TYPE, RADIUS } from '../../lib/theme';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
-import * as api from '../../lib/importedDecks/api';
 import * as favoritesApi from '../../lib/importedDecks/favorites';
 import { FLAG_COLORS } from '../../lib/importedDecks/flags';
 import { IconStar, IconPlay, IconSearch } from '../../lib/icons';
