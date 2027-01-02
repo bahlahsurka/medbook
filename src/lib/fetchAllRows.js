@@ -14,12 +14,15 @@ export const PAGE_SIZE = 1000;
 export async function fetchAllRows(buildQuery) {
   let all = [];
   let from = 0;
-  for (;;) {
-    const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1);
-    if (error) return { data: null, error };
-    if (data) all = all.concat(data);
-    if (!data || data.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
+  // Two pages one by one, then four at a time.
+  for (let round = 0; ; round++) {
+    const starts = Array.from({ length: round < 2 ? 1 : 4 }, (_, i) => from + i * PAGE_SIZE);
+    const pages = await Promise.all(starts.map(at => buildQuery(at, at + PAGE_SIZE - 1)));
+    for (const { data, error } of pages) {
+      if (error) return { data: null, error };
+      if (data) all = all.concat(data);
+      if (!data || data.length < PAGE_SIZE) return { data: all, error: null };
+    }
+    from += starts.length * PAGE_SIZE;
   }
-  return { data: all, error: null };
 }

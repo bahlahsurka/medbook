@@ -47,8 +47,8 @@ test('a result exactly as large as the server page cap is NOT silently truncated
   // request cap worth.
   expect(data.length).toBe(totalRows);
   expect(data[data.length - 1]).toEqual({ id: totalRows - 1 });
-  // 2500 rows at 1000/page takes 3 requests (1000 + 1000 + 500).
-  expect(calls).toBe(3);
+  // One page, one more, then four together (fetchAllRows.test.js).
+  expect(calls).toBe(6);
 });
 
 test('an error on any page is surfaced immediately, not masked by partial data', async () => {

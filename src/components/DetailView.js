@@ -17,7 +17,7 @@ import { useAutoFormat } from '../lib/useAutoFormat';
 import HLPopover from './HLPopover';
 import ZoomableImage from './ZoomableImage';
 import { FlashcardSection } from './AISections';
-import { fetchDeckRows, fetchGeneratedRows, fetchRowsOfCard, matchDeck, removeDeckCards, updateDeckCard } from '../lib/entryDeck';
+import { createDeckReader, fetchGeneratedRows, fetchRowsOfCard, matchDeck, removeDeckCards, updateDeckCard } from '../lib/entryDeck';
 import KeyPointsPanel, { Collapse } from './KeyPointsPanel';
 import ShareEntryDialog from './ShareEntryDialog';
 import { useContentHash } from '../lib/contentHash';
@@ -405,7 +405,9 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   const [aiNote, setAiNote]   = useState('');
   const [replacing, setReplacing] = useState(null); // { ids, edited }: waiting for a yes to Re-generate
   const [arrived, setArrived] = useState(0);     // generations finished on this screen
-  const [deckRows, setDeckRows] = useState([]);  // deck cards that belong to `ai.flashcards`
+  const [deckRows, showDeckRows] = useState([]);  // deck cards that belong to `ai.flashcards`
+  const [deck] = useState(() => createDeckReader());
+  const setDeckRows = (next) => { deck.set(typeof next === 'function' ? next(deck.rows()) : next); showDeckRows(deck.rows()); };
 
   // ---- Key Points (Phase 5) --------------------------------------------------
   // A SEPARATE Groq task from the six-section analysis above (`ai`) — see
@@ -515,11 +517,12 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
   };
 
   // Which suggestions are in the deck is always read from the deck itself
-  // (lib/entryDeck.js): on open, after a generation, and again right before
-  // anything is added or changed, so a card is never added twice.
-  const readDeck = (cards) => fetchDeckRows({ userId, entryId: entry.id, cards });
+  // (lib/entryDeck.js): on open, after a generation, and before anything is
+  // added or changed unless it was read in the last minute, so a card is
+  // never added twice.
+  const readDeck = (cards) => deck.read({ userId, entryId: entry.id, cards });
   const deckMatch = (cards, rows) => matchDeck(cards, rows, { entryId: entry.id, system: entry.system });
-  const refreshDeck = (cards) => readDeck(cards).then(setDeckRows, () => {});
+  const refreshDeck = (cards) => readDeck(cards).then(showDeckRows, () => {});
 
   // Snapshot of the entry's flashcards as first loaded — read once, not
   // live-tracked, so the mount-sync effect below only ever runs against
@@ -774,7 +777,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
     setAiErr('');
     try {
       const all = cards.filter(c => c.front?.trim() && c.back?.trim());
-      const rows = await readDeck(all);
+      const rows = await readDeck([...all, ...(ai.flashcards || [])]);
       const match = deckMatch(all, rows);
       const pending = all.filter((c, i) => !match[i].status
         && all.findIndex(o => o.front.trim() === c.front.trim()) === i);

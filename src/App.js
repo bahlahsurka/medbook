@@ -7,7 +7,7 @@ import { pendingNames, classifyNames, applyIcons } from './lib/systemIcons/class
 import { SYS_COLOR } from './lib/constants';
 import { useScrollRestore } from './lib/useScrollRestore';
 import { useDebouncedValue } from './lib/useDebouncedValue';
-import { useStudySession } from './lib/useStudySession';
+import { useStudySession, flushStudySessionNow } from './lib/useStudySession';
 import { useRatingOutboxSync, mergeOutboxIntoRows } from './lib/ratingOutbox';
 import { useServiceWorkerUpdate } from './lib/useServiceWorkerUpdate';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, Z, elevation, BREAKPOINT, fs } from './lib/theme';
@@ -1114,7 +1114,7 @@ export default function App() {
         entries={entries} userSystems={userSystems} activeSystem={activeSystem} view={view}
         onNavigateView={switchView} onOpenSystem={sys=>navigate(sys,'list')}
         onExport={exportJSON} onImport={()=>importRef.current?.click()}
-        onManageSystems={()=>setManage(true)} onSharedLinks={()=>setShowLinks(true)} onLogout={()=>supabase.auth.signOut()}
+        onManageSystems={()=>setManage(true)} onSharedLinks={()=>setShowLinks(true)} onLogout={()=>flushStudySessionNow().then(()=>supabase.auth.signOut())}
         user={session.user} explorerSignal={explorerSignal}
         swipeEnabled={isMobile /* phones only (≤768px): swipe to open/close the drawer */} />
 

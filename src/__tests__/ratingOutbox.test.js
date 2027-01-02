@@ -286,3 +286,16 @@ describe('flushKeepalive — teardown-safe flush, chunked under the combined 64K
     expect(sentIds.size).toBe(30); // nothing dropped by chunking
   });
 });
+
+test('a read that started before a rating arrived still shows the rating after it has synced', async () => {
+  supabase.rpc.mockResolvedValue({ error: null });
+  const stale = [{ id: 'card-race', review_count: 0 }, { id: 'other', review_count: 0 }];
+  enqueueRating(USER, makeItem('card-race'));
+  await flushMicrotasks(); await flushNow(USER); await flushMicrotasks();
+  expect(getPendingCount(USER)).toBe(0);
+  expect(mergeOutboxIntoRows(USER, 'entry', stale).map(r => r.review_count)).toEqual([1, 0]);
+  expect(mergeOutboxIntoRows('someone-else', 'entry', stale)).toEqual(stale);
+  const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 31000);
+  expect(mergeOutboxIntoRows(USER, 'entry', stale)).toEqual(stale);
+  later.mockRestore();
+});

@@ -7,6 +7,7 @@ import { computeSystemStats } from '../lib/systemStats';
 import { timeAgo } from '../lib/timeAgo';
 import { fetchRatings, retentionPct, retentionBySystem, bestAndWorst } from '../lib/retention';
 import { IconChevronRight } from '../lib/icons';
+import { flushStudySessionNow } from '../lib/useStudySession';
 
 // ============================================================================
 // MOCK / PLACEHOLDER DATA — fallback only, used when the tables below don't
@@ -131,11 +132,11 @@ function useInsightsData(userId) {
     let cancelled = false;
 
     const sinceStudy = new Date(Date.now() - 30 * 86400000).toISOString();
-    fetchAllRows((from, to) =>
+    flushStudySessionNow().then(() => fetchAllRows((from, to) =>
       supabase.from('study_sessions').select('started_at,duration_seconds')
         .eq('user_id', userId).gte('started_at', sinceStudy)
-        .order('started_at', { ascending: true }).range(from, to)
-    ).then(({ data, error }) => {
+        .order('started_at', { ascending: true }).order('id').range(from, to)
+    )).then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
           if (process.env.NODE_ENV !== 'production') {
