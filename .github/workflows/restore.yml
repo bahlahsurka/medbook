@@ -1,0 +1,61 @@
+name: Restore
+
+# Only by hand, and only into a NEW, empty Supabase project. See RESTORE.md.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to bring back
+        type: choice
+        options: [database, images]
+      file:
+        description: 'Which dump, e.g. database/2027-01-03T01-23-00Z.dump.gpg (empty = the newest)'
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+  BACKUP_R2_BUCKET: medbook-backup
+  BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+  BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+  NODE_NO_WARNINGS: '1'
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund --silent
+      - name: Database, into the new project
+        if: inputs.what == 'database'
+        env:
+          PGHOST: ${{ secrets.RESTORE_DB_HOST }}
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGUSER: ${{ secrets.RESTORE_DB_USER }}
+          PGPASSWORD: ${{ secrets.RESTORE_DB_PASSWORD }}
+          PGSSLMODE: require
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BACKUP_FILE: ${{ inputs.file }}
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          node scripts/backup/r2.mjs download "$RUNNER_TEMP/stored.gpg"
+          scripts/backup/db.sh restore "$RUNNER_TEMP/stored.gpg"
+      - name: Images the app's bucket lost
+        if: inputs.what == 'images'
+        env:
+          APP_R2_BUCKET: ${{ secrets.APP_R2_BUCKET }}
+          APP_R2_ACCESS_KEY_ID: ${{ secrets.RESTORE_R2_ACCESS_KEY_ID }}
+          APP_R2_SECRET_ACCESS_KEY: ${{ secrets.RESTORE_R2_SECRET_ACCESS_KEY }}
+        run: node scripts/backup/r2.mjs images-back
