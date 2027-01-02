@@ -129,10 +129,10 @@ export function RailTooltip({ tip, t }) {
 // ── Atoms ───────────────────────────────────────────────────────────────────
 // A due count as quiet accent text (not a bordered pill): it repeats down
 // every row of the systems list, so it should read, not shout.
-export function DuePill({ t, count, strong }) {
+export function DuePill({ t, count, strong, size = FONT.size.xs }) {
   if (!count) return null;
   return (
-    <span style={{ fontSize: FONT.size.xs, fontWeight: strong ? FONT.weight.semibold : FONT.weight.medium, lineHeight: 1.5,
+    <span style={{ fontSize: size, fontWeight: strong ? FONT.weight.semibold : FONT.weight.medium, lineHeight: 1.5,
       color: t.navActiveText, flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
       {count} due
     </span>

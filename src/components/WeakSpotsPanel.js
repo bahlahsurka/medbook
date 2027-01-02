@@ -17,7 +17,7 @@
 import { useEffect, useState } from 'react';
 import * as ownCardsApi from '../lib/ownCards/api';
 import { OWN_CARDS_DEFAULTS } from '../lib/ownCards/settings';
-import { fs } from '../lib/theme';
+import { SPACE, RADIUS, FONT, TYPE } from '../lib/theme';
 
 const MAX_ROWS = 5;
 
@@ -33,24 +33,24 @@ export default function WeakSpotsPanel({ t, userId, onStudySystem }) {
   if (!spots || spots.length === 0) return null;
 
   return (
-    <div style={{ background:t.surface, border:`1px solid ${t.border}`, borderRadius:18, padding:14, marginBottom:16, fontFamily:'Inter,sans-serif' }}>
-      <div style={{ fontSize:fs(11), color:t.text4, letterSpacing:.6, fontWeight:700, textTransform:'uppercase', marginBottom:8 }}>
+    <div style={{ background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.xl, padding:`${SPACE.lg}px 0`, marginBottom:SPACE.lg, overflow:'hidden', fontFamily:'Inter,sans-serif' }}>
+      <div style={{ fontSize:TYPE.sm, color:t.text2, fontWeight:FONT.weight.semibold, padding:`0 ${SPACE.lg}px`, marginBottom:SPACE.xs }}>
         Weak spots
       </div>
-      <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
+      <div style={{ display:'flex', flexDirection:'column' }}>
         {spots.slice(0, MAX_ROWS).map(s => (
-          <button key={s.system} onClick={() => onStudySystem(s.system)} style={{
+          <button key={s.system} className="mb-fc-folder" onClick={() => onStudySystem(s.system)} style={{
             display:'flex', justifyContent:'space-between', alignItems:'center', width:'100%',
-            background:t.surface2, border:`1px solid ${t.border}`, borderRadius:14, padding:'8px 10px',
+            gap:SPACE.md, minHeight:44, border:'none', borderRadius:0, padding:`${SPACE.sm}px ${SPACE.lg}px`,
             cursor:'pointer', fontFamily:'Inter,sans-serif', textAlign:'left' }}>
-            <span style={{ fontSize:fs(13), fontWeight:600, color:t.text }}>{s.system}</span>
-            <span style={{ fontSize:fs(12), color: s.retentionPct < 70 ? t.danger : t.text3, fontWeight:600 }}>
+            <span style={{ fontSize:TYPE.sm, fontWeight:FONT.weight.medium, color:t.text, minWidth:0, overflowWrap:'anywhere' }}>{s.system}</span>
+            <span style={{ fontSize:TYPE.sm, color: s.retentionPct < 70 ? t.danger : t.text3, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap' }}>
               {s.retentionPct}% · {s.total} review{s.total!==1?'s':''}
             </span>
           </button>
         ))}
       </div>
-      <div style={{ fontSize:fs(10.5), color:t.text4, marginTop:8, lineHeight:1.5 }}>
+      <div style={{ fontSize:TYPE.xs, color:t.text3, padding:`0 ${SPACE.lg}px`, marginTop:SPACE.xs, lineHeight:1.5 }}>
         Systems with {OWN_CARDS_DEFAULTS.weakSpotMinReviews}+ graded reviews, weakest first. Tap one to study it.
       </div>
     </div>

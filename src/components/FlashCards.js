@@ -24,6 +24,7 @@ import StudySizePicker from './StudySizePicker';
 import StudySettingsSheet from './StudySettingsSheet';
 import { useCardStudy, sessionLimit } from '../lib/cardStudySettings';
 import WeakSpotsPanel from './WeakSpotsPanel';
+import useMediaQuery from '../lib/useMediaQuery';
 import { renderOwnCardText, stripOwnCardSyntax, findSimilarCard } from '../lib/ownCards/cardText';
 import { OWN_CARDS_DEFAULTS, studyMinutesToCardBudget } from '../lib/ownCards/settings';
 import { mergeOutboxIntoRows } from '../lib/ratingOutbox';
@@ -380,6 +381,7 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
   // the already-loaded `cards` array (Stage 1 item 2). No denormalized
   // count table to go stale: this is always exactly as fresh as `cards`
   // itself, which refetchCards() refreshes after a study session.
+  const asList = useMediaQuery('(max-width: 600px)'); // phones: folders as a list
   const srsCountsByFolder = useMemo(() => ownCardsApi.computeFolderCounts(cards, UNCAT), [cards]);
   const srsCountsOverall = useMemo(() => ownCardsApi.computeOverallCounts(cards), [cards]);
 
@@ -614,10 +616,27 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
     .mb-fc-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
     /* My Cards folder list: one grouped list, a surface step on hover
        instead of a lift, and a visible keyboard focus ring. */
+    .mb-fc-file { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .mb-fc-file:active { transform: scale(0.98); }
+    .mb-fc-file:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 4px; }
+    .mb-fc-front { transition: background-color ${MOTION.fast} ${MOTION.ease}; }
+    @media (hover: hover) { .mb-fc-file:hover .mb-fc-front { background-color: ${t.surface2} !important; } }
     .mb-fc-folder { background-color: transparent; transition: background-color ${MOTION.fast} ${MOTION.ease}; }
     .mb-fc-folder:hover { background-color: ${t.surface2}; }
     .mb-fc-folder:active { background-color: ${t.surface3}; }
     .mb-fc-folder:focus-visible { outline: 2px solid ${t.accent}; outline-offset: -2px; }
+    /* My Cards home: tabs, then the title with its actions, then the counts.
+       On a phone Study settings sits beside the title instead. */
+    .mb-fc-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; }
+    .mb-fc-head > .mb-area-bar, .mb-fc-head > .mb-continue, .mb-fc-counts { flex: 1 0 100%; min-width: 0; }
+    .mb-fc-title { flex: 1 0 auto; }
+    .mb-fc-counts { order: 4; }
+    @media (max-width: 600px) {
+      .mb-fc-head > .mb-area-bar { display: contents !important; }
+      .mb-fc-head .mb-area-tabs { margin-bottom: 24px; }
+      .mb-fc-head .mb-area-settings { order: 1; }
+      .mb-fc-head > .mb-fc-actions { order: 5; margin-top: 16px; }
+    }
     /* Inside a folder. On a phone, Study due gets its own row and a card's
        controls sit under it, so the question has the full width. */
     .mb-fc-tools { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
@@ -950,6 +969,10 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
     </div>
   );
 
+  // One strong button (Study due); the rest stay quiet.
+  const act = { fontSize:TYPE.sm, padding:`0 ${SPACE.lg}px`, minHeight:40 };
+  const quiet = { ...act, padding:`0 ${SPACE.md}px`, background:t.surface2, borderColor:'transparent', fontWeight:FONT.weight.medium };
+
   // ── Folder list (top level) ─────────────────────────────────────────
   if (view === 'folders') return (
     <div className="mb-fc-fade" style={{ maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
@@ -959,33 +982,30 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
         <StudyByTimePicker t={t} userId={userId} system={scopeToOwnCardsSystem(studyByTimeTarget.scope)}
           scopeLabel={studyByTimeTarget.label} onStart={startStudyByTimeBudget} onClose={() => setStudyByTimeTarget(null)} />
       )}
-      <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
-      {continueCard}
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between',
-        marginBottom:SPACE.xl, flexWrap:'wrap', gap:10 }}>
-        <div>
-          <div style={{ fontSize:FONT.size.lg, fontWeight:FONT.weight.bold, color:t.text }}>Flashcards</div>
-          <div style={{ fontSize:FONT.size.xs, color:t.text4, marginTop:2 }}>
+      <div className="mb-fc-head" style={{ marginBottom:SPACE.xl2 }}>
+        <AreaTabs t={t} area={area} setArea={setArea} onSettings={() => setSettingsOpen(true)} />
+        {continueCard}
+        <div className="mb-fc-title" style={{ fontSize:TYPE.lg, fontWeight:FONT.weight.bold, color:t.text, lineHeight:1.3 }}>Flashcards</div>
+        <div className="mb-fc-counts" style={{ fontSize:TYPE.sm, color:t.text3, marginTop:SPACE.xs, lineHeight:1.5, fontVariantNumeric:'tabular-nums' }}>
             {cards.length} card{cards.length!==1?'s':''} across {folders.length} folder{folders.length!==1?'s':''}
             {(srsCountsOverall.new + srsCountsOverall.due) > 0 && (
-              <> · {srsCountsOverall.due} due, {srsCountsOverall.new} new</>
+              <> · <span style={{ whiteSpace:'nowrap' }}>{srsCountsOverall.due} due, {srsCountsOverall.new} new</span></>
             )}
-          </div>
         </div>
         {cards.length > 0 && (
-          <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-            <Btn t={t} tone="ghost" onClick={() => openScreen(paths.cards.ownStats())}>Stats</Btn>
-            <Btn t={t} tone="ghost" onClick={() => openStudyByTime({ kind: 'all' }, 'All folders')}>
+          <div className="mb-fc-actions" style={{ display:'flex', gap:SPACE.sm, flexWrap:'wrap' }}>
+            <Btn t={t} tone="ghost" style={quiet} onClick={() => openScreen(paths.cards.ownStats())}>Stats</Btn>
+            <Btn t={t} tone="ghost" style={quiet} onClick={() => openStudyByTime({ kind: 'all' }, 'All folders')}>
               Study by time
             </Btn>
-            <Btn t={t} tone="primary" icon={<IconPlay size={11} />}
+            <Btn t={t} tone="primary" className="mb-fc-main" icon={<IconPlay size={12} />}
               disabled={(srsCountsOverall.new + srsCountsOverall.due) === 0}
               onClick={() => requestStudy({
                 title: 'Study due', scopeLabel: 'All folders',
                 available: { due: srsCountsOverall.due, new: srsCountsOverall.new },
                 start: (limit) => startOwnStudy({ kind: 'all' }, { limit }),
               })}
-              style={{ opacity: (srsCountsOverall.new + srsCountsOverall.due) === 0 ? .5 : 1 }}>
+              style={{ ...act, opacity: (srsCountsOverall.new + srsCountsOverall.due) === 0 ? .5 : 1 }}>
               Study due (all folders)
             </Btn>
           </div>
@@ -995,24 +1015,23 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
       {cards.length > 0 && <WeakSpotsPanel t={t} userId={userId} onStudySystem={studyWeakSystem} />}
 
       {cards.length === 0 ? (
-        <div style={{ textAlign:'center', padding:'60px 20px' }}>
-          <div style={{ width:52, height:52, borderRadius:RADIUS.xl2, background:t.navActiveBg,
+        <div style={{ textAlign:'center', padding:`${SPACE.xl5}px ${SPACE.lg}px` }}>
+          <div style={{ width:48, height:48, borderRadius:RADIUS.circle, background:t.surface2,
             display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 16px' }}>
-            <IconLayers size={22} style={{ color:t.accent }} />
+            <IconLayers size={20} style={{ color:t.text3 }} />
           </div>
-          <div style={{ fontSize:FONT.size.base, color:t.text3, marginBottom:18, lineHeight:1.6 }}>
+          <div style={{ fontSize:TYPE.md, color:t.text2, maxWidth:'40ch', margin:`0 auto ${SPACE.lg}px`, lineHeight:1.5 }}>
             No flashcards yet. Add cards from AI Analysis, or create one manually below.
           </div>
-          <Btn t={t} tone="primary" icon={<IconPlus size={13} />} onClick={openAdd}>Add First Card</Btn>
+          <Btn t={t} tone="primary" style={act} icon={<IconPlus size={14} />} onClick={openAdd}>Add First Card</Btn>
         </div>
       ) : (
-        // One grouped list (an index-card box with a divider per system),
-        // not a stack of separately shadowed cards. Every row is the same
-        // height: a folder with nothing scheduled says so instead of
-        // dropping its status line. The due count is the one accented
-        // figure; the system colour dot is the row's only other colour.
-        <div role="group" aria-label="Folders" className="mb-stagger-sm" style={{ '--d':'80ms', background:t.surface, border:`1px solid ${t.border}`,
-          borderRadius:RADIUS.xl, overflow:'hidden' }}>
+        // Phones get one grouped list, a row per system. Wider screens have
+        // the room to draw them as folders: a neutral front with a slim tab
+        // in the system's colour.
+        <div role="group" aria-label="Folders" className="mb-stagger-sm" style={{ '--d':'80ms', ...(asList
+          ? { background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.xl, overflow:'hidden' }
+          : { display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(200px, 1fr))', gap:SPACE.lg }) }}>
           {folders.map((f, i) => {
             const isUncat = f.key === UNCAT;
             const rest = [
@@ -1024,7 +1043,17 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
             const status = scheduled
               ? [f.srs.due > 0 && `${f.srs.due} due`, ...rest].filter(Boolean).join(', ')
               : 'nothing due';
-            return (
+            // Only the non-zero parts; due leads, in the accent.
+            const statusLine = !scheduled ? 'Nothing due' : (
+              <>
+                {f.srs.due > 0 && (
+                  <span style={{ color:t.navActiveText, fontWeight:FONT.weight.medium }}>{f.srs.due} due</span>
+                )}
+                {f.srs.due > 0 && rest.length > 0 && ' · '}
+                {rest.join(' · ')}
+              </>
+            );
+            return asList ? (
               <button key={f.key} className="mb-fc-folder" onClick={()=>openFolder(f.key)}
                 aria-label={`${f.label}, ${cardsLabel}, ${status}`}
                 style={{ display:'flex', alignItems:'center', gap:SPACE.md, width:'100%', minHeight:60,
@@ -1034,30 +1063,41 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
                   borderRadius:0, cursor:'pointer', fontFamily:'Inter,sans-serif' }}>
                 {/* Centred on the name's line, not between the two lines. */}
                 <span aria-hidden style={{ width:8, height:8, borderRadius:RADIUS.circle, background:f.color, flexShrink:0,
-                  alignSelf:'flex-start', marginTop:`calc((${FONT.size.md} * 1.4 - 8px) / 2)` }} />
+                  alignSelf:'flex-start', marginTop:`calc((${TYPE.md} * 1.4 - 8px) / 2)` }} />
                 <span style={{ flex:1, minWidth:0 }}>
-                  <span style={{ display:'block', fontSize:FONT.size.md, fontWeight:FONT.weight.medium, lineHeight:1.4,
+                  <span style={{ display:'block', fontSize:TYPE.md, fontWeight:FONT.weight.medium, lineHeight:1.4,
                     color: isUncat ? t.text2 : t.text, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
                     {f.label}
                   </span>
                   {/* New/Learning/Due per folder (Stage 1 item 2), only the
                       non-zero parts; due leads, in the accent. */}
-                  <span style={{ display:'block', fontSize:FONT.size.sm, lineHeight:1.4, color:t.text3, marginTop:2,
+                  <span style={{ display:'block', fontSize:TYPE.sm, lineHeight:1.4, color:t.text3, marginTop:2,
                     fontVariantNumeric:'tabular-nums', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                    {!scheduled ? 'Nothing due' : (
-                      <>
-                        {f.srs.due > 0 && (
-                          <span style={{ color:t.navActiveText, fontWeight:FONT.weight.medium }}>{f.srs.due} due</span>
-                        )}
-                        {f.srs.due > 0 && rest.length > 0 && ' · '}
-                        {rest.join(' · ')}
-                      </>
-                    )}
+                    {statusLine}
                   </span>
                 </span>
-                <span style={{ fontSize:FONT.size.sm, color:t.text3, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap',
+                <span style={{ fontSize:TYPE.sm, color:t.text3, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap',
                   flexShrink:0 }}>{cardsLabel}</span>
                 <IconChevronRight size={16} style={{ color:t.text4, flexShrink:0 }} />
+              </button>
+            ) : (
+              <button key={f.key} className="mb-fc-file mb-keep-shape" onClick={()=>openFolder(f.key)}
+                aria-label={`${f.label}, ${cardsLabel}, ${status}`}
+                style={{ position:'relative', display:'flex', minWidth:0, padding:'8px 0 0', border:'none', background:'none',
+                  borderRadius:RADIUS.md, textAlign:'left', cursor:'pointer', fontFamily:'Inter,sans-serif' }}>
+                {/* The one piece of colour: the folder's tab, tucked behind its front. */}
+                <span aria-hidden className="mb-fc-tab" style={{ position:'absolute', left:0, top:0, width:'40%', height:32,
+                  borderRadius:'8px 8px 0 0', background:f.color }} />
+                <span className="mb-fc-front" style={{ position:'relative', flex:1, minWidth:0, minHeight:104, boxSizing:'border-box', display:'flex',
+                  flexDirection:'column', padding:SPACE.lg, background:t.surface, border:`1px solid ${t.border}`, borderRadius:`0 ${RADIUS.md}px ${RADIUS.md}px ${RADIUS.md}px` }}>
+                  <span style={{ fontSize:TYPE.md, fontWeight:FONT.weight.medium, lineHeight:1.3, color: isUncat ? t.text2 : t.text, display:'-webkit-box',
+                    WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden', overflowWrap:'anywhere' }}>{f.label}</span>
+                  <span style={{ marginTop:'auto', paddingTop:SPACE.md, display:'flex', flexWrap:'wrap', justifyContent:'space-between', columnGap:SPACE.sm,
+                    fontSize:TYPE.sm, lineHeight:1.4, color:t.text3, fontVariantNumeric:'tabular-nums' }}>
+                    <span>{statusLine}</span>
+                    <span>{cardsLabel}</span>
+                  </span>
+                </span>
               </button>
             );
           })}
@@ -1065,7 +1105,7 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
       )}
 
       {cards.length > 0 && (
-        <Btn t={t} tone="ok" icon={<IconPlus size={13} />} onClick={openAdd} style={{ marginTop:SPACE.lg, width:'100%' }}>
+        <Btn t={t} tone="ghost" icon={<IconPlus size={14} />} onClick={openAdd} style={{ ...quiet, marginTop:SPACE.lg, width:'100%' }}>
           New Card
         </Btn>
       )}
@@ -1077,10 +1117,6 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
   const folderLabel = folderMeta?.label || (activeFolder===UNCAT ? 'Uncategorized' : activeFolder);
   const folderColor = folderMeta?.color || t.text4;
   const folderSrs = folderMeta?.srs || srsCountsByFolder[activeFolder] || { new: 0, learning: 0, due: 0 };
-
-  // One strong button (Study due); the rest stay quiet.
-  const act = { fontSize:TYPE.sm, padding:`0 ${SPACE.lg}px`, minHeight:40 };
-  const quiet = { ...act, padding:`0 ${SPACE.md}px`, background:t.surface2, borderColor:'transparent', fontWeight:FONT.weight.medium };
 
   return (
     <div className="mb-fc-fade" style={{ maxWidth:680, margin:'0 auto', fontFamily:'Inter,sans-serif' }}>
@@ -1309,21 +1345,24 @@ function AreaTabs({ t, area, setArea, onSettings }) {
   // engages at the very smallest widths this batch tests (320-360px);
   // 375px+ fits without scrolling either way.
   return (
-    <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:18, flexWrap:'wrap' }}>
+    <div className="mb-area-bar" style={{ display:'flex', alignItems:'center', gap:SPACE.sm, marginBottom:SPACE.xl2, flexWrap:'wrap' }}>
     <div className="mb-area-tabs mb-pill-track" style={{ display:'flex', gap:4, background:t.surface2,
       border:`1px solid ${t.border}`, borderRadius:RADIUS.md, padding:3, width:'fit-content', maxWidth:'100%',
       overflowX:'auto', overflowY:'hidden', WebkitOverflowScrolling:'touch' }}>
       <style>{`
+        .mb-area-tabs button { white-space: nowrap; }
         @media (max-width: 480px) {
-          .mb-area-tabs button { padding: 7px 11px !important; font-size: 12.5px !important; white-space: nowrap; }
+          .mb-area-tabs { width: 100% !important; box-sizing: border-box; }
+          .mb-area-tabs button { flex: 1 0 auto !important; padding: 0 8px !important; font-size: 14px !important; }
         }
+        @media (max-width: 360px) { .mb-area-tabs button { font-size: 12px !important; } }
       `}</style>
       <PillSlider memoryKey="flashcards-area" style={{ background:t.surface, borderRadius:RADIUS.sm, boxShadow:elevation(t,'sm') }} />
       {AREA_TABS.map(tab => (
         <button key={tab.id} type="button" aria-pressed={area===tab.id} onClick={()=>setArea(tab.id)} style={{
           background: area===tab.id ? t.surface : 'transparent',
           color: area===tab.id ? t.text : t.text3,
-          border:'none', borderRadius:RADIUS.sm, padding:'7px 16px', fontSize:fs(13),
+          border:'none', borderRadius:RADIUS.sm, padding:`0 ${SPACE.lg}px`, minHeight:36, fontSize:TYPE.sm,
           fontWeight:600, cursor:'pointer', fontFamily:'Inter,sans-serif', flexShrink:0,
           boxShadow: area===tab.id ? elevation(t,'sm') : 'none' }}>
           {tab.label}
@@ -1331,11 +1370,11 @@ function AreaTabs({ t, area, setArea, onSettings }) {
       ))}
     </div>
     {onSettings && (
-      <button type="button" onClick={onSettings} title="Study settings: session size, daily limits, scheduling"
-        style={{ marginLeft:'auto', display:'inline-flex', alignItems:'center', gap:7, minHeight:40, padding:'0 14px',
-          background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.md, color:t.text2,
-          fontSize:fs(13), fontWeight:600, cursor:'pointer', fontFamily:'Inter,sans-serif', flexShrink:0 }}>
-        <IconSettings size={15} /> Study settings
+      <button type="button" className="mb-area-settings" onClick={onSettings} title="Study settings: session size, daily limits, scheduling"
+        style={{ marginLeft:'auto', display:'inline-flex', alignItems:'center', gap:SPACE.sm, minHeight:40, padding:`0 ${SPACE.md}px`,
+          background:t.surface2, border:'none', borderRadius:RADIUS.md, color:t.text2,
+          fontSize:TYPE.sm, fontWeight:FONT.weight.medium, cursor:'pointer', fontFamily:'Inter,sans-serif', flexShrink:0 }}>
+        <IconSettings size={16} /> Study settings
       </button>
     )}
     </div>
