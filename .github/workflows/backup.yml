@@ -1,0 +1,117 @@
+name: Backup
+
+# Every Sunday, and whenever "Run workflow" is pressed. Needs the secrets listed
+# in RESTORE.md. This repository is public, so logs hold no names, counts or data.
+on:
+  schedule:
+    - cron: '23 1 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: backup
+
+env:
+  R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+  BACKUP_R2_BUCKET: medbook-backup
+  BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+  BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+  NODE_NO_WARNINGS: '1'
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres: # an empty database on GitHub's machine, for the restore test
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local
+        ports: ['5433:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    steps:
+      - name: Are all secrets there?
+        env: # only yes or no, never the values
+          HAS_R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID != '' }}
+          HAS_APP_R2_BUCKET: ${{ secrets.APP_R2_BUCKET != '' }}
+          HAS_APP_R2_ACCESS_KEY_ID: ${{ secrets.APP_R2_ACCESS_KEY_ID != '' }}
+          HAS_APP_R2_SECRET_ACCESS_KEY: ${{ secrets.APP_R2_SECRET_ACCESS_KEY != '' }}
+          HAS_BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID != '' }}
+          HAS_BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY != '' }}
+          HAS_BACKUP_DB_HOST: ${{ secrets.BACKUP_DB_HOST != '' }}
+          HAS_BACKUP_DB_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD != '' }}
+          HAS_BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE != '' }}
+        run: |
+          missing=$(env | sed -n 's/^HAS_\(.*\)=false$/\1/p' | sort)
+          [ -z "$missing" ] || { echo "Missing secrets (see RESTORE.md):"; echo "$missing"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --silent
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      - name: Dump the database (read-only login)
+        env:
+          PGHOST: ${{ secrets.BACKUP_DB_HOST }}
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGUSER: backup_reader.nddlxdndowsrgnicpkkj
+          PGPASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          PGSSLMODE: require
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          scripts/backup/db.sh counts > "$RUNNER_TEMP/before"
+          scripts/backup/db.sh dump "$RUNNER_TEMP/new.gpg"
+          scripts/backup/db.sh counts > "$RUNNER_TEMP/after"
+
+      - name: Store the dump
+        run: node scripts/backup/r2.mjs upload "$RUNNER_TEMP/new.gpg"
+
+      - name: Test the stored dump by restoring it here
+        env:
+          PGHOST: localhost
+          PGPORT: '5433'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: local
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          node scripts/backup/r2.mjs download "$RUNNER_TEMP/stored.gpg"
+          cmp "$RUNNER_TEMP/new.gpg" "$RUNNER_TEMP/stored.gpg"
+          scripts/backup/db.sh restore "$RUNNER_TEMP/stored.gpg"
+          scripts/backup/db.sh compare "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+
+      - name: Keep the last 8 dumps
+        run: node scripts/backup/r2.mjs prune
+
+      - name: Copy new note images
+        if: ${{ !cancelled() }} # even when the database part failed
+        env:
+          APP_R2_BUCKET: ${{ secrets.APP_R2_BUCKET }}
+          APP_R2_ACCESS_KEY_ID: ${{ secrets.APP_R2_ACCESS_KEY_ID }}
+          APP_R2_SECRET_ACCESS_KEY: ${{ secrets.APP_R2_SECRET_ACCESS_KEY }}
+        run: node scripts/backup/r2.mjs images
+
+  # GitHub emails the owner about an issue assigned to them.
+  tell-owner:
+    needs: backup
+    if: ${{ always() && needs.backup.result != 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" \
+            --title "The weekly backup failed" \
+            --body "The earlier backups are untouched. Open $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID, see which step is red, and press Re-run failed jobs. If it fails again, give Claude this link."
