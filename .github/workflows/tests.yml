@@ -1,0 +1,75 @@
+name: Tests
+
+# Runs on every push. Uses no secrets and never touches the live app.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: # a newer push to the same branch replaces an older run
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  REACT_APP_SUPABASE_URL: https://example.supabase.co
+  REACT_APP_SUPABASE_ANON_KEY: test
+  REACT_APP_AI_ENABLED: 'true'
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx react-scripts test --watchAll=false
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+        env: # made-up values: none of them may end up in the website
+          REACT_APP_GEMINI_API_KEY: LEAKCHECK
+          GEMINI_API_KEY: LEAKCHECK
+          GROQ_API_KEY: LEAKCHECK
+          SUPABASE_SERVICE_ROLE_KEY: LEAKCHECK
+          R2_SECRET_ACCESS_KEY: LEAKCHECK
+      - name: No secret in the website
+        run: if grep -rl LEAKCHECK build; then echo "A secret would be public."; exit 1; fi
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local
+        ports: ['5433:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: '5433'
+      PGUSER: postgres
+      PGPASSWORD: local
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the matching database tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - run: tests/db/test.sh
+      - run: scripts/backup/test.sh
