@@ -173,7 +173,7 @@ describe('Auto format stays inside its daily share', () => {
     const { body } = await format();
     expect(models()).toEqual([OWN, OWN]);
     expect(body.picks.bold.map(b => b.text)).toEqual(expect.arrayContaining(['Uterine sarcoma', 'Decreased sensation']));
-    expect(used).toEqual({ groq_format: 2 });
+    expect(used).toEqual({ groq_format: 2, 'user:u1': 1 });
   });
 
   test('no other feature ever asks that model', async () => {

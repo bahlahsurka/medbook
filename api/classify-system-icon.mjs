@@ -6,6 +6,7 @@
 // system name and the catalogue's ids are sent. The answer is always a
 // catalogue id: anything else becomes the generic study icon.
 import { createClient } from '@supabase/supabase-js';
+import { allowAI } from '../src/services/ai/dailyLimit.js';
 import { runAI, AIRouteError, statusForRouteKind } from '../src/services/ai/aiRouter.js';
 import {
   CLASSIFY_ICON_SCHEMA, CLASSIFY_ICON_SYSTEM_INSTRUCTION, buildClassifyIconPrompt, parseIconAnswer,
@@ -24,6 +25,7 @@ export default async function handler(req, res) {
 
   const name = String(req.body?.name || '').trim();
   if (!name || name.length > 80) return res.status(400).json({ error: 'A system name is required.', kind: 'validation' });
+  if (!await allowAI(res, user.id)) return undefined;
 
   try {
     const { value: icon } = await runAI({

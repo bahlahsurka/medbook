@@ -10,6 +10,7 @@
 // pass the File through, never its bytes).
 
 import { upload } from '@vercel/blob/client';
+import { archivePath } from './archivePath';
 import { supabase } from '../supabase';
 import { MOCK_MODE } from './api';
 
@@ -25,7 +26,7 @@ export async function uploadApkg(file, { onProgress, signal } = {}) {
   if (!session) throw new Error('Not signed in');
 
   try {
-    const blob = await upload(file.name, file, {
+    const blob = await upload(archivePath(session.user.id, file.name), file, {
       access: 'private',
       handleUploadUrl: '/api/imported-blob-upload',
       multipart: true,               // required for large files, same as the script
@@ -97,7 +98,10 @@ export async function createImportJob({ userId, blobUrl, importMedia }) {
 }
 
 /** Kicks off processing — fire-and-forget, same as selfInvoke in the backend. */
-export function startProcessing(jobId) {
-  if (MOCK_MODE) return Promise.resolve();
-  return fetch(`/api/import-process?jobId=${jobId}`, { method: 'POST' }).catch(() => {});
+export async function startProcessing(jobId) {
+  if (MOCK_MODE) return;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    await fetch(`/api/import-process?jobId=${jobId}`, { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token}` } });
+  } catch { /* the wizard polls the job itself */ }
 }

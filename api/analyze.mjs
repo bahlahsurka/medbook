@@ -22,6 +22,7 @@
 // provider errors and which provider served each request go to the logs.
 
 import { createClient } from '@supabase/supabase-js';
+import { allowAI } from '../src/services/ai/dailyLimit.js';
 import { limitsFor } from '../src/services/ai/PromptBuilder.js';
 import {
   FLASHCARDS_SYSTEM_INSTRUCTION, FLASHCARDS_SCHEMA, buildFlashcardsPrompt, flashcardTarget, flashcardsParser,
@@ -171,11 +172,16 @@ export default async function handler(req, res) {
 
   const { reviewText, highlights } = req.body || {};
   const text = String(reviewText || '').trim();
-  if (req.body?.task === 'format') return autoFormat(text, res);
+  if (req.body?.task === 'format') {
+    if (!await allowAI(res, user.id, text)) return undefined;
+    return autoFormat(text, res);
+  }
   if (!text) return res.status(400).json({ error: 'There is nothing in the Review to make flashcards from yet.' });
   if (text.length < 40) {
     return res.status(400).json({ error: 'The Review is too short to make flashcards from. Write a bit more first.' });
   }
+
+  if (!await allowAI(res, user.id, text)) return undefined;
 
   // Flashcards only (FlashcardsPromptBuilder.js): one short prompt for every
   // provider, a card count scaled to the note, near-duplicates removed. The
