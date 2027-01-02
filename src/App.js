@@ -8,6 +8,9 @@ import { SYS_COLOR } from './lib/constants';
 import { useScrollRestore } from './lib/useScrollRestore';
 import { useDebouncedValue } from './lib/useDebouncedValue';
 import { useStudySession, flushStudySessionNow } from './lib/useStudySession';
+import { flushSync } from 'react-dom';
+import { usePlaceSync } from './lib/reviewPlaces';
+import { retireSession } from './lib/recall/owed';
 import { useRatingOutboxSync, mergeOutboxIntoRows } from './lib/ratingOutbox';
 import { useServiceWorkerUpdate } from './lib/useServiceWorkerUpdate';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, Z, elevation, BREAKPOINT, fs } from './lib/theme';
@@ -204,6 +207,23 @@ export default function App() {
   // takes care of pausing while backgrounded and persisting periodically.
   useStudySession(!!session && !isRecovery, session?.user?.id, 'app', session?.access_token);
   useRatingOutboxSync(!!session && !isRecovery, session?.user?.id, session?.access_token);
+  // A review carried on from another device: bring the notes it rated up to
+  // date first (at once, so the review screen resumes with them).
+  const placeUser = session?.user?.id;
+  const placeOptions = useMemo(() => ({
+    retire: retireSession,
+    refresh: async (ids) => {
+      const rows = [];
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await supabase.from('entries').select('*').in('id', ids.slice(i, i + 100));
+        if (error) throw error;
+        rows.push(...data);
+      }
+      const fresh = new Map(mergeOutboxIntoRows(placeUser, 'entry', rows, 'id').map(r => [r.id, r]));
+      flushSync(() => setEntries(prev => Object.fromEntries(Object.entries(prev).map(([sys, list]) => [sys, list.map(e => fresh.get(e.id) || e)]))));
+    },
+  }), [placeUser]);
+  usePlaceSync(!!session && !isRecovery && entriesLoaded, session?.user?.id, placeOptions);
 
   // A new deployed version has finished installing in the background (see
   // lib/useServiceWorkerUpdate.js's own comment for why this matters for a

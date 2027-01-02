@@ -23,9 +23,9 @@ export function schedulingStateOf(entry) {
   };
 }
 
-/** What a rating needs to remember so Previous can undo it. */
-export function ratingAction(ratingId, rating, entryBefore) {
-  return { ratingId, rating, previousState: schedulingStateOf(entryBefore) };
+/** What a rating needs to remember so Previous, or a missed recall question, can undo it. */
+export function ratingAction(ratingId, rating, entryBefore, entryAfter) {
+  return { ratingId, rating, previousState: schedulingStateOf(entryBefore), after: schedulingStateOf(entryAfter) };
 }
 
 /**

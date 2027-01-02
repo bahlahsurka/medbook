@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
 import { useLightboxKeys } from '../lib/useLightboxKeys';
 import { supabase } from '../lib/supabase';
 import { DIFF_COLOR } from '../lib/constants';
@@ -7,7 +7,11 @@ import { useColumnBalance } from '../lib/columnBalance';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
 import { buildCycledQueue, buildCycledQueueWithScheduled } from '../lib/reviewQueue';
 import { normalizeSections } from '../services/ai';
-import { loadSession, saveSession, clearSession, newSessionId } from '../lib/reviewSessionStore';
+import { loadSession, saveSession, clearSession, discardSession, newSessionId } from '../lib/reviewSessionStore';
+import { onPlaceTaken } from '../lib/reviewPlaces';
+import { useRecall } from '../lib/recall/useRecall';
+import { resumeNotes } from '../lib/recall/session';
+import { RecallRound, RecallMisses } from './RecallRound';
 import { enqueueRating, newRatingId, flushNow } from '../lib/ratingOutbox';
 import { ratingAction, undoEntryRating } from '../lib/entryRatingUndo';
 import ReviewKeyPoints, { hasKeyPoints } from './ReviewKeyPoints';
@@ -135,7 +139,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   // exactly "just opened this system's review", making a one-time read
   // correct here (no later re-entry into the same mount to keep in sync
   // with, unlike Review Queue's `pendingResume`).
-  const [pendingResume] = useState(() => loadSession(userId, sessionScope));
+  const [pendingResume, setPendingResume] = useState(() => loadSession(userId, sessionScope));
   // No prompt unless there's actual progress worth asking about — a saved
   // session that never got past card 1 is just silently reused/extended.
   const [resumeChoice, setResumeChoice] = useState(() => (
@@ -162,16 +166,38 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   const [lightboxIdx, setLightboxIdx] = useState(null); // index into card.images, or null
   useBackClose(lightboxIdx !== null, () => setLightboxIdx(null)); // Back closes the lightbox
 
+  // The recall quiz, the same one Review Queue uses.
+  const recall = useRecall({
+    userId, active: !!queue?.length && !done, sessionId: () => sessionIdRef.current, queue, idx, actions,
+    entries: () => entriesRef.current,
+    patchEntry: (id, fields) => {
+      const e = queue?.find(x => x.id === id) || entriesRef.current.find(x => x.id === id);
+      setQueue(q => q && q.map(c => (c.id === id ? { ...c, ...fields } : c)));
+      if (e) onReviewed({ ...e, ...fields });
+    },
+    setAction: (id, action) => setActions(a => { const next = { ...a }; if (action) next[id] = action; else delete next[id]; return next; }),
+    onRoundEnd: (kind) => { if (kind === 'final') completeSession(); },
+  });
+  const recallRef = useRef(recall);
+  recallRef.current = recall;
+  const recallColors = useMemo(() => ({
+    text: t.text, text2: t.text2, text3: t.text3, border: t.border, borderStrong: t.borderStrong,
+    card: isDark ? t.surface2 : '#fff', quiet: isDark ? t.surface : t.surface2, sunken: t.surface3, accent: t.accent, accentFill: t.accent,
+    good: isDark ? t.ok : '#15803d', warn: isDark ? t.warn : '#b45309', bad: isDark ? t.danger : '#c2410c', mark: isDark ? 'rgba(234,179,8,.28)' : '#fef08a',
+  }), [t, isDark]);
+
   // Explicit rebuild — from the latest data — so a new session reflects what you
   // just rated instead of replaying it. Always obsoletes any saved session.
   const startNewSession = useCallback((includeScheduled = false) => {
-    clearSession(userId, sessionScope);
+    discardSession(userId, sessionScope);
     sessionIdRef.current = newSessionId();
     createdAtRef.current = new Date().toISOString();
-    setQueue(includeScheduled
+    const built = includeScheduled
       ? buildCycledQueueWithScheduled(entriesRef.current)
-      : buildCycledQueue(entriesRef.current));
+      : buildCycledQueue(entriesRef.current);
+    setQueue(built);
     setIdx(0); setFlipped(false); setDone(false); setEnded(false); setReviewed(0); setActions({});
+    if (built.length) recallRef.current.start({ queue: built }); // opens with any notes an earlier session left unquizzed
   }, [userId, sessionScope]);
 
   // Resolve resumeChoice into an actual queue — resume re-maps the saved,
@@ -187,8 +213,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   useEffect(() => {
     if (resumeChoice === null) return; // waiting on the user's resume/start-new choice
     if (resumeChoice !== 'resume' || !pendingResume) { startNewSession(false); return; }
-    const byId = new Map(entriesRef.current.map(e => [e.id, e]));
-    const ordered = (pendingResume.entryIds || []).map(id => byId.get(id)).filter(Boolean);
+    const ordered = resumeNotes(pendingResume, entriesRef.current);
     if (ordered.length === 0) {
       startNewSession(false);
       return;
@@ -202,13 +227,24 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     sessionIdRef.current = pendingResume.sessionId || newSessionId();
     createdAtRef.current = pendingResume.createdAt || pendingResume.lastActiveAt || new Date().toISOString();
     setQueue(ordered);
-    setIdx(restoredIdx);
+    setIdx(restoredIdx); setFlipped(false); setDone(false); setEnded(false);
+    recallRef.current.start({ saved: pendingResume.recall || {} });
     setReviewed(pendingResume.reviewed || 0);
     setActions(pendingResume.actions && typeof pendingResume.actions === 'object' ? pendingResume.actions : {});
     // `pendingResume`/`startNewSession` are intentionally not listed as
     // dependencies — `pendingResume` is a mount-stable lazy-init value (see
     // above), same reasoning StudySession.js's own equivalent effect uses.
-  }, [resumeChoice]);
+  }, [resumeChoice, pendingResume]);
+
+  // This session moved on (or ended) on another device of the account.
+  const doneRef = useRef(done);
+  doneRef.current = done;
+  useEffect(() => onPlaceTaken(scope => {
+    if (scope !== sessionScope || doneRef.current) return;
+    const saved = loadSession(userId, sessionScope);
+    setPendingResume(saved);
+    setResumeChoice(c => (saved ? (c === null ? null : 'resume') : 'new'));
+  }), [userId, sessionScope]);
 
   // Persist proactively on every meaningful change, same reasoning as
   // Review Queue's own identical effect (see its own comment) — mobile
@@ -223,13 +259,13 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     const snapshot = {
       sessionId: sessionIdRef.current,
       entryIds: queue.map(e => e.id),
-      idx, reviewed, actions,
+      idx, reviewed, actions, recall: recall.state,
       status: 'active',
       createdAt: createdAtRef.current || new Date().toISOString(),
     };
     sessionSnapshotRef.current = snapshot;
     saveSession(userId, sessionScope, snapshot);
-  }, [userId, sessionScope, queue, idx, reviewed, actions, done]);
+  }, [userId, sessionScope, queue, idx, reviewed, actions, recall.state, done]);
 
   // Belt-and-suspenders flush for exactly the mobile lifecycle events this
   // exists for — see Review Queue's identical effect for the full reasoning.
@@ -258,6 +294,11 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
 
   const card  = queue ? queue[idx] : undefined;
   const total = queue ? queue.length : 0;
+
+  // Before a note that's due after a day or more: sometimes a question first.
+  useLayoutEffect(() => {
+    if (queue && !done && !ended && !recall.round) recall.cold(card);
+  }, [!queue, done, ended, !recall.round, card?.id]);
 
   // The existing AI Analysis output for this card, if any — never generated
   // here, only read back (same normalizeSections ReviewQueue.js/DetailView.js
@@ -293,7 +334,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
   }, `${card?.id}|${balances}|${!!contentEl}`);
 
   // Keyboard: Space=reveal, Enter=Easy, g=Good, h=Hard, a=Again.
-  useReviewKeyboard(!done && !ended && !!card && lightboxIdx===null && !vlOpen, {
+  useReviewKeyboard(!done && !ended && !recall.round && !!card && lightboxIdx===null && !vlOpen, {
     flipped, onFlip: () => setFlipped(true),
     onAgain: () => rate('again'), onHard: () => rate('hard'),
     onGood: () => rate('good'),   onEasy: () => rate('easy'),
@@ -311,9 +352,10 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     const updates = calcNext(card, rating);
     const ratingId = newRatingId();
 
+    const action = ratingAction(ratingId, rating, card, { ...card, ...updates });
     setQueue(q => q.map((c, i) => (i === idx ? { ...c, ...updates } : c)));
     onReviewed({ ...card, ...updates });
-    setActions(a => ({ ...a, [card.id]: ratingAction(ratingId, rating, card) }));
+    setActions(a => ({ ...a, [card.id]: action }));
 
     if (userId) {
       enqueueRating(userId, {
@@ -334,12 +376,16 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
     }
 
     setReviewed(p => p+1);
-    if (idx+1 >= total) { setDone(true); clearSession(userId, sessionScope); flushNow(userId); }
-    else { setIdx(p=>p+1); setFlipped(false); }
+    const ratedNow = { ...actions, [card.id]: action };
+    if (idx+1 >= total) { if (!recall.finish(queue, ratedNow)) completeSession(); }
+    else { setIdx(p=>p+1); setFlipped(false); recall.rate(reviewed + 1, total - idx - 1, queue, ratedNow); }
   };
 
+  // Every card seen and the last recall round over.
+  const completeSession = () => { setDone(true); clearSession(userId, sessionScope); flushNow(userId); };
+
   const skip = () => {
-    if (idx+1 >= total) { setDone(true); clearSession(userId, sessionScope); }
+    if (idx+1 >= total) { if (!recall.finish(queue, actions)) completeSession(); }
     else { setIdx(p=>p+1); setFlipped(false); }
   };
 
@@ -355,6 +401,9 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
       setQueue(q => q.map((c, i) => (i === targetIdx ? restored : c)));
       onReviewed(restored);
       setActions(a => { const next = { ...a }; delete next[target.id]; return next; });
+      setReviewed(n => Math.max(0, n - 1));
+    } else if (target && recall.forget(target.id)) {
+      // A missed recall question had already undone its rating.
       setReviewed(n => Math.max(0, n - 1));
     }
     setIdx(targetIdx);
@@ -516,7 +565,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
         </div>
         <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
           <button onClick={()=>setResumeChoice('resume')} style={B(t.accent)}>▶ Resume</button>
-          <button onClick={()=>{ clearSession(userId, sessionScope); setResumeChoice('new'); }} style={B(t.surface3,t.text2)}>
+          <button onClick={()=>setResumeChoice('new')} style={B(t.surface3,t.text2)}>
             Start New
           </button>
         </div>
@@ -562,6 +611,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
         <div style={{fontSize:fs(14),color:t.text3,marginBottom:20}}>
           Reviewed <strong>{reviewed}</strong> of <strong>{total}</strong> {system} cards.
         </div>
+        {done && <RecallMisses recall={recall} c={recallColors} />}
         <div style={{display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap'}}>
           {!done && (
             <button onClick={()=>setEnded(false)} style={B(t.accent)}>Resume</button>
@@ -673,8 +723,8 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
           <span style={{fontSize:FONT.size.sm,color:t.text3,fontVariantNumeric:'tabular-nums',marginRight:6}}>
             <strong style={{color:t.text,fontWeight:FONT.weight.semibold}}>{idx+1}</strong> of {total}
           </span>
-          <button className="mb-sr-btn" onClick={goPrev} disabled={idx===0} title="Previous card" aria-label="Previous card"
-            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.circle,opacity:idx===0?.4:1,
+          <button className="mb-sr-btn" onClick={goPrev} disabled={idx===0 || !!recall.round} title="Previous card" aria-label="Previous card"
+            style={{background:t.surface2,border:'none',color:t.text3,borderRadius:RADIUS.circle,opacity:idx===0 || recall.round?.4:1,
             width:36,height:36,cursor:idx===0?'default':'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}>
             <IconChevronLeft size={14} />
           </button>
@@ -698,7 +748,7 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
             short card (no dead gap), clings to the bottom of the visible
             area once a long answer actually needs scrolling. */}
         <div className="mb-sr-scroll" style={{flex:1,minHeight:0,overflowY:'auto',padding:`${SPACE.lg}px ${SPACE.xl}px`}}>
-          <div ref={setContentEl} className={`mb-sr-content${showSide?' has-side':''}${showSide && cardHasImages?' has-images':''}`}>
+          {recall.round ? <RecallRound recall={recall} c={recallColors} /> : <div ref={setContentEl} className={`mb-sr-content${showSide?' has-side':''}${showSide && cardHasImages?' has-images':''}`}>
             <div className="mb-sr-card-col" style={showSide?undefined:{maxWidth:620,margin:'0 auto',width:'100%'}}>
 
               {/* The question sits straight on the study sheet — no card
@@ -773,12 +823,12 @@ export default function SystemReview({ system, entries, color, onReviewed, onClo
                 {cardHasKeyPoints && <ReviewKeyPoints sections={cardAiSections} keyPoints={cardKeyPoints} isStale={cardKeyPointsStale} />}
               </div>
             )}
-          </div>
+          </div>}
 
           {/* Rating bar — sticky to the bottom of this scroll container
               (not the viewport), so a short card doesn't leave a dead gap
               and a long one keeps the buttons reachable without hunting. */}
-          {flipped ? (
+          {recall.round ? null : flipped ? (
             <div className="mb-sr-ratingbar" style={{position:'sticky',bottom:0,background:t.surface,marginTop:SPACE.lg}}>
               <div style={{fontSize:FONT.size.sm,color:t.text3,fontWeight:FONT.weight.medium,
                 textAlign:'center',marginBottom:SPACE.md}}>

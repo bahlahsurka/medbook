@@ -10,7 +10,8 @@ export const EXPORT_TABLES = [
   ['profiles', 'user_id'], ['user_systems', 'id'], ['entries', 'id'], ['entry_visualizations', 'id'], ['shared_entries', 'token'],
   ['flashcards', 'id'], ['imported_decks', 'id'], ['imported_models', 'id'], ['imported_notes', 'id'], ['imported_cards', 'id'],
   ['imported_media', 'id'], ['imported_card_favorites', 'id'], ['import_jobs', 'id'], ['review_log', 'id'], ['flashcard_review_log', 'id'],
-  ['imported_review_log', 'id'], ['review_sessions', 'id'], ['study_sessions', 'id'],
+  ['imported_review_log', 'id'], ['review_sessions', 'id'], ['review_places', 'scope'],
+  ['recall_questions', 'id'], ['recall_attempts', 'id'], ['study_sessions', 'id'],
   ['practice_tests', 'id'], ['study_plans', 'id'], ['study_days_off', 'day'], ['study_settings', 'user_id'],
 ];
 

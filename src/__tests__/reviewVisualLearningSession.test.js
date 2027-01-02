@@ -9,6 +9,8 @@ import ReviewQueue from '../components/ReviewQueue';
 import SystemReview from '../components/SystemReview';
 import VisualizationService from '../services/visualization';
 
+// No recall question before a note here: they come at random and have their own tests.
+jest.mock('../lib/recall/session', () => ({ ...jest.requireActual('../lib/recall/session'), coldTurn: () => false }));
 jest.mock('../lib/supabase', () => {
   const chain = {
     select: () => chain, insert: () => chain, update: () => chain, delete: () => chain, upsert: () => chain,

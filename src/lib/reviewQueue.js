@@ -34,10 +34,13 @@ function shuffle(arr) {
  */
 export function buildCycledQueue(entries, { newChunk = NEW_CHUNK, dueChunk = DUE_CHUNK } = {}) {
   const now = new Date();
-  const due = shuffle(entries.filter(e => e.next_review && new Date(e.next_review) <= now));
+  const allDue = shuffle(entries.filter(e => e.next_review && new Date(e.next_review) <= now));
+  // Missed in a recall quiz and not rated since: these come before everything.
+  const missed = (e) => !!e.recall_missed_at && new Date(e.recall_missed_at) >= new Date(e.last_reviewed || 0);
+  const due = allDue.filter(e => !missed(e));
   const fresh = shuffle(entries.filter(e => !e.next_review));
 
-  const queue = [];
+  const queue = allDue.filter(missed);
   let ni = 0, di = 0;
   while (ni < fresh.length || di < due.length) {
     const newSlice = fresh.slice(ni, ni + newChunk);

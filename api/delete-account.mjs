@@ -12,7 +12,7 @@ import { createClient } from '@supabase/supabase-js';
 import { list as listBlobs, del as delBlobs } from '@vercel/blob';
 import { r2FromEnv } from '../src/lib/media/MediaService.js';
 
-export const TABLES = ['shared_entries', 'entry_visualizations', 'review_log', 'flashcard_review_log', 'imported_review_log',
+export const TABLES = ['recall_attempts', 'recall_questions', 'review_places', 'shared_entries', 'entry_visualizations', 'review_log', 'flashcard_review_log', 'imported_review_log',
   'imported_card_favorites', 'review_sessions', 'study_sessions', 'flashcards', 'imported_cards', 'imported_notes', 'imported_models',
   'imported_media', 'import_jobs', 'imported_decks', 'entries', 'user_systems',
   'practice_tests', 'study_plans', 'study_days_off', 'study_settings', 'profiles'];

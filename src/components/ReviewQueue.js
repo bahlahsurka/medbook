@@ -9,7 +9,11 @@ import { getReviewQueueTheme } from '../lib/reviewQueueTheme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
 import { buildCycledQueue } from '../lib/reviewQueue';
 import { normalizeSections } from '../services/ai';
-import { loadSession, saveSession, clearSession, newSessionId } from '../lib/reviewSessionStore';
+import { loadSession, saveSession, clearSession, discardSession, newSessionId } from '../lib/reviewSessionStore';
+import { onPlaceTaken } from '../lib/reviewPlaces';
+import { useRecall } from '../lib/recall/useRecall';
+import { resumeNotes } from '../lib/recall/session';
+import { RecallRound, RecallMisses } from './RecallRound';
 import { flushStudySessionNow } from '../lib/useStudySession';
 import { enqueueRating, newRatingId, flushNow } from '../lib/ratingOutbox';
 import { ratingAction, undoEntryRating } from '../lib/entryRatingUndo';
@@ -331,6 +335,13 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     shadowStrong: rt.shadowRich, danger: rt.due, text4: rt.text4,
   }), [rt]);
 
+  // The same for the recall quiz's shared screens.
+  const recallColors = useMemo(() => ({
+    text: rt.text, text2: rt.text2, text3: rt.text3, border: rt.border, borderStrong: rt.borderRich,
+    card: rt.surfaceRaised, quiet: rt.surfaceQuiet, sunken: rt.surfaceSunken, accent: rt.accent, accentFill: rt.accent,
+    good: rt.success, warn: rt.warn, bad: rt.due, mark: isDark ? 'rgba(234,179,8,.28)' : '#fef08a',
+  }), [rt, isDark]);
+
   // Same adapter pattern as hlPopoverColors above, mapping rt onto the
   // small flat shape SyllabusProgress.js's shared components expect — see
   // that file's own header comment.
@@ -446,6 +457,20 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // at the start since filterSystem/cardLimit can change again afterward
   // (picking new filters for the NEXT session shouldn't retroactively alter
   // what gets logged for this one).
+  // The recall quiz (lib/recall/useRecall.js): asked between and after the
+  // cards of this session, and kept in the same saved session.
+  const recall = useRecall({
+    userId, active: sessionStarted && !done && queue.length > 0, sessionId: () => sessionIdRef.current, queue, idx, actions,
+    entries: () => Object.values(entriesRef.current).flat(),
+    patchEntry: (id, fields) => {
+      const e = queue.find(x => x.id === id) || Object.values(entriesRef.current).flat().find(x => x.id === id);
+      setQueue(q => q.map(c => (c.id === id ? { ...c, ...fields } : c)));
+      if (e) onReviewed({ ...e, ...fields });
+    },
+    setAction: (id, action) => setActions(a => { const next = { ...a }; if (action) next[id] = action; else delete next[id]; return next; }),
+    onRoundEnd: (kind) => { if (kind === 'final') completeSession(); },
+  });
+
   const loggedRef = useRef(true); // true = nothing pending (no session started yet)
   const sessionMetaRef = useRef(null);
 
@@ -500,7 +525,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // both reset the timer/log bookkeeping identically.
   const beginSession = (builtQueue, meta) => {
     flushSessionLog(); // in case a previous unfinished session is being abandoned
-    clearSession(userId, SESSION_SCOPE); // a brand-new session obsoletes any saved one
+    discardSession(userId, SESSION_SCOPE); // a brand-new session obsoletes any saved one
     sessionIdRef.current = newSessionId();
     createdAtRef.current = new Date().toISOString();
     setQueue(builtQueue);
@@ -509,6 +534,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     setElapsedSec(0); setTimerRunning(true);
     loggedRef.current = false;
     sessionMetaRef.current = meta;
+    recall.start({ queue: builtQueue }); // opens with any notes an earlier session left unquizzed
   };
 
   // Reconstruct a saved session by re-mapping its frozen, ordered entry-id
@@ -525,8 +551,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // forward instead of replaying an already-saved rating.
   const resumeSession = (saved) => {
     flushSessionLog();
-    const byId = new Map(Object.values(entriesRef.current).flat().map(e => [e.id, e]));
-    const ordered = (saved.entryIds || []).map(id => byId.get(id)).filter(Boolean);
+    const ordered = resumeNotes(saved, Object.values(entriesRef.current).flat());
     if (ordered.length === 0) {
       clearSession(userId, SESSION_SCOPE);
       alert("That session's cards no longer exist — starting a new session instead.");
@@ -546,6 +571,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     setFlipped(false); setDone(false); setEnded(false);
     setSess(saved.sessionDone || 0);
     setActions(saved.actions && typeof saved.actions === 'object' ? saved.actions : {});
+    recall.start({ saved: saved.recall || {} });
     setSessionStarted(true);
     setElapsedSec(saved.elapsedSec || 0);
     setTimerRunning(true);
@@ -566,7 +592,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   };
 
   const discardResume = () => {
-    clearSession(userId, SESSION_SCOPE);
+    discardSession(userId, SESSION_SCOPE);
     setResumeVersion(v => v + 1);
   };
 
@@ -624,7 +650,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     const snapshot = {
       sessionId: sessionIdRef.current,
       entryIds: queue.map(e => e.id),
-      idx, sessionDone, elapsedSec, actions,
+      idx, sessionDone, elapsedSec, actions, recall: recall.state,
       status: 'active',
       createdAt: createdAtRef.current || new Date().toISOString(),
       filterMode, filterSystem, filterDifficulty, cardLimit,
@@ -632,7 +658,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     };
     sessionSnapshotRef.current = snapshot;
     saveSession(userId, SESSION_SCOPE, snapshot);
-  }, [userId, sessionStarted, done, queue, idx, sessionDone, elapsedSec, actions,
+  }, [userId, sessionStarted, done, queue, idx, sessionDone, elapsedSec, actions, recall.state,
       filterMode, filterSystem, filterDifficulty, cardLimit]);
 
   // Belt-and-suspenders flush for exactly the mobile lifecycle events this
@@ -652,6 +678,17 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
       window.removeEventListener('pagehide', flush);
     };
   }, [userId]);
+
+  // This session moved on (or ended) on another device of the account.
+  const placeTakenRef = useRef(null);
+  placeTakenRef.current = (scope) => {
+    if (scope !== SESSION_SCOPE) return;
+    if (!sessionStarted || done) { setResumeVersion(v => v + 1); return; }
+    const saved = loadSession(userId, SESSION_SCOPE);
+    loggedRef.current = true; // the other device logs it
+    if (saved) resumeSession(saved); else setSessionStarted(false);
+  };
+  useEffect(() => onPlaceTaken(scope => placeTakenRef.current(scope)), []);
 
   // Arriving from Insights' "Needs attention" — jump straight into a due
   // session for that system, exactly like clicking a priority row on this
@@ -688,6 +725,12 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
 
   const card = queue[idx];
   const total = queue.length;
+
+  // Before a note that's due after a day or more: sometimes a question first.
+  // A layout effect, so the note itself is never glimpsed.
+  useLayoutEffect(() => {
+    if (sessionStarted && !done && !ended && !recall.round) recall.cold(card);
+  }, [sessionStarted, done, ended, !recall.round, card?.id]);
 
   // The existing AI Analysis output for this card, if any — never generated
   // here, only read back (see services/ai/ResponseParser.js's
@@ -965,7 +1008,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   // Keyboard: Space=reveal, Enter=Easy, g=Good, h=Hard, a=Again.
   // Disabled on the overview screen, once the session is over, or while the
   // image lightbox is open on top.
-  useReviewKeyboard(sessionStarted && !done && !ended && !!card && lightboxIdx===null && !editingCard && !vlOpen, {
+  useReviewKeyboard(sessionStarted && !done && !ended && !recall.round && !!card && lightboxIdx===null && !editingCard && !vlOpen, {
     flipped, onFlip: () => setFlipped(true),
     onAgain: () => rate('again'), onHard: () => rate('hard'),
     onGood: () => rate('good'),   onEasy: () => rate('easy'),
@@ -1150,9 +1193,10 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     const updates = calcNext(card, rating);
     const ratingId = newRatingId();
 
+    const action = ratingAction(ratingId, rating, card, { ...card, ...updates });
     setQueue(q => q.map((c, i) => (i === idx ? { ...c, ...updates } : c)));
     onReviewed({ ...card, ...updates });
-    setActions(a => ({ ...a, [card.id]: ratingAction(ratingId, rating, card) }));
+    setActions(a => ({ ...a, [card.id]: action }));
 
     if (userId) {
       enqueueRating(userId, {
@@ -1174,17 +1218,26 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
 
     const newSessionDone = sessionDone + 1;
     setSess(newSessionDone);
+    const ratedNow = { ...actions, [card.id]: action };
     if (idx + 1 >= total) {
-      setDone(true);
-      setTimerRunning(false);
-      flushSessionLog(newSessionDone);
-      clearSession(userId, SESSION_SCOPE); // completed — nothing left worth resuming into
-      flushNow(userId); // safety net: session just ended, don't wait for the next hide/app-start
-    } else { setIdx(p => p + 1); setFlipped(false); }
+      if (!recall.finish(queue, ratedNow)) completeSession(newSessionDone);
+    } else {
+      setIdx(p => p + 1); setFlipped(false);
+      recall.rate(newSessionDone, total - idx - 1, queue, ratedNow);
+    }
+  };
+
+  // Every card seen and the last recall round over.
+  const completeSession = (count) => {
+    setDone(true);
+    setTimerRunning(false);
+    flushSessionLog(count);
+    clearSession(userId, SESSION_SCOPE); // completed — nothing left worth resuming into
+    flushNow(userId); // safety net: session just ended, don't wait for the next hide/app-start
   };
 
   const skip = () => {
-    if (idx + 1 >= total) { setDone(true); clearSession(userId, SESSION_SCOPE); }
+    if (idx + 1 >= total) { if (!recall.finish(queue, actions)) completeSession(); }
     else { setIdx(p => p + 1); setFlipped(false); }
   };
 
@@ -1203,6 +1256,9 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
       setQueue(q => q.map((c, i) => (i === targetIdx ? restored : c)));
       onReviewed(restored);
       setActions(a => { const next = { ...a }; delete next[target.id]; return next; });
+      setSess(n => Math.max(0, n - 1));
+    } else if (target && recall.forget(target.id)) {
+      // A missed recall question had already undone its rating.
       setSess(n => Math.max(0, n - 1));
     }
     setIdx(targetIdx);
@@ -1610,10 +1666,13 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
         </div>
         {!done && (
           <div style={{ fontSize:FONT.size.sm, color:rt.text3, marginBottom:SPACE.xl2 }}>
-            {total - idx - 1} card{total-idx-1!==1?'s':''} remaining. They'll be here when you come back.
+            {recall.round?.kind === 'final' ? 'Only the recall check is left. It’ll be here when you come back.'
+              : <>{total - idx - 1} card{total-idx-1!==1?'s':''} remaining. They'll be here when you come back.</>}
           </div>
         )}
         {done && <div style={{ fontSize:FONT.size.sm, color:rt.text3, marginBottom:SPACE.xl2 }}>Every card in this session is done</div>}
+
+        {done && <RecallMisses recall={recall} c={recallColors} />}
 
         <div style={{ display:'flex', gap:SPACE.sm, justifyContent:'center', flexWrap:'wrap', alignItems:'center' }}>
           {!done && (
@@ -1689,12 +1748,12 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
     const bc = large ? ' mb-rq-fsbtn' : '';
     return (
       <div className={large ? 'mb-rq-fsctl' : undefined} style={{ display:'flex', alignItems:'center', gap: large ? 10 : 6, marginLeft:'auto' }}>
-        {flipped && (
+        {flipped && !recall.round && (
           <button className={`mb-headerbtn${bc}`} onClick={openEditCard} title="Edit this entry" aria-label="Edit this entry" style={btn(false)}>
             <IconEdit size={icon} />
           </button>
         )}
-        <button className={`mb-headerbtn${bc}`} onClick={goPrev} disabled={idx===0} title="Previous card" aria-label="Previous card" style={btn(idx===0)}>
+        <button className={`mb-headerbtn${bc}`} onClick={goPrev} disabled={idx===0 || !!recall.round} title="Previous card" aria-label="Previous card" style={btn(idx===0 || !!recall.round)}>
           <IconChevronLeft size={large ? 20 : 14} />
         </button>
         <span style={{ fontSize: large ? FONT.size.md : FONT.size.sm, color: large ? rt.text2 : rt.text3,
@@ -1856,7 +1915,11 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
           content area scrolls, and the rating bar below sticks to ITS
           bottom edge (an inner scroller that never actually scrolled kept
           the bar off screen under tall content on tablets and laptops). */}
-      <div className="mb-rq-scroll" style={fullscreen ? { flex:1, minHeight:0, overflowY:'auto' } : { flex:1 }}>
+      {recall.round ? (
+        <div className="mb-rq-scroll" style={fullscreen ? { flex:1, minHeight:0, overflowY:'auto' } : { flex:1 }}>
+          <RecallRound recall={recall} c={recallColors} />
+        </div>
+      ) : <div className="mb-rq-scroll" style={fullscreen ? { flex:1, minHeight:0, overflowY:'auto' } : { flex:1 }}>
         {/* Card column + supporting info column — the column only appears
             once there's something real to put in it (images and/or AI key
             points, revealed state only); otherwise the card column alone
@@ -1981,7 +2044,7 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
             </button>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

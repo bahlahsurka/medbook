@@ -29,6 +29,7 @@ import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai
 import { buildKeyPointsPrompt, KEY_POINTS_SYSTEM_INSTRUCTION, GROQ_KEY_POINTS_SCHEMA, GEMINI_KEY_POINTS_ADDENDUM } from '../src/services/ai/KeyPointsPromptBuilder.js';
 import { validateKeyPoints } from '../src/services/ai/KeyPointsValidator.js';
 import { checkKeyPointsFidelity } from '../src/services/ai/keyPointsFidelity.js';
+import { recallHandler } from '../src/services/ai/recallHandler.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
 
 const MIN_NOTES_LENGTH = 40; // same floor api/analyze.mjs and api/visualize.mjs both already enforce on entry.notes
@@ -58,6 +59,8 @@ export default async function handler(req, res) {
 
   const { data: { user }, error: authErr } = await userClient.auth.getUser(accessToken);
   if (authErr || !user) return res.status(401).json({ error: 'Invalid or expired session', kind: 'auth' });
+
+  if (req.body?.recall) return recallHandler(req, res, userClient, user);
 
   const { entryId } = req.body || {};
   if (typeof entryId !== 'string' || !entryId.trim()) {

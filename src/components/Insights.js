@@ -5,7 +5,9 @@ import { useTheme, SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
 import { CountUp } from '../lib/motion';
 import { computeSystemStats } from '../lib/systemStats';
 import { timeAgo } from '../lib/timeAgo';
-import { fetchRatings, retentionPct, retentionBySystem, bestAndWorst } from '../lib/retention';
+import { fetchRatings } from '../lib/retention';
+import { remembered, MIN } from '../lib/recall/results';
+import RecallResults, { useColdAnswers } from './RecallResults';
 import { IconChevronRight } from '../lib/icons';
 import { flushStudySessionNow } from '../lib/useStudySession';
 
@@ -20,21 +22,6 @@ import { flushStudySessionNow } from '../lib/useStudySession';
 // ============================================================================
 const MOCK_STUDY_MINUTES_BY_DAY = [95, 130, 60, 145, 120, 88, 130]; // sums to 768min = 12h 48m
 const MOCK_STUDY_WOW_PCT = 18;
-const MOCK_RETENTION_PCT = 87;
-const MOCK_RETENTION_WOW_PCT = 4;
-
-// Deterministic (not random) per-system placeholder — seeded off the system
-// name so it's at least stable across renders. Only used when review_log
-// isn't available at all; once it exists, a system simply not reviewed in
-// the window shows "-" rather than a mixed-in fake number (see Needs
-// Attention below) — real and placeholder data are never blended silently
-// in the same list.
-function mockSystemRetention(name) {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return 68 + (h % 20); // 68–87%, deliberately in "could use attention" range
-}
-
 function SampleTag({ t }) {
   return (
     <span style={{ fontSize:FONT.size.sm, color:t.text4, fontWeight:FONT.weight.regular }}>
@@ -44,7 +31,7 @@ function SampleTag({ t }) {
 }
 
 // ============================================================================
-// Data fetching — study_sessions (Study Time) and review_log (Retention).
+// Data fetching — study_sessions (Study Time) and review_log (ratings per day).
 // Both are additive tables (see SUPABASE_MIGRATION_INSIGHTS.sql) written by
 // useStudySession.js and ReviewQueue.js's rate(); nothing else in the app
 // reads them. `null` (as opposed to `[]`) specifically means "query failed/
@@ -387,39 +374,9 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
     return Object.entries(m).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
   }, [reviewLogs, selDate]);
 
-  // ── Retention ───────────────────────────────────────────────────────────
-  const retention = useMemo(() => {
-    if (reviewLogs == null) {
-      return { real:false, pct:MOCK_RETENTION_PCT, wowPct:MOCK_RETENTION_WOW_PCT, bySystem:null };
-    }
-    const now = new Date();
-    const weekAgo = new Date(now.getTime() - 7 * 86400000);
-    const twoWeeksAgo = new Date(now.getTime() - 14 * 86400000);
-    const thisWeek = reviewLogs.filter(r => new Date(r.reviewed_at) >= weekAgo);
-    const lastWeek = reviewLogs.filter(r => { const d = new Date(r.reviewed_at); return d >= twoWeeksAgo && d < weekAgo; });
-    const pct = retentionPct(thisWeek);
-    const lastPct = retentionPct(lastWeek);
-    const wowPct = (pct != null && lastPct != null) ? pct - lastPct : null;
-
-    // Per-system retention over the same window, real — used by Needs
-    // Attention below and for the best/worst caption. A system with no
-    // logged ratings in the window shows no number rather than a guess.
-    const bySystem = retentionBySystem(thisWeek);
-
-    return { real:true, pct, wowPct, bySystem, hasAnyData: thisWeek.length > 0 };
-  }, [reviewLogs]);
-
-  // Best/worst retained systems — real, only shown once there's enough
-  // logged data to say something meaningful: at least two distinct systems
-  // with a score this week, AND an actual difference between them. Early on
-  // (few ratings, all Good/Easy) every system legitimately ties at 100% —
-  // showing "Best: X (100%) · Worst: Y (100%)" then is technically correct
-  // but reads like a bug, so a tie is treated as "nothing to compare yet"
-  // rather than displayed.
-  const retentionSpread = useMemo(() => {
-    if (!retention.real || !retention.bySystem) return null;
-    return bestAndWorst(retention.bySystem);
-  }, [retention]);
+  // What cold recall questions showed (lib/recall/results.js). Never estimated.
+  const coldAnswers = useColdAnswers(userId);
+  const afterWeek = remembered(coldAnswers || [], 7);
 
   // ── Review consistency — real, derived from last_reviewed across entries ──
   const consistency = useMemo(() => {
@@ -443,7 +400,7 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
   }, [entries, last7Days]);
 
   // ── Needs attention — real ranking (due count + a real "struggling"
-  // signal); retention % shown is real where available, mock-with-tag if not ──
+  // signal) ──
   const attention = useMemo(() => {
     const stats = computeSystemStats(entries, userSystems, t.accent).filter(s => s.dueCount > 0);
     const scored = stats.map(s => ({ ...s, score: s.dueCount * 2 + s.strugglingCount }));
@@ -466,7 +423,6 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
       {n >= 0 ? '+' : '−'}{Math.abs(n)}{unit}</span> {vs}</span>
   );
   const noStudy = studyTime.real && !studyTime.hasAnyData;
-  const noRetention = retention.real && !retention.hasAnyData;
   const sample = <SampleTag t={t} />;
   const fmtDay = (d) => d.toLocaleDateString('en-GB', { day:'numeric', month:'short' });
 
@@ -533,9 +489,9 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
         <Stat t={t} label="This week"
           value={noStudy ? '–' : formatMinutes(totalMinutes)}
           sub={noStudy ? null : change(studyTime.wowPct, '%', 'vs last week')} />
-        <Stat t={t} label="Retention" tag={!retention.real && sample}
-          value={noRetention ? '–' : <CountUp value={retention.pct} suffix="%" />}
-          sub={noRetention ? 'No ratings this week' : (change(retention.wowPct, ' pts', 'vs last week') || 'No trend yet')} />
+        <Stat t={t} label="Remembered"
+          value={afterWeek.of < MIN ? '–' : <><CountUp value={afterWeek.got} /><span style={{ color:t.text3, fontWeight:FONT.weight.regular }}> of {afterWeek.of}</span></>}
+          sub={afterWeek.of < MIN ? 'Not tested yet' : 'after a week or more'} />
         <Stat t={t} label="Days reviewed"
           value={<><CountUp value={consistency.activeDays} /><span style={{ color:t.text3, fontWeight:FONT.weight.regular }}> of 7</span></>}
           sub={`${consistency.reviewedThisMonth} entries this month`} />
@@ -575,19 +531,13 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
         <section style={{ ...panel, overflow:'hidden' }} aria-label="Needs attention">
           <div style={{ ...panelHead, paddingBottom:12, flexDirection:'column', alignItems:'flex-start', gap:2 }}>
             <h2 style={h2}>Needs attention</h2>
-            <span style={muted}>Most due, with this week's retention</span>
+            <span style={muted}>Most notes due</span>
           </div>
           {attention.length === 0 ? (
             <div style={{ ...muted, padding:'14px 20px 20px', borderTop:`1px solid ${t.border}` }}>
               Nothing due right now. You're caught up.
             </div>
           ) : attention.map((s) => {
-            // Real per-system retention where the migration has run AND
-            // this system has logged ratings this week; otherwise the
-            // same clearly-tagged estimate the global figure uses — never a
-            // silent blend of the two within one row.
-            const realPct = retention.real ? retention.bySystem?.[s.name] : undefined;
-            const showPct = realPct != null ? realPct : (retention.real ? null : mockSystemRetention(s.name));
             return (
               <button type="button" key={s.name} className="mb-ins-row mb-keep-shape"
                 onClick={() => (onReviewSystem ? onReviewSystem(s.name) : onNavigateSystem?.(s.name))}>
@@ -598,32 +548,15 @@ export default function Insights({ entries, userSystems, userId, onNavigateSyste
                   <span style={{ display:'block', fontSize:FONT.size.base, color:t.text3, marginTop:2, ...TNUM }}>{s.dueCount} due</span>
                 </span>
                 <span style={{ display:'flex', alignItems:'center', gap:8, flexShrink:0 }}>
-                  {showPct != null && (
-                    <span aria-hidden="true" style={{ width:56, height:4, borderRadius:2, background:t.surface3, overflow:'hidden' }}>
-                      <span className="mb-grow-x" style={{ display:'block', height:'100%', width:`${showPct}%`, background:t.text3, '--d':'300ms' }} />
-                    </span>
-                  )}
-                  <span style={{ width:36, textAlign:'right', fontSize:FONT.size.md, color: showPct != null ? t.text2 : t.text4, ...TNUM }}>
-                    {showPct != null ? `${showPct}%` : '–'}
-                  </span>
                   <IconChevronRight size={16} style={{ color:t.text4 }} />
                 </span>
               </button>
             );
           })}
-          <div style={{ ...muted, fontSize:FONT.size.sm, padding:'12px 20px 16px', borderTop:`1px solid ${t.border}`, lineHeight:FONT.leading.normal }}>
-            {retentionSpread && (
-              <div style={{ marginBottom:4 }}>
-                Best: <span style={{ color:t.text2 }}>{retentionSpread.best[0]}</span> {retentionSpread.best[1]}%
-                {' · '}
-                Worst: <span style={{ color:t.text2 }}>{retentionSpread.worst[0]}</span> {retentionSpread.worst[1]}%
-              </div>
-            )}
-            Retention is the share of ratings that were Good or Easy
-            {!retention.real && <> · {sample}</>}
-          </div>
         </section>
       </div>
+
+      <RecallResults t={t} rows={coldAnswers} colorOf={colorOf} style={panel} h2={h2} muted={muted} />
 
       {/* Recent study sessions — one row per Review Queue session (see
           ReviewQueue.js's Card Count selector + session timer, and

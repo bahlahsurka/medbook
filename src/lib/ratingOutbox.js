@@ -75,6 +75,7 @@ const RPC_BY_KIND = {
   entry: 'apply_entry_ratings',
   imported_card: 'apply_imported_card_ratings',
   own_card: 'apply_own_card_ratings',
+  recall: 'save_recall', // quiz answers; `payload` is the whole item (lib/recall)
 };
 
 // Per-user driver state — one tab studying as one user needs only one
@@ -184,6 +185,7 @@ function scheduleFlush(userId) {
 }
 
 function toRpcItem(it) {
+  if (it.kind === 'recall') return it.payload;
   return {
     id: it.id,
     item_id: it.itemId,
@@ -304,7 +306,8 @@ const justSynced = (userId) => {
  * state a fresh read should show while it's still unsynced.
  */
 export function mergeOutboxIntoRows(userId, kind, rows, idField = 'id') {
-  const queue = [...justSynced(userId), ...loadQueue(userId)].filter(it => it.kind === kind);
+  const queue = [...justSynced(userId), ...loadQueue(userId)].filter(it => it.kind === kind
+    || (kind === 'entry' && it.kind === 'recall' && it.newFields)); // a missed note's restored schedule
   if (!queue.length) return rows;
   const latestByItem = new Map();
   queue.forEach(it => latestByItem.set(it.itemId, it));

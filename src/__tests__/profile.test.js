@@ -6,7 +6,6 @@ import { createClient } from '@supabase/supabase-js';
 import { list as listBlobs, del as delBlobs } from '@vercel/blob';
 import handler, { TABLES } from '../../api/delete-account.mjs';
 import { cleanProfile, countdownText, daysUntilExam, displayName, examLabel, initials, goalLabel, EXAMS, parseDay } from '../lib/profile';
-import { bestAndWorst, retentionBySystem, retentionPct } from '../lib/retention';
 import { suggestedSystems, createFirstSystems } from '../lib/starterSystems';
 import { EXPORT_TABLES } from '../lib/exportData';
 import { DEFAULT_SYSTEMS } from '../lib/systems';
@@ -44,16 +43,6 @@ describe('profile rules', () => {
     const sql = fs.readFileSync(path.join(__dirname, '../../SUPABASE_MIGRATION_PROFILES.sql'), 'utf8');
     const allowed = /exam in \(([^)]*)\)/.exec(sql)[1].replace(/'/g, '').split(',');
     expect(EXAMS.map(e => e.value)).toEqual(allowed);
-  });
-});
-
-describe('progress figures', () => {
-  test('retention matches what Insights always computed', () => {
-    const rows = [['A', 'good'], ['A', 'easy'], ['B', 'again'], ['B', 'good']].map(([system, rating]) => ({ system, rating }));
-    expect(retentionPct(rows)).toBe(75);
-    expect(bestAndWorst(retentionBySystem(rows))).toEqual({ best: ['A', 100], worst: ['B', 50] });
-    expect(bestAndWorst({ A: 100, B: 100 })).toBe(null);
-    expect(retentionPct([])).toBe(null);
   });
 });
 

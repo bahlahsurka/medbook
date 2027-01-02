@@ -21,7 +21,7 @@
 // STORAGE/EXPIRATION/KEYING choices mirror studySessionStore.js exactly —
 // see that file's header comment for the reasoning, which applies here
 // unchanged: localStorage (not sessionStorage) because surviving exactly
-// the mobile-lifecycle events above is the whole point; 24h expiry so a
+// the mobile-lifecycle events above is the whole point; 3-day expiry so a
 // session from days ago — whose due/new composition has since drifted far
 // from what it was — doesn't get silently resurrected instead of a fresh,
 // accurate one; namespaced by userId (in the key itself) so a shared
@@ -32,12 +32,10 @@
 // SystemReview.js uses `system:<system name>` (one independent session per
 // system, since its modal can be opened for any system at any time).
 
-const VERSION = 'v1';
-const EXPIRY_MS = 24 * 60 * 60 * 1000; // 24h — see the doc comment above
+import { placeKey, placeChanged, placeEnded } from './reviewPlaces';
+import { retireSession } from './recall/owed';
 
-function sessionKey(userId, scope) {
-  return `medbook_review_session_${VERSION}_${userId}_${scope}`;
-}
+const EXPIRY_MS = 3 * 24 * 60 * 60 * 1000; // three days
 
 export { newId as newSessionId } from './newId';
 
@@ -46,29 +44,55 @@ export { newId as newSessionId } from './newId';
  *  entry is treated the same as "no session", not a crash. */
 export function loadSession(userId, scope) {
   if (!userId) return null;
-  const k = sessionKey(userId, scope);
+  const k = placeKey(userId, scope);
   try {
     const raw = localStorage.getItem(k);
     if (!raw) return null;
     const s = JSON.parse(raw);
     const stale = !s || s.status === 'completed'
       || (Date.now() - new Date(s.lastActiveAt || 0).getTime() > EXPIRY_MS);
-    if (stale) { localStorage.removeItem(k); return null; }
+    if (stale) {
+      if (s?.status === 'active') retireSession(userId, s); // what it left unquizzed comes first next time
+      clearSession(userId, scope);
+      return null;
+    }
     return s;
   } catch { return null; }
 }
+
+// What a session says apart from its clock, so a timer ticking on a forgotten
+// laptop never looks newer than a note rated on the phone.
+const said = new Map();
+const gist = ({ elapsedSec, lastActiveAt, changedAt, ...rest }) => JSON.stringify(rest);
 
 /** Write (or overwrite) the session. `lastActiveAt` is always stamped here,
  *  not left to the caller — every write IS "activity", by definition. */
 export function saveSession(userId, scope, session) {
   if (!userId) return;
+  const k = placeKey(userId, scope), now = new Date().toISOString();
   try {
-    localStorage.setItem(sessionKey(userId, scope),
-      JSON.stringify({ ...session, lastActiveAt: new Date().toISOString() }));
-  } catch { /* localStorage full/unavailable (private mode) — session just won't survive a reload */ }
+    if (!said.has(k)) { const old = JSON.parse(localStorage.getItem(k)); if (old) said.set(k, { gist: gist(old), changedAt: old.changedAt }); }
+  } catch { /* unreadable: treated as changed */ }
+  const before = said.get(k), text = gist(session), moved = !before?.changedAt || before.gist !== text;
+  const row = { ...session, lastActiveAt: now, changedAt: moved ? now : before.changedAt };
+  said.set(k, { gist: text, changedAt: row.changedAt });
+  try { localStorage.setItem(k, JSON.stringify(row)); } catch { /* localStorage full/unavailable (private mode) — session just won't survive a reload */ }
+  if (moved) placeChanged(userId, scope, row);
 }
 
 export function clearSession(userId, scope) {
   if (!userId) return;
-  try { localStorage.removeItem(sessionKey(userId, scope)); } catch {}
+  const k = placeKey(userId, scope);
+  said.delete(k);
+  try {
+    const old = JSON.parse(localStorage.getItem(k));
+    localStorage.removeItem(k);
+    if (old?.sessionId) placeEnded(userId, scope, old.sessionId);
+  } catch { /* nothing readable to clear */ }
+}
+
+/** Throws a paused session away, keeping its unquizzed notes for next time. */
+export function discardSession(userId, scope) {
+  retireSession(userId, loadSession(userId, scope));
+  clearSession(userId, scope);
 }
