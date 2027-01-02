@@ -21,16 +21,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ITEMS = 25, IMAGES = 40, PARALLEL = 8;
 
 const PROBLEMS = {
-  SHARE_LIMIT: [429, 'You have made 20 links today. Try again tomorrow.'],
+  SHARE_LIMIT: [429, 'You have made 50 links today. Try again tomorrow.'],
   SAVE_LIMIT: [429, 'You have added a lot from links today. Try again tomorrow.'],
   REPORT_LIMIT: [429, 'You have sent a lot of reports today. Try again tomorrow.'],
   SHARE_EMPTY: [400, 'There is nothing to share here.'],
-  SHARE_TOO_BIG: [400, 'This is too much for one link. Share up to 500 notes, 2,000 cards and 1,000 images at a time.'],
+  SHARE_TOO_BIG: [400, 'This is too much for one link. Share up to 1,000 notes, 5,000 cards and 1,000 images at a time.'],
   SHARE_OWN: [400, 'This is your own link.'],
   SHARE_UNAVAILABLE: [410, 'This link has expired or was turned off.'],
 };
 
-const ids = (v) => (Array.isArray(v) ? [...new Set(v)].filter(x => UUID.test(x)).slice(0, 5000) : null);
+// Past every limit, so a list that is too long is refused by the database, never cut short.
+const ids = (v) => (Array.isArray(v) ? [...new Set(v)].filter(x => UUID.test(x)).slice(0, 5001) : null);
 
 /**
  * Copies one image into the receiver's folder. false: it no longer exists

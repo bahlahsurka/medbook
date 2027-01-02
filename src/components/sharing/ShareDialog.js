@@ -63,7 +63,7 @@ export default function ShareDialog({ what, onClose }) {
       {link ? (
         <div ref={doneRef}>
           <p style={{ margin: `0 0 ${SPACE.lg}px`, fontSize: FONT.size.md, lineHeight: 1.5, color: t.text2 }}>
-            {countText(link)}. The link works for 30 days. You can turn it off under My shared links.
+            {countText(link)}. The link works for 90 days. You can turn it off under My shared links.
           </p>
           <input ref={urlRef} className="mb-pf-input" readOnly value={url} aria-label="Link" onFocus={e => e.target.select()} />
         </div>

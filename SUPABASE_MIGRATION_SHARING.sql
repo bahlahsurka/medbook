@@ -18,8 +18,8 @@ alter table public.shared_entries
   add column if not exists entry_count   integer not null default 0,
   add column if not exists card_count    integer not null default 0,
   add column if not exists image_count   integer not null default 0,
-  -- Existing links also get 30 days, counted from the day this is run.
-  add column if not exists expires_at    timestamptz not null default now() + interval '30 days',
+  -- Existing links also get 90 days, counted from the day this is run.
+  add column if not exists expires_at    timestamptz not null default now() + interval '90 days',
   add column if not exists turned_off_at timestamptz;
 
 alter table public.shared_entries drop constraint if exists shared_entries_kind_check;
@@ -127,7 +127,7 @@ begin
   if tg_op = 'INSERT' then
     perform pg_advisory_xact_lock(hashtextextended('share:' || new.user_id::text, 0));
     if (select count(*) from public.shared_entries s
-        where s.user_id = new.user_id and s.created_at > now() - interval '1 day') >= 20 then
+        where s.user_id = new.user_id and s.created_at > now() - interval '1 day') >= 50 then
       raise exception 'SHARE_LIMIT' using errcode = 'P0001';
     end if;
     -- Only the name chosen on the profile, never an email address.
@@ -141,7 +141,7 @@ begin
     new.title := left(coalesce(nullif(btrim(new.snapshot->>'title'), ''), 'Untitled'), 200);
     new.entry_count := 1;
     new.image_count := jsonb_array_length(public.share_array(new.snapshot->'images'));
-    if tg_op = 'UPDATE' then new.expires_at := now() + interval '30 days'; end if; -- "Update shared copy"
+    if tg_op = 'UPDATE' then new.expires_at := now() + interval '90 days'; end if; -- "Update shared copy"
   end if;
   return new;
 end $$;
@@ -236,7 +236,7 @@ begin
       coalesce(sum(jsonb_array_length(public.share_array(i.payload->'images'))), 0)
     into v_entries, v_cards, v_images from public.shared_items i where i.token = v_token;
   if v_entries + v_cards = 0 then raise exception 'SHARE_EMPTY'; end if;
-  if v_entries > 500 or v_cards > 2000 or v_images > 1000 then raise exception 'SHARE_TOO_BIG'; end if;
+  if v_entries > 1000 or v_cards > 5000 or v_images > 1000 then raise exception 'SHARE_TOO_BIG'; end if;
   update public.shared_entries set entry_count = v_entries, card_count = v_cards, image_count = v_images where token = v_token;
   return jsonb_build_object('token', v_token, 'entries', v_entries, 'cards', v_cards, 'images', v_images);
 end $$;
@@ -330,7 +330,7 @@ begin
 
   select * into v_save from public.share_saves where user_id = p_user and token = p_token;
   if not found then
-    if (select count(*) from public.share_saves where user_id = p_user and created_at > now() - interval '1 day') >= 20 then
+    if (select count(*) from public.share_saves where user_id = p_user and created_at > now() - interval '1 day') >= 50 then
       raise exception 'SAVE_LIMIT';
     end if;
     insert into public.share_saves (user_id, token, title) values (p_user, p_token, s.title) returning * into v_save;
@@ -354,7 +354,7 @@ begin
     on conflict (save_id, item_id) do nothing;
   get diagnostics v_new = row_count;
   if v_new > 0 then
-    if v_save.runs >= 10 then raise exception 'SAVE_LIMIT'; end if;
+    if v_save.runs >= 25 then raise exception 'SAVE_LIMIT'; end if;
     update public.share_saves set runs = runs + 1 where id = v_save.id;
   end if;
   return public.share_progress(p_user, p_token) || jsonb_build_object('new', v_new);

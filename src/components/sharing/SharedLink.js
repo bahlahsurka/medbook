@@ -15,7 +15,7 @@ import { PROFILE_CSS, mutedText } from '../profile/fields';
 
 const CLOSED = {
   off: ['This link was turned off', 'Ask the person who sent it for a new one.'],
-  expired: ['This link has expired', 'Links work for 30 days. Ask the person who sent it for a new one.'],
+  expired: ['This link has expired', 'Links work for 90 days. Ask the person who sent it for a new one.'],
   missing: ['This link isn’t available', 'Check that you have the whole address.'],
 };
 const REASONS = [['patient_details', 'It shows patient details'], ['not_their_work', 'It isn’t theirs to share'], ['offensive', 'It is offensive'], ['other', 'Something else']];

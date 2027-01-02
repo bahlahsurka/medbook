@@ -118,7 +118,7 @@ select ok('only ticked notes of the sender, their cards and the card without a n
 select fails('system without a list', $$select share_create(u(1),'system','Cardiology',null,null,true)$$,'SHARE_BAD_REQUEST');
 select ok('an email is never the name', (select bool_and(sender_name is null) from shared_entries where user_id=u(4)));
 -- limits
-select fails('21st link in a day', $q$do $x$ begin for i in 1..21 loop perform mk(u(1),'cards','Cardiology',null,true); end loop; end $x$ $q$,'SHARE_LIMIT');
+select fails('51st link in a day', $q$do $x$ begin for i in 1..51 loop perform mk(u(1),'cards','Cardiology',null,true); end loop; end $x$ $q$,'SHARE_LIMIT');
 -- browsers
 reset role; set role authenticated; set request.uid='00000000-0000-4000-8000-000000000002';
 select ok('sees no one else''s links', (select count(*)=0 from shared_entries));
@@ -129,7 +129,7 @@ select fails('extend a link',$$update shared_entries set expires_at='2099-01-01'
 select fails('delete a link',$$delete from shared_entries where true$$,'permission denied');
 insert into entries(id,user_id,system,title) values('30000000-0000-4000-8000-000000000001',u(2),'S','Solo');
 insert into shared_entries(entry_id,user_id,snapshot) values('30000000-0000-4000-8000-000000000001',u(2),'{"title":"Solo","system":"S","images":[]}') returning token as t6 \gset
-select ok('today''s single-entry share still works', (select entry_count=1 and title='Solo' and expires_at>now()+interval '29 days' from shared_entries where token=:'t6'));
+select ok('today''s single-entry share still works', (select entry_count=1 and title='Solo' and expires_at>now()+interval '89 days' from shared_entries where token=:'t6'));
 update shared_entries set snapshot='{"title":"Solo2","system":"S"}', updated_at=now() where token=:'t6';
 set request.uid='00000000-0000-4000-8000-000000000003';
 select ok('and opens for others', get_shared_entry(:'t6')->'snapshot'->>'title'='Solo2');
