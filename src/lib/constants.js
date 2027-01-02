@@ -1,14 +1,3 @@
-export const SYSTEMS = [
-  'Internal Medicine','Surgery','Pediatrics','Obstetrics & Gynecology',
-  'Psychiatry','Emergency Medicine','Family Medicine',
-  'Cardiology','Pulmonology','Gastroenterology','Nephrology',
-  'Neurology','Endocrinology','Hematology & Oncology','Infectious Disease',
-  'Musculoskeletal','Dermatology','Ophthalmology','ENT',
-  'Reproductive (Male & Female)','Rheumatology',
-  'Pharmacology','Biostatistics & Epidemiology','Ethics & Law',
-  'Anatomy','Biochemistry','Immunology'
-];
-
 export const SYS_COLOR = {
   'Internal Medicine':'#2563eb','Surgery':'#dc2626','Pediatrics':'#16a34a',
   'Obstetrics & Gynecology':'#db2777','Psychiatry':'#7c3aed',

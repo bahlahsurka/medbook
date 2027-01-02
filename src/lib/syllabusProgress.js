@@ -158,19 +158,6 @@ export function buildSystemRegister(allEntriesObj, userSystems, fallbackColor = 
   return { inProgress, notStarted, completed, empty };
 }
 
-// Flattened, render-order row list (groups concatenated in rank order) —
-// convenient when a caller just wants "every row, correctly ordered,
-// group boundaries included" without re-deriving it from buildSystemRegister
-// itself.
-export function flattenRegister(register) {
-  return [
-    ...register.inProgress.map(r => ({ ...r, group: 'in-progress' })),
-    ...register.notStarted.map(r => ({ ...r, group: 'not-started' })),
-    ...register.completed.map(r => ({ ...r, group: 'completed' })),
-    ...register.empty.map(r => ({ ...r, group: 'empty' })),
-  ];
-}
-
 // Supabase/PostgREST caps a single request at 1000 rows (project default)
 // and silently truncates past it rather than erroring — see Insights.js's
 // own fetchAllRows for the first place this bit MedBook. A 7-day review_log

@@ -75,25 +75,6 @@ function inProgressResponse(res) {
 // for an abandoned one.
 const CLAIM_STALE_MS = 65_000;
 
-// Maps a transport/validation-level failure to an HTTP status the client
-// can react to sensibly — same vocabulary api/analyze.mjs's statusForKind
-// uses for the kinds they share (quota/auth/config/overloaded), plus a few
-// specific to this endpoint.
-function statusForKind(kind) {
-  switch (kind) {
-    case 'validation': return 400;
-    case 'not_found': return 404;
-    case 'in_progress': return 409;
-    case 'quota': return 429;
-    case 'rate_tpm': return 429;
-    case 'auth': return 401;
-    case 'config': return 500;
-    case 'overloaded': return 503;
-    case 'invalid_diagram': return 502;
-    default: return 502; // network / truncated / empty / api / invalid_output
-  }
-}
-
 // Clear, plain-language copy per failure kind for the client to show
 // as-is — api/analyze.mjs's own `error` message was already written to be
 // shown directly (never a raw Groq string), and this keeps that same

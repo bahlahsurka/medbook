@@ -35,7 +35,6 @@
 // node/cell/highlight already uses — both for user trust and so
 // keyPointsFidelity.js has something concrete to check each bullet
 // against).
-export const KEY_POINTS_PROMPT_VERSION = 'v1';
 
 export const KEY_POINTS_EMPHASIS = ['red_flag', 'high_yield', 'normal'];
 

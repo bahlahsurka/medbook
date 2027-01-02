@@ -564,12 +564,3 @@ export function toggleRichMarker(text, start, end, kind) {
   }
   return coalesceSegments(segments).map(wrapSegmentMarkers).join('');
 }
-
-// Get selection offsets from a textarea — works on all platforms
-export function getTextareaSelection(ta) {
-  if (!ta) return null;
-  const start = ta.selectionStart;
-  const end   = ta.selectionEnd;
-  if (start === end) return null;
-  return { start, end };
-}
