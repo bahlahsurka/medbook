@@ -115,7 +115,7 @@ export async function buildSnapshot(entryId, systemColor) {
 /** The entry's share row ({ token, snapshot }) or null. */
 export async function getShare(entryId) {
   const { data, error } = await supabase.from('shared_entries')
-    .select('token, snapshot, updated_at').eq('entry_id', entryId).maybeSingle();
+    .select('token, snapshot, updated_at').eq('entry_id', entryId).gt('expires_at', new Date().toISOString()).maybeSingle(); // an expired link makes way for a new one
   if (error) throw new Error(error.message);
   return data || null;
 }

@@ -19,7 +19,7 @@ import { useRailTooltip, RailTooltip, ThemeGlyph, Avatar, AccountMenu } from './
 
 export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, view, activeSystem, inSystem,
   recent, dueTotal, menuOpen, onToggleMenu, explorerOpen, onOpenExplorer, onNavigate, onOpenSystem,
-  user, entryCount, onManageSystems, onExport, onImport, onLogout }) {
+  user, entryCount, onManageSystems, onSharedLinks, onExport, onImport, onLogout }) {
   const { tip, bind, hide } = useRailTooltip();
   const [account, setAccount] = useState(null); // trigger rect while the menu is open
   const accountBtn = useRef(null);
@@ -159,7 +159,7 @@ export default function NavRail({ t, isDark, toggleTheme, width, compact, tiny, 
       <AccountMenu t={t} open={!!account} anchor={account} placement="right" user={user} entryCount={entryCount}
         themeItem={tiny ? { isDark, onToggle: toggleTheme } : null}
         onClose={(refocus) => { setAccount(null); if (refocus) accountBtn.current?.focus(); }}
-        onProfile={() => onNavigate('profile')} onManageSystems={onManageSystems} onExport={onExport} onImport={onImport} onLogout={onLogout} />
+        onProfile={() => onNavigate('profile')} onManageSystems={onManageSystems} onSharedLinks={onSharedLinks} onExport={onExport} onImport={onImport} onLogout={onLogout} />
     </div>
   );
 }

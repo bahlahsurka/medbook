@@ -5,6 +5,7 @@
 // nobody does. See src/lib/media/entryImageCopy.js for what each action does.
 import { createClient } from '@supabase/supabase-js';
 import { r2FromEnv } from '../src/lib/media/MediaService.js';
+import { shareHandler } from '../src/lib/sharing/server.js';
 import { BUCKET, imageHealth, copyBatch, verifyBatch, sampleEntries } from '../src/lib/media/entryImageCopy.js';
 
 const strings = (v, max) => (Array.isArray(v) ? v.filter(s => typeof s === 'string').slice(0, max) : []);
@@ -12,6 +13,9 @@ const strings = (v, max) => (Array.isArray(v) ? v.filter(s => typeof s === 'stri
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  // POST /api/share arrives here too (vercel.json): the free hosting plan allows
+  // 12 endpoints and all 12 are taken. It does its own sign-in check.
+  if (typeof req.body?.share === 'string') return shareHandler(req, res);
   const header = req.headers?.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Sign in again, then retry.' });

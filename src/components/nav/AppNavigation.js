@@ -24,7 +24,7 @@ const SYSTEM_VIEWS = ['list', 'add', 'detail'];
 
 export default function AppNavigation({ layout, viewportHeight, navOpen, setNavOpen, pinned, setPinned,
   entries, userSystems, activeSystem, view, onNavigateView, onOpenSystem,
-  onExport, onImport, onManageSystems, onLogout, user, explorerSignal = 0, swipeEnabled = false }) {
+  onExport, onImport, onManageSystems, onSharedLinks, onLogout, user, explorerSignal = 0, swipeEnabled = false }) {
   const { t, isDark, toggle } = useTheme();
   const [explorer, setExplorer] = useState(null); // { query } while open
   const explorerOpen = !!explorer;
@@ -121,7 +121,7 @@ export default function AppNavigation({ layout, viewportHeight, navOpen, setNavO
   const navigate = useCallback((v) => { setExplorer(null); onNavigateView(v); }, [onNavigateView]);
   const utilities = {
     onManageSystems: () => { setExplorer(null); onManageSystems(); },
-    onExport, onImport, onLogout,
+    onSharedLinks, onExport, onImport, onLogout,
   };
 
   const panelProps = {

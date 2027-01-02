@@ -9,5 +9,5 @@ export PGDATABASE=mb_rules PGOPTIONS='-c client_min_messages=warning'
 run() { psql -qX -v ON_ERROR_STOP=1 "$@" >/dev/null; }
 run -f tests/db/schema.sql
 # Changes that come after the schema was read, twice: they must be safe to repeat.
-for f in SUPABASE_MIGRATION_IMAGE_TRASH.sql; do run -f "$f"; run -f "$f"; done
+for f in SUPABASE_MIGRATION_IMAGE_TRASH.sql SUPABASE_MIGRATION_SHARING.sql; do run -f "$f"; run -f "$f"; done
 for t in tests/db/*.test.sql; do run -f "$t"; echo "passed: $t"; done

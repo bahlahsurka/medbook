@@ -46,7 +46,9 @@ const ProfilePage = lazy(() => import('./components/profile/ProfilePage'));
 const OwnerImages = lazy(() => import('./components/OwnerImages'));
 const ImageHealth = lazy(() => import('./components/ImageHealth'));
 import PendingSyncIndicator from './components/PendingSyncIndicator';
-import SharedEntryModal from './components/SharedEntryModal';
+import SharedLink from './components/sharing/SharedLink';
+import SharedLinks from './components/sharing/SharedLinks';
+import { share, countText } from './lib/sharing/client';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
 import ClearInputButton from './components/ClearInputButton';
 import { useNewVersionAvailable, holdReload } from './lib/appVersion';
@@ -624,7 +626,36 @@ export default function App() {
     routerNavigate(location.pathname + location.search, { replace: true, state: rest });
   }, [location.key]);
 
-  const closeShare = useCallback(() => setShareToken(null), []);
+  const [showLinks, setShowLinks] = useState(false);
+  // A link's content just added: { token, path, text }. Undo shows on the screen it opened.
+  const [added, setAdded] = useState(null);
+  const reloadLibrary = useCallback(async () => {
+    const systems = await loadSystems(userId).catch(() => null);
+    if (systems) setUS(systems);
+    await loadEntries(userId, systems || userSystems);
+  }, [userId, userSystems, loadEntries]);
+  const closeShare = useCallback((changed) => { setShareToken(null); if (changed === true) reloadLibrary(); }, [reloadLibrary]);
+  const onShareAdded = useCallback(async (result) => {
+    await reloadLibrary();
+    const token = shareToken;
+    setShareToken(null);
+    const path = result.entries ? paths.system(result.system) : result.system ? paths.cards.folder(result.system) : paths.cards.home();
+    routerNavigate(path);
+    if (!result.added) { showToast('Everything in this link is already in your library'); return; }
+    setAdded({ token, path, text: `Added ${countText(result)}${result.lostImages ? `. ${result.lostImages} image${result.lostImages === 1 ? ' was' : 's were'} already gone` : ''}` });
+  }, [shareToken, reloadLibrary, routerNavigate, showToast]);
+  const onShareUndone = useCallback(async ({ entries: gone, cards, kept }) => {
+    setShareToken(null); setAdded(null);
+    routerNavigate(paths.dashboard());
+    await reloadLibrary();
+    showToast(`Removed ${countText({ entries: gone, cards })}${kept ? `. Kept ${kept} you had already used` : ''}`);
+  }, [reloadLibrary, routerNavigate, showToast]);
+  const undoAdded = async () => {
+    const { token } = added;
+    setAdded(a => ({ ...a, busy: true }));
+    try { await onShareUndone(await share('undo', { token })); }
+    catch (e) { setAdded(a => a && { ...a, busy: false }); showToast(e.message, 'err'); }
+  };
   const openOwnShared = useCallback((entryId) => {
     setShareToken(null);
     const own = Object.values(entries).flat().find(e => e.id === entryId);
@@ -929,7 +960,6 @@ export default function App() {
   useBackClose(showQuickAdd, () => setQuickAdd(false));
   useBackClose(showManage, () => setManage(false));
   useBackClose(showSysReview, () => setSysReview(false));
-  useBackClose(!!shareToken, closeShare);
 
   // Recovery takes priority over everything else, including an active
   // session — a recovery-flow sign-in still makes `session` truthy below,
@@ -964,6 +994,7 @@ export default function App() {
         </Suspense>
       </div>
     );
+    if (route.view === 'share' && parseShareToken(pathname)) return <SharedLink token={parseShareToken(pathname)} signedIn={false} onSignIn={() => routerNavigate('/app')} />;
     return <Auth />;
   }
 
@@ -1031,6 +1062,23 @@ export default function App() {
         </div>
       )}
 
+      {added && pathname === added.path && !toast && (
+        <div role="status" style={{position:'fixed',left:0,right:0,zIndex:Z.toast,display:'flex',justifyContent:'center',padding:'0 16px',pointerEvents:'none',
+          bottom:`calc(env(safe-area-inset-bottom, 0px) + ${isMobile ? 92 : 20}px)`}}>
+          <div className="mb-added" style={{pointerEvents:'auto',display:'flex',alignItems:'center',gap:4,maxWidth:520,background:t.surface,color:t.text,
+            border:`1px solid ${t.border}`,borderRadius:18,padding:'4px 4px 4px 16px',fontSize:FONT.size.base,lineHeight:1.35,boxShadow:elevation(t,'md')}}>
+            <style>{`.mb-added { transition: opacity 250ms cubic-bezier(0.23,1,0.32,1), transform 250ms cubic-bezier(0.23,1,0.32,1); }
+              @starting-style { .mb-added { opacity: 0; transform: translateY(8px); } }
+              @media (prefers-reduced-motion: reduce) { .mb-added { transition: opacity 200ms ease; } @starting-style { .mb-added { transform: none; } } }`}</style>
+            <span style={{flex:1}}>{added.text}</span>
+            <button type="button" disabled={added.busy} onClick={undoAdded} style={{minHeight:40,padding:'0 12px',border:'none',background:'none',color:t.accentText,
+              fontFamily:'inherit',fontSize:FONT.size.base,fontWeight:FONT.weight.semibold,cursor:'pointer'}}>{added.busy ? 'Removing…' : 'Undo'}</button>
+            <button type="button" aria-label="Dismiss" onClick={()=>setAdded(null)} style={{width:40,height:40,padding:0,border:'none',background:'none',color:t.text3,cursor:'pointer',
+              display:'grid',placeItems:'center'}}><IconX size={15} /></button>
+          </div>
+        </div>
+      )}
+
       {newVersion && (
         <div role="status" style={{position:'fixed',left:'50%',transform:'translateX(-50%)',
           bottom:'max(20px, env(safe-area-inset-bottom))',zIndex:400,display:'flex',alignItems:'center',gap:12,
@@ -1052,8 +1100,9 @@ export default function App() {
       {showOnboard && profileStatus === 'unavailable' && <Onboarding onDone={()=>{localStorage.setItem(ONBOARD_KEY,'1');setOnboard(false);}} />}
       {showManage  && <ManageSystems systems={userSystems} synced={systemsSynced} onPersist={persistSystems} onClose={()=>setManage(false)} userId={session.user.id} />}
       {showQuickAdd && <QuickAdd userId={session.user.id} activeSystem={activeSystem} userSystems={userSystems} color={color} onSaved={onSaved} onClose={()=>setQuickAdd(false)} />}
-      {shareToken && <SharedEntryModal token={shareToken} userId={session.user.id} userSystems={userSystems}
-        onClose={closeShare} onOpenOwn={openOwnShared} onSaved={onSharedSaved} />}
+      {shareToken && <SharedLink token={shareToken} signedIn userId={session.user.id} userSystems={userSystems}
+        onClose={closeShare} onOpenOwn={openOwnShared} onSaved={onSharedSaved} onAdded={onShareAdded} onUndone={onShareUndone} />}
+      {showLinks && <SharedLinks onClose={() => setShowLinks(false)} />}
       {showSysReview && <SystemReview system={activeSystem} entries={entries[activeSystem]||[]} color={color} onReviewed={onReviewed} onClose={()=>setSysReview(false)} userId={session.user.id} />}
 
       <input ref={importRef} type="file" accept=".json" style={{display:'none'}} onChange={importJSON} />
@@ -1065,7 +1114,7 @@ export default function App() {
         entries={entries} userSystems={userSystems} activeSystem={activeSystem} view={view}
         onNavigateView={switchView} onOpenSystem={sys=>navigate(sys,'list')}
         onExport={exportJSON} onImport={()=>importRef.current?.click()}
-        onManageSystems={()=>setManage(true)} onLogout={()=>supabase.auth.signOut()}
+        onManageSystems={()=>setManage(true)} onSharedLinks={()=>setShowLinks(true)} onLogout={()=>supabase.auth.signOut()}
         user={session.user} explorerSignal={explorerSignal}
         swipeEnabled={isMobile /* phones only (≤768px): swipe to open/close the drawer */} />
 

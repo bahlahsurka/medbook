@@ -32,6 +32,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/api/share",
+      "destination": "/api/owner-images"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/app.html"
     }

@@ -17,7 +17,7 @@ import ClearInputButton from '../ClearInputButton';
 
 export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, onTogglePin, onClose,
   view, onNavigate, stats, activeSystem, inSystem, dueTotal, onOpenSystem, onOpenExplorer,
-  user, entryCount, onManageSystems, onExport, onImport, onLogout, panelRef }) {
+  user, entryCount, onManageSystems, onSharedLinks, onExport, onImport, onLogout, panelRef }) {
   const [query, setQuery] = useState('');
   const [showEmpty, setShowEmpty] = useState(false);
   const [account, setAccount] = useState(null);
@@ -209,7 +209,7 @@ export default function NavPanel({ t, isDark, toggleTheme, width, mode, pinned, 
 
       <AccountMenu t={t} open={!!account} anchor={account} placement="up" user={user} entryCount={entryCount}
         onClose={(refocus) => { setAccount(null); if (refocus) accountBtn.current?.focus(); }}
-        onProfile={() => onNavigate('profile')} onManageSystems={onManageSystems} onExport={onExport} onImport={onImport} onLogout={onLogout} />
+        onProfile={() => onNavigate('profile')} onManageSystems={onManageSystems} onSharedLinks={onSharedLinks} onExport={onExport} onImport={onImport} onLogout={onLogout} />
     </div>
   );
 }

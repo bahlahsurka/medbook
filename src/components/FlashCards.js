@@ -30,6 +30,7 @@ import { OWN_CARDS_DEFAULTS, studyMinutesToCardBudget } from '../lib/ownCards/se
 import { mergeOutboxIntoRows } from '../lib/ratingOutbox';
 import { syncEntryCard } from '../lib/entryDeck';
 import ClearInputButton from './ClearInputButton';
+import ShareDialog from './sharing/ShareDialog';
 
 // Sentinel key for cards with no system assigned (legacy cards, or anything
 // created before folders existed). Never stored in the DB as this string —
@@ -319,6 +320,7 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
   // issue into a second screen. A "Select" button avoids it entirely.
   const [bulkMode, setBulkMode]   = useState(false);
   const [selectedIds, setSelIds]  = useState(new Set());
+  const [sharing, setSharing]     = useState(null); // what ShareDialog should share
   const [bulkTarget, setBulkTarget] = useState('');
   const [bulkBusy, setBulkBusy]   = useState(false);
 
@@ -1126,6 +1128,7 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
         <StudyByTimePicker t={t} userId={userId} system={scopeToOwnCardsSystem(studyByTimeTarget.scope)}
           scopeLabel={studyByTimeTarget.label} onStart={startStudyByTimeBudget} onClose={() => setStudyByTimeTarget(null)} />
       )}
+      {sharing && <ShareDialog what={sharing} onClose={() => setSharing(null)} />}
       {studyModals}
       <button onClick={backToFolders} className="mb-fc-btn" style={{ background:'none', border:'none',
         color:t.text3, cursor:'pointer', fontSize:TYPE.sm, fontWeight:FONT.weight.medium, marginBottom:SPACE.sm,
@@ -1176,6 +1179,12 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
               {bulkMode ? 'Cancel' : 'Select'}
             </Btn>
           )}
+          {folderCards.length > 0 && !bulkMode && (
+            <Btn t={t} tone="ghost" style={quiet}
+              onClick={() => setSharing({ kind: 'cards', title: folderLabel, name: activeFolder === UNCAT ? null : activeFolder, count: folderCards.length })}>
+              Share
+            </Btn>
+          )}
           {!bulkMode && <Btn t={t} tone="ghost" style={quiet} icon={<IconPlus size={14} />} onClick={openAdd}>New Card</Btn>}
         </div>
       </div>
@@ -1204,6 +1213,12 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
                 border:'none', borderRadius:RADIUS.pill, padding:`0 ${SPACE.lg}px`, minHeight:40,
                 cursor: (bulkTarget && !bulkBusy) ? 'pointer' : 'default' }}>
                 {bulkBusy ? 'Moving…' : 'Move'}
+              </button>
+              <button className="mb-fc-btn" onClick={() => setSharing({ kind: 'cards', title: 'selected cards', name: null, count: selectedIds.size, cardIds: [...selectedIds] })} style={{
+                fontSize:TYPE.sm, fontWeight:FONT.weight.semibold, fontFamily:'Inter,sans-serif',
+                background:t.surface, color:t.text2, border:`1px solid ${t.borderStrong}`,
+                borderRadius:RADIUS.pill, padding:`0 ${SPACE.lg}px`, minHeight:40, cursor:'pointer' }}>
+                Share
               </button>
               <button className="mb-fc-btn" onClick={bulkDelete} disabled={bulkBusy} style={{
                 fontSize:TYPE.sm, fontWeight:FONT.weight.semibold, fontFamily:'Inter,sans-serif',
