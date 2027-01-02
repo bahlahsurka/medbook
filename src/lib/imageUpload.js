@@ -102,9 +102,9 @@ async function askServer(body) {
 }
 
 /**
- * Removes images of entries that were just deleted, except any that another
- * entry (or a system cover) still shows. The server decides which those are.
- * Runs in the background; nothing waits for it. Never throws: the entry is already gone, and a leftover file harms nothing.
+ * Marks images of entries that were just deleted as trash. The server removes
+ * them after 30 days, and only if nothing uses them (lib/media/imageTrash.js).
+ * Runs in the background; nothing waits for it. Never throws: a kept file harms nothing.
  */
 export async function deleteEntryImages(urls) {
   const mine = [...new Set(urls || [])].filter(imagePath);

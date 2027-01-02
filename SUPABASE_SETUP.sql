@@ -38,7 +38,8 @@ insert into storage.buckets (id, name, public)
 values ('entry-images', 'entry-images', true)
 on conflict (id) do nothing;
 
--- Storage policy: users can upload/read/delete their own images
+-- Storage policy: users can upload and list their own images. Only the server removes
+-- one (SUPABASE_MIGRATION_IMAGE_TRASH.sql).
 create policy "User image upload"
   on storage.objects for insert
   with check (bucket_id = 'entry-images' and auth.uid()::text = (storage.foldername(name))[1]);
@@ -46,10 +47,6 @@ create policy "User image upload"
 -- Owner-only LISTING. Images still open by exact link (public bucket).
 create policy "Users list own images"
   on storage.objects for select to authenticated
-  using (bucket_id = 'entry-images' and auth.uid()::text = (storage.foldername(name))[1]);
-
-create policy "User image delete"
-  on storage.objects for delete
   using (bucket_id = 'entry-images' and auth.uid()::text = (storage.foldername(name))[1]);
 
 -- Done!

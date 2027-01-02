@@ -10,7 +10,7 @@ import { useTheme, FONT, SPACE, RADIUS } from '../lib/theme';
 const mb = (n) => `${Math.round(n / 1e6).toLocaleString()} MB`;
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
-async function ask(body, tries = 4) {
+export async function ask(body, tries = 4) {
   for (let i = 1; ; i++) {
     let status = 0, data = null;
     try {

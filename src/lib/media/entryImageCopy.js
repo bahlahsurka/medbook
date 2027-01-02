@@ -135,3 +135,29 @@ export async function sampleEntries({ db, storage, r2, userId, supabaseUrl, coun
       status: !file ? 'missing in Supabase' : !copy ? 'missing in R2' : differs(file, copy) ? 'different' : 'same' };
   })) })));
 }
+
+/** Every note of every user: how many images they use, and which notes point at a file R2 doesn't have. Reads only. */
+export async function imageHealth({ db, storage, r2 }) {
+  const notes = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('entries').select('id,images').order('id').range(from, from + 999);
+    if (error) throw new Error('The notes could not be read');
+    notes.push(...data);
+    if (data.length < 1000) break;
+  }
+  const [files, there, trash] = await Promise.all([listSupabase(storage), r2.list(), db.from('image_trash').select('path', { count: 'exact', head: true })]);
+  const used = new Set(), missing = new Map(), unknown = new Set();
+  for (const { id, images } of notes) for (const url of images || []) {
+    const path = imagePath(url);
+    if (!path) { unknown.add(id); continue; }
+    used.add(path);
+    if (!there.has(path)) missing.set(path, [...(missing.get(path) || []), id]);
+  }
+  const noteIds = (list) => [...new Set(list.flatMap(([, ids]) => ids))];
+  const all = [...missing], lost = all.filter(([p]) => !files.has(p));
+  return { notes: notes.filter(n => n.images?.length).length, used: used.size, missing: missing.size,
+    // Missing from R2 but still in Supabase: the app shows it from there.
+    onlyInSupabase: { images: all.length - lost.length, noteIds: noteIds(all.filter(([p]) => files.has(p))) },
+    lost: { images: lost.length, noteIds: noteIds(lost) },
+    unknownAddress: [...unknown], inTrash: trash.error ? null : trash.count };
+}
