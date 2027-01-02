@@ -70,3 +70,10 @@ describe('questions from a note', () => {
     expect(checkQuestions(raw, note, [q])).toEqual([]);
   });
 });
+
+test('a gap is never an ordinary word, a question line, or a word the line repeats', () => {
+  const gaps = makeGaps({ title: 'Beta blockers', notes: 'What is the recommended treatment for an overdose of these drugs?\n'
+    + 'Surgery is recommended as soon as possible in all patients with known mutations.\n'
+    + 'They are competitive antagonists for catecholamines by binding to a catecholamine receptor.' });
+  expect(gaps.map(g => g.answer.text)).toEqual(['mutations', 'competitive']);
+});

@@ -135,14 +135,24 @@ const DULL = new Set(('patient patients treatment management diagnosis disease s
   + 'common commonly cause causes caused usually often because should would could after before during through within without between increase increased '
   + 'decrease decreased associated first second about there where other another which while normal abnormal important management option answer correct '
   + 'incorrect question explanation symptoms symptom clinical features feature history years months weeks hours therapy further testing '
-  + 'results result found shows typical typically likely unlikely indicated example therefore however severe acute chronic').split(' '));
+  + 'results result found shows typical typically likely unlikely indicated example therefore however severe acute chronic '
+  // Ordinary words: a blank here tests the sentence, not the medicine.
+  + 'possible recommended characteristic characterized characteristics candidates candidate operation occurs occur occurring occurred multiple single several '
+  + 'suitable appropriate adequate available necessary required requires require additional similar different difference various certain particular specific '
+  + 'general generally frequent frequently usual mostly mainly especially commonly rarely related includes involved involves involving develop develops '
+  + 'developed developing continue continued receive received given used using used helpful useful unclear known called consists consist based result resulting '
+  + 'leads leading causing caused followed following prior early later younger older elderly adults women children people infants individual individuals '
+  + 'factor factors finding findings examination evaluation approach method effect effects affect affects affected function number amount level levels higher lower '
+  + 'greater strongly virtually nearly almost although since until unless whether despite contrast addition further example examples performed presence absence '
+  + 'initial initially primary secondary condition conditions disorder disorders problem medication medications medicine agent agents drugs choice preferred best '
+  + 'remain remains reserved physical these those their there which where being having makes making helps allow allows prevent prevents suggest suggests suggestive consistent').split(' '));
 const title = (entry) => new Set(words(entry.title));
 
 /** Up to `max` questions: highlighted lines first, then lines the Key Points use, then the rest. */
 export function makeGaps(entry, max = 4) {
   const notes = String(entry.notes || ''), plain = plainNote(notes);
   if (!hasEnoughText(notes)) return [];
-  const lines = noteLines(plain).filter(l => l.length <= 320);
+  const lines = noteLines(plain).filter(l => l.length <= 320 && !/\?$/.test(l));
   const inTitle = title(entry);
   const marked = (Array.isArray(entry.highlights) ? entry.highlights : []).map(h => plainNote(notes.slice(h?.start, h?.end)).trim()).filter(Boolean);
   const key = (entry.ai_sections?.keyPoints?.content?.sections || []).flatMap(s => s?.bullets || []).map(b => new Set(words(b?.text))).filter(s => s.size);
@@ -155,15 +165,18 @@ export function makeGaps(entry, max = 4) {
     const inMark = marked.filter(m => line.includes(m)).join(' ');
     const once = [...line.matchAll(/[\p{L}][\p{L}'’-]{4,}/gu)].map(m => m[0]).filter(w => !DULL.has(w.toLowerCase())
       && !words(w).some(x => inTitle.has(x)) && words(w).length
-      && line.toLowerCase().split(/[^\p{L}]+/u).filter(x => x === w.toLowerCase()).length === 1);
+      && !/ly$/i.test(w)
+      // once only, counting its plural and close relatives, or the rest of the line gives it away
+      && line.toLowerCase().split(/[^\p{L}]+/u).filter(x => x.slice(0, 7) === w.toLowerCase().slice(0, 7)).length === 1);
     const worth = (w) => w.length + (inMark.includes(w) ? 20 : 0) + (/(?:itis|osis|emia|aemia|pathy|ectomy|oma|ine|ol|ide|cillin|mycin|pril|sartan|statin|azole)$/i.test(w) ? 6 : 0);
     return once.sort((a, b) => worth(b) - worth(a))[0];
   };
   const out = [], used = new Set();
   for (const line of lines.map((l, i) => [l, score(l), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0])) {
     const word = pick(line);
-    if (!word || used.has(word.toLowerCase())) continue;
-    used.add(word.toLowerCase());
+    const stem = word?.toLowerCase().slice(0, 7);
+    if (!word || used.has(stem)) continue;
+    used.add(stem);
     out.push({ kind: 'gap', prompt: line.replace(word, '____'), options: [], answer: { text: word, accept: [] }, source_line: line });
     if (out.length === max) break;
   }
