@@ -23,6 +23,7 @@
 // responsibility api/analyze.mjs already has with DetailView.js.
 
 import { createClient } from '@supabase/supabase-js';
+import { allowAI } from '../src/services/ai/dailyLimit.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 import { buildKeyPointsPrompt, KEY_POINTS_SYSTEM_INSTRUCTION, GROQ_KEY_POINTS_SCHEMA, GEMINI_KEY_POINTS_ADDENDUM } from '../src/services/ai/KeyPointsPromptBuilder.js';
@@ -80,6 +81,8 @@ export default async function handler(req, res) {
   if (notes.length < MIN_NOTES_LENGTH) {
     return res.status(400).json({ error: 'The Review is too short to summarize meaningfully. Write a bit more first.', kind: 'validation' });
   }
+
+  if (!await allowAI(res, user.id, notes)) return undefined;
 
   // Shared provider chain (Groq first, then the other free providers, then Gemini — see
   // aiRouter.js) on the compressed notes; Key Points that fail validation on

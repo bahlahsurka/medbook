@@ -22,6 +22,7 @@ export default async function handler(req, res) {
   if (!rootDeckId || !Array.isArray(filenames)) {
     return res.status(400).json({ error: 'rootDeckId and filenames[] required' });
   }
+  if (filenames.length > 1000) return res.status(400).json({ error: 'Too many files in one request' });
 
   const anonClient = createClient(
     process.env.REACT_APP_SUPABASE_URL || process.env.SUPABASE_URL,
@@ -70,6 +71,6 @@ export default async function handler(req, res) {
     return res.status(200).json(resolved);
   } catch (err) {
     console.error('[imported-media-resolve] failed', { rootDeckId: root.id, message: err.message });
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'Could not load the images. Please try again.' });
   }
 }

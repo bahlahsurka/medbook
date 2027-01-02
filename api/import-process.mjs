@@ -26,12 +26,17 @@ import { createClient } from '@supabase/supabase-js';
 import { writeFile, mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
+import { createHmac } from 'crypto';
 import { PassThrough, Readable } from 'stream';
 import { createMediaService } from '../src/lib/media/MediaService.js';
+import { isOwnArchiveUrl } from '../src/lib/importedDecks/archivePath.js';
 
 const TIME_BUDGET_MS = 240_000;   // leave headroom under the 300s ceiling
 const NOTE_BATCH = 500;
 const MEDIA_BATCH = 50;
+
+/** Proof that a hand-off came from this function itself, for one job only. */
+const handoffKey = (jobId) => createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY || '').update(`import:${jobId}`).digest('hex');
 
 /* ---------------- range-based archive access ---------------- */
 
@@ -102,12 +107,22 @@ export default async function handler(req, res) {
     process.env.SUPABASE_SERVICE_ROLE_KEY
   );
 
-  let job;
-  try {
-    const { data, error } = await db.from('import_jobs').select('*').eq('id', jobId).single();
-    if (error || !data) throw new Error('Import job not found');
-    job = data;
+  // Either this function handing the job on to itself, or its signed-in owner.
+  const handedOn = req.headers?.['x-import-key'] === handoffKey(jobId);
+  let userId = null;
+  if (!handedOn) {
+    const token = (req.headers?.authorization || '').replace(/^Bearer /, '');
+    const { data, error } = token ? await db.auth.getUser(token) : {};
+    if (!token || error || !data?.user) return res.status(401).json({ error: 'Please sign in again.' });
+    userId = data.user.id;
+  }
 
+  const { data: job } = await db.from('import_jobs').select('*').eq('id', jobId).maybeSingle();
+  if (!job || (!handedOn && job.user_id !== userId)) return res.status(404).json({ error: 'Import job not found' });
+  // The browser writes blob_url, so it is only trusted inside the owner's folder.
+  const ownArchive = isOwnArchiveUrl(job.blob_url, job.user_id);
+
+  try {
     if (job.status === 'cancelled') {
       return res.status(200).json({ status: job.status, message: 'Nothing to do.' });
     }
@@ -135,7 +150,7 @@ export default async function handler(req, res) {
       // completed job that still has a blob_url — cheap (one HTTP call)
       // and safe (del() on an already-gone object just no-ops), and this
       // time an actual failure gets logged instead of vanishing.
-      if (job.blob_url) await cleanupSourceArchive(db, jobId, job.blob_url);
+      if (ownArchive) await cleanupSourceArchive(db, jobId, job.blob_url);
       return res.status(200).json({
         status: 'completed', message: 'Already completed.', deckId: job.deck_id,
         notes: noteCount, cards: cardCount,
@@ -178,10 +193,11 @@ export default async function handler(req, res) {
       job.status = resumeStatus;
     }
 
-    const userId = job.user_id;
+    userId = job.user_id;
     const media = createMediaService({ db });
 
     // ---- open the archive (range requests only) ----
+    if (!ownArchive) throw new Error('This import is from an older version. Please add the file again.');
     const meta = await head(job.blob_url, { access: 'private' });
     const directory = await unzipper.Open.custom(makeBlobRangeSource(job.blob_url, meta.size));
 
@@ -449,13 +465,11 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ status: job.status });
   } catch (err) {
-    if (job) {
-      await updateJob(db, jobId, {
-        status: 'failed',
-        error_message: err.message,
-        error_detail: { stack: err.stack?.slice(0, 2000) },
-      }).catch(() => {});
-    }
+    await updateJob(db, jobId, {
+      status: 'failed',
+      error_message: err.message,
+      error_detail: { stack: err.stack?.slice(0, 2000) },
+    }).catch(() => {});
     // The original .apkg is intentionally NOT deleted on failure, so a retry
     // never requires re-uploading a 900MB file.
     return res.status(500).json({ status: 'failed', error: err.message });
@@ -496,7 +510,7 @@ async function selfInvoke(req, jobId) {
   // wherever its cursor was forever, looking identical to "still working"
   // from the UI. Confirmed live: a real import got stuck at 250/N media
   // for 2+ hours with nothing anywhere indicating why. Now at least logged.
-  fetch(`${proto}://${host}/api/import-process?jobId=${jobId}`, { method: 'POST' })
+  fetch(`${proto}://${host}/api/import-process?jobId=${jobId}`, { method: 'POST', headers: { 'x-import-key': handoffKey(jobId) } })
     .catch(e => console.error('[import-process] selfInvoke: hand-off request failed', { jobId, message: e.message }));
 }
 

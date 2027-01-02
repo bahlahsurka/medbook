@@ -22,6 +22,7 @@
 
 import { handleUpload } from '@vercel/blob/client';
 import { createClient } from '@supabase/supabase-js';
+import { isOwnArchivePath } from '../src/lib/importedDecks/archivePath.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -42,16 +43,14 @@ export default async function handler(req, res) {
       body: req.body,
       request: req,
       onBeforeGenerateToken: async (pathname) => {
-        // Scope every upload under the verified user's own prefix, ignoring
-        // whatever path the client asked for beyond the filename itself —
-        // same intent as the original script's `apkg-poc/${basename}` key,
-        // just per-user instead of a single shared folder.
-        const safeName = pathname.split('/').pop().replace(/[^A-Za-z0-9._-]/g, '_');
+        // handleUpload signs the path the BROWSER asked for and ignores any
+        // pathname returned here, so the user's own folder has to be checked,
+        // not assigned. import-process.mjs only opens files in that folder.
+        if (!isOwnArchivePath(pathname, user.id)) throw new Error('Please refresh the page and try again.');
         return {
-          pathname: `imported-decks/${user.id}/${Date.now()}-${safeName}`,
+          maximumSizeInBytes: 1024 ** 3, // the whole free storage allowance
           allowedContentTypes: ['application/octet-stream', 'application/zip', 'application/x-zip-compressed'],
-          addRandomSuffix: false, // already unique via the timestamp prefix
-          access: 'private',       // matches the proven script — never public
+          addRandomSuffix: true, // the address can't be guessed
           tokenPayload: JSON.stringify({ userId: user.id }),
         };
       },

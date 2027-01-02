@@ -5,16 +5,13 @@
 //
 // Now the fallback provider, called ONLY from api/analyze.mjs when Groq's
 // quota is exhausted (or Groq isn't configured at all) — see that file's
-// header comment. Predicted correctly: moving the key server-side needed
-// zero changes to this file itself, since it only ever used `fetch` and
-// `process.env`, both available in Node. REACT_APP_GEMINI_API_KEY keeps its
-// name (no Vercel env var rename needed) — the REACT_APP_ prefix only
-// controls what Create React App inlines into the BROWSER bundle; nothing
-// in client code imports this module anymore, so the key simply never
-// appears there now, without this still being the var's "real" name.
+// header comment. The key must never have a REACT_APP_ name: a library in the
+// bundle reads `process.env[name]`, so the build puts EVERY REACT_APP_ value
+// into the public JavaScript, used or not.
 import { SYSTEM_INSTRUCTION, RESPONSE_SCHEMA } from './PromptBuilder.js';
 
-const API_KEY = process.env.REACT_APP_GEMINI_API_KEY;
+// shortcut: the old name is still read until it is removed from Vercel; drop it then.
+const API_KEY = process.env.GEMINI_API_KEY || process.env.REACT_APP_GEMINI_API_KEY;
 
 // Gemini's model lineup turns over fast (2.0 shut down June 2026; 2.5 has been
 // seen returning 404 "no longer available" ahead of its own documented
@@ -211,7 +208,7 @@ async function attemptModel(model, userPrompt, signal, task = {}, allowThinkingC
       );
     }
     if (res.status === 400 && /API key/i.test(detail)) {
-      throw new GeminiError('Gemini rejected the API key. Check REACT_APP_GEMINI_API_KEY.', 'auth');
+      throw new GeminiError('Gemini rejected the API key. Check GEMINI_API_KEY.', 'auth');
     }
     if (res.status === 403) {
       throw new GeminiError('Gemini denied access. The key may be restricted or the API not enabled.', 'auth');
@@ -318,7 +315,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 export async function generate(userPrompt, { signal, systemInstruction, responseSchema, maxOutputTokens, label } = {}) {
   if (!isConfigured()) {
     throw new GeminiError(
-      'No Gemini API key found. Add REACT_APP_GEMINI_API_KEY to .env.local (and to Vercel), then restart.',
+      'No Gemini API key found. Add GEMINI_API_KEY to .env.local (and to Vercel), then restart.',
       'config'
     );
   }

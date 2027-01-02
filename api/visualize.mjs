@@ -33,6 +33,7 @@
 // Nothing new here changes that.
 
 import { createClient } from '@supabase/supabase-js';
+import { allowAI } from '../src/services/ai/dailyLimit.js';
 import { runAI, AIRouteError, statusForRouteKind, LONG_NOTE_CHARS } from '../src/services/ai/aiRouter.js';
 import { compressNotesForAI, withHighlightInstruction } from '../src/services/ai/noteCompression.js';
 import { computeContentHash } from '../src/services/ai/contentHash.js';
@@ -231,6 +232,8 @@ export default async function handler(req, res) {
       timing: { totalMs: 0 }, // no Groq call on this path, by construction — not a measurement, a fact
     });
   }
+
+  if (!await allowAI(res, user.id, notes + trimmedExtraContext)) return undefined;
 
   // ---- Dedup: claim this (entry_id, viz_type) slot BEFORE calling Groq,
   // so a second concurrent request for the exact same thing (a double

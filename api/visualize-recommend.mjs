@@ -10,6 +10,7 @@
 // Groq transport (GroqService.js) with api/visualize.mjs, since both of
 // those are correct to reuse as-is, not re-litigate.
 import { createClient } from '@supabase/supabase-js';
+import { allowAI } from '../src/services/ai/dailyLimit.js';
 import { runAI, AIRouteError, statusForRouteKind } from '../src/services/ai/aiRouter.js';
 import { compressNotesForAI } from '../src/services/ai/noteCompression.js';
 import {
@@ -62,6 +63,8 @@ export default async function handler(req, res) {
   if (!notes || notes.length < MIN_NOTES_LENGTH) {
     return res.status(400).json({ error: 'The Review is too short to recommend a format for. Write a bit more first.', kind: 'validation' });
   }
+
+  if (!await allowAI(res, user.id, notes)) return undefined;
 
   // A small classification call through the shared provider chain (see
   // aiRouter.js). Highlights aren't needed to pick a format, so only the

@@ -137,7 +137,13 @@ const HL_DARK = {
 export function resolveHL(color, isDark) {
   if (!color) return null;
   if (isDark && HL_DARK[color.bg]) return HL_DARK[color.bg];
-  return { bg: color.bg, text: color.text };
+  return { bg: cssColor(color.bg, HL_COLORS[0].bg), text: cssColor(color.text, HL_COLORS[0].text) };
+}
+
+// A shared note's highlights come from another person and end up in a style
+// attribute (markedTextToHtml), so only a plain colour may pass.
+function cssColor(value, fallback) {
+  return typeof value === 'string' && /^[#\w(),.% ]{1,40}$/.test(value) ? value : fallback;
 }
 
 // Defensive clamp/sort shared by buildFormattedParts below — never let a
