@@ -3,7 +3,7 @@ import { useLightboxKeys } from '../lib/useLightboxKeys';
 import PillSlider from './PillSlider';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
-import { SYS_COLOR, DIFF_COLOR } from '../lib/constants';
+import { SYS_COLOR } from '../lib/constants';
 import { useTheme, SPACE, RADIUS, FONT, MOTION, Z, BREAKPOINT, fs } from '../lib/theme';
 import { getReviewQueueTheme } from '../lib/reviewQueueTheme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';

@@ -261,17 +261,6 @@ export function IconLayers({ size=14, style, className }) {
   </Svg>;
 }
 
-// Lightning bolt — a compact "this needs attention" marker for the highest-
-// due systems in the Review Queue's priority breakdown.
-export function IconZap({ size=14, style, className }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" style={style} className={className}
-      fill="currentColor" stroke="none">
-      <path d="M13 2 3 14h7l-1 8 11-14h-7l0-6z" />
-    </svg>
-  );
-}
-
 // Upward trend line — Insights nav item. Deliberately distinct from
 // IconChart (plain bars, used for Dashboard) so the two entries read as
 // different destinations at a glance, not two icons for the same idea.

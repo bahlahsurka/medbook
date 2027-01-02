@@ -1,7 +1,7 @@
 // components/profile/road/sheets.js — what opens inside the page's one sheet:
 // less time today, lighter days, and one test.
 import React, { useState } from 'react';
-import { buildPlan, catalogue, iso, num, parse, plural } from '../../../lib/examRoad';
+import { buildPlan, catalogue, iso, num, parse } from '../../../lib/examRoad';
 import { newId } from '../../../lib/examRoadStore';
 import { okScore } from './MockTests';
 

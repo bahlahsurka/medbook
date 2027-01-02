@@ -6,14 +6,6 @@
 // network. Laid out by flowLayout.js.
 export const MECHANISM_NODE_CATEGORIES = ['cause', 'mechanism', 'manifestation', 'consequence', 'red_flag', 'investigation', 'management'];
 
-// Preferred relationship vocabulary (free text in the schema — see
-// visualizationValidationHelpers.js on why relationships aren't an enum).
-export const MECHANISM_RELATIONSHIPS = [
-  'causes', 'results_in', 'leads_to', 'progresses_to', 'extends_into', 'spreads_through', 'spreads_to',
-  'presents_with', 'complicated_by', 'associated_with', 'increases_risk_of', 'requires', 'diagnosed_by', 'treated_with',
-  'can_cause', 'can_result_in', 'can_lead_to', 'can_extend_into', 'can_spread_to', 'may_present_with',
-];
-
 export const GROQ_MECHANISM_DIAGRAM_SCHEMA = {
   type: 'object',
   properties: {

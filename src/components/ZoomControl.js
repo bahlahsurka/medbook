@@ -2,7 +2,7 @@
 // small panel with − / current % / + and Reset. The zoom itself lives in
 // lib/uiZoom.js (applied app-wide, saved to the account).
 import { useEffect, useRef, useState } from 'react';
-import { useTheme, RADIUS, FONT, Z, elevation } from '../lib/theme';
+import { useTheme, RADIUS, Z, elevation } from '../lib/theme';
 import { IconZoom } from '../lib/icons';
 import { ZOOM_STEPS, DEFAULT_ZOOM, useUiZoom, zoomIn, zoomOut, resetZoom } from '../lib/uiZoom';
 

@@ -17,7 +17,6 @@ gsap.registerPlugin(ScrollTrigger, Flip, useGSAP);
 // asked for reduced motion; everyone else gets the same content, composed
 // statically, with at most simple entrance reveals.
 export const CINEMATIC = '(min-width: 1024px) and (prefers-reduced-motion: no-preference)';
-export const GENTLE = '(max-width: 1023.98px) and (prefers-reduced-motion: no-preference)';
 export const MOTION_OK = '(prefers-reduced-motion: no-preference)';
 
 export { gsap, ScrollTrigger, Flip, useGSAP };

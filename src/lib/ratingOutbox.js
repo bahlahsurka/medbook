@@ -69,10 +69,7 @@ function saveQueue(userId, queue) {
   try { localStorage.setItem(storageKey(userId), JSON.stringify(queue)); } catch { /* storage full/unavailable — a rating just won't survive a kill, same degraded mode as any other localStorage use in this app */ }
 }
 
-export function newRatingId() {
-  try { if (crypto?.randomUUID) return crypto.randomUUID(); } catch {}
-  return `rt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
+export { newId as newRatingId } from './newId';
 
 const RPC_BY_KIND = {
   entry: 'apply_entry_ratings',

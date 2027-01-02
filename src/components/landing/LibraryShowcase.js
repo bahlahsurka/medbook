@@ -8,7 +8,7 @@
 // describe (formatting kept, the five highlight colours, the pin), so each
 // claim points at the real thing.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useTheme, RADIUS } from '../../lib/theme';
+import { useTheme } from '../../lib/theme';
 import { HL_COLORS, resolveHL } from '../../lib/highlights';
 import { IconPin, IconImages, IconSearch } from '../../lib/icons';
 import { gsap, Flip, ScrollTrigger, useGSAP, MOTION_OK } from './gsap';

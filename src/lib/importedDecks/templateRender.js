@@ -65,15 +65,6 @@ export function renderCloze(text, ord, revealed) {
   });
 }
 
-/** How many distinct cloze numbers a Text field defines — used to build one card per cloze number. */
-export function countClozes(text) {
-  const seen = new Set();
-  let m;
-  const re = new RegExp(CLOZE_RE);
-  while ((m = re.exec(text || ''))) seen.add(m[1]);
-  return seen.size;
-}
-
 const IMG_RE = /<img[^>]+src\s*=\s*["']([^"']+)["'][^>]*>/gi;
 const SOUND_RE = /\[sound:([^\]]+)\]/gi;
 

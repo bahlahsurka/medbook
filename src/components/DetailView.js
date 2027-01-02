@@ -1423,7 +1423,7 @@ export default function DetailView({ entry, onBack, onDeleted, onUpdated, userId
             </F>
           )}
           <F label="ADD MORE IMAGES">
-            <label data-image-drop style={{display:'inline-block',marginTop:8,background:t.surface2,
+            <label data-image-drop style={{marginTop:8,background:t.surface2,
               border:'none',borderRadius:RADIUS.pill,padding:'8px 16px',
               fontSize:FONT.size.base,cursor:'pointer',fontWeight:FONT.weight.medium,color:t.text2,fontFamily:'Inter,sans-serif',
               display:'inline-flex',alignItems:'center',gap:7}}>

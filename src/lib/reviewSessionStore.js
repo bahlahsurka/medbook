@@ -39,10 +39,7 @@ function sessionKey(userId, scope) {
   return `medbook_review_session_${VERSION}_${userId}_${scope}`;
 }
 
-export function newSessionId() {
-  try { if (crypto?.randomUUID) return crypto.randomUUID(); } catch {}
-  return `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
+export { newId as newSessionId } from './newId';
 
 /** Returns the saved session object, or null if none exists, it's expired,
  *  or it's already marked completed. Never throws — a corrupt/unreadable

@@ -8,8 +8,6 @@
 // into the client for the read-only bits (LIMITS, FREE_TIER_LIMITS) the UI
 // still needs — it has no env/browser dependency either way.
 
-export const PROMPT_VERSION = 'v1';
-
 // Published free-tier ceilings, for the usage estimate shown in the UI.
 // These are NOT read from either provider at runtime — neither free tier
 // reliably exposes a remaining-quota figure — so this is a rough guide
@@ -162,16 +160,6 @@ ${reviewText}
 --- END REVIEW NOTES ---`;
 }
 
-/**
- * Future expansion hook (spec: "Regenerate only High Yield", etc.) — same
- * persona and rules, but scoped to one section.
- */
-export function buildSectionPrompt(reviewText, sectionKey) {
-  return `${buildAnalysisPrompt(reviewText)}
-
-Return ONLY the "${sectionKey}" section. All other sections must be empty arrays.`;
-}
-
 // ============================================================
 // Groq-specific prompt — openai/gpt-oss-20b is a much smaller, weaker
 // model than Gemini and needs far more explicit guidance to avoid the
@@ -279,11 +267,4 @@ Remember: extract only what is present below, in THIS review's own specific term
 --- BEGIN REVIEW NOTES ---
 ${reviewText}
 --- END REVIEW NOTES ---`;
-}
-
-/** Groq's section-regenerate variant — same reasoning as buildSectionPrompt. */
-export function buildGroqSectionPrompt(reviewText, sectionKey) {
-  return `${buildGroqAnalysisPrompt(reviewText)}
-
-Return ONLY the "${sectionKey}" section. All other sections must be empty arrays.`;
 }

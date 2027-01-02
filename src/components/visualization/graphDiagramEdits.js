@@ -92,7 +92,3 @@ export function updateEdge(diagram, index, patch) {
 export function deleteEdge(diagram, index) {
   return { ...diagram, edges: (diagram.edges || []).filter((_, i) => i !== index) };
 }
-
-export function updateTopic(diagram, topicKey, value) {
-  return { ...diagram, [topicKey]: value };
-}

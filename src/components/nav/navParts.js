@@ -7,7 +7,7 @@
 // express those).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { RADIUS, FONT, MOTION, Z } from '../../lib/theme';
+import { FONT, MOTION, Z } from '../../lib/theme';
 import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout, IconPause, IconUser, IconShare } from '../../lib/icons';
 import { useProfile, displayName, initials } from '../../lib/profile';
 import { useReduceAnimations, setReduceAnimations } from '../../lib/motionPrefs';

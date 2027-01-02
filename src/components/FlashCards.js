@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import PillSlider from './PillSlider';
 import { supabase } from '../lib/supabase';
-import { useTheme, SPACE, RADIUS, FONT, TYPE, MOTION, elevation, fs } from '../lib/theme';
+import { useTheme, SPACE, RADIUS, FONT, TYPE, MOTION, elevation } from '../lib/theme';
 import { useReviewKeyboard } from '../lib/useReviewKeyboard';
 import { SYS_COLOR } from '../lib/constants';
 import { IconLayers, IconPlay, IconPlus, IconEdit, IconTrash, IconCheck, IconChevronLeft, IconChevronRight, IconSettings, IconSearch } from '../lib/icons';

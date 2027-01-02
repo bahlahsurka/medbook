@@ -12,9 +12,9 @@
 // because of that move; only this file's internals did.
 
 import { supabase } from '../../lib/supabase.js';
-import { ParseError, isAllEmpty, normalizeSections, emptySections } from './ResponseParser.js';
+import { ParseError, isAllEmpty, normalizeSections } from './ResponseParser.js';
 
-export { ParseError, isAllEmpty, normalizeSections, emptySections };
+export { ParseError, isAllEmpty, normalizeSections };
 
 /** Thrown for anything that isn't a parse failure — transport, quota, auth, config. */
 export class AIServiceError extends Error {

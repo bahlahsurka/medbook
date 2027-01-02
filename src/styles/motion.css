@@ -53,18 +53,9 @@
   from { opacity: 0; transform: translateX(36px) scale(0.98); }
   to   { opacity: 1; transform: none; }
 }
-@keyframes mb-slide-prev {
-  from { opacity: 0; transform: translateX(-36px) scale(0.98); }
-  to   { opacity: 1; transform: none; }
-}
 @keyframes mb-reveal {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: none; }
-}
-@keyframes mb-tick {
-  0%   { scale: 1; }
-  45%  { scale: 1.08; }
-  100% { scale: 1; }
 }
 
 /* ── Utilities ─────────────────────────────────────────────────────────── */
@@ -74,7 +65,6 @@
 
 /* A block rising into place. Delay with style={{ '--d': '120ms' }}. */
 .mb-rise { animation: mb-rise var(--mb-enter) var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
-.mb-rise-sm { animation: mb-rise-sm 420ms var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
 .mb-pop { animation: mb-pop 460ms var(--mb-spring) backwards; animation-delay: var(--d, 0ms); }
 .mb-fade { animation: mb-fade 400ms var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
 
@@ -97,19 +87,15 @@
 .mb-grow-x { transform-origin: left center; animation: mb-grow-x 900ms var(--mb-out) backwards; animation-delay: var(--d, 120ms); }
 .mb-grow-y { transform-origin: center bottom; animation: mb-grow-y 820ms var(--mb-out) backwards; animation-delay: var(--d, 120ms); }
 
-/* Next / previous card in a study session. */
+/* Next card in a study session. */
 .mb-slide-next { animation: mb-slide-next 420ms var(--mb-out) backwards; }
-.mb-slide-prev { animation: mb-slide-prev 420ms var(--mb-out) backwards; }
 
 /* An answer or a freshly loaded block resolving into focus. */
 .mb-reveal { animation: mb-reveal 460ms var(--mb-out) backwards; animation-delay: var(--d, 0ms); }
 
-/* One-shot bump, e.g. a counter that just changed. */
-.mb-tick { animation: mb-tick 360ms var(--mb-spring); }
-
 /* ── Press and hover feedback, app-wide ─────────────────────────────────── */
 
-button, [role="button"], a.mb-btnlike {
+button, [role="button"] {
   transition-property: scale, translate, background-color, border-color, color, box-shadow, filter, opacity;
   transition-duration: 220ms, 220ms, 180ms, 180ms, 180ms, 220ms, 180ms, 180ms;
   transition-timing-function: var(--mb-spring), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out), var(--mb-out);

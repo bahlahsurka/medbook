@@ -20,7 +20,6 @@
 // v4: no card may lean on the case in the notes ("this patient", "this
 // condition"). It is studied weeks later, without the entry. The prompt says
 // how to turn the case into a rule, and such a card is never accepted.
-export const FLASHCARDS_PROMPT_VERSION = 'v5';
 
 /** How many cards to ask for: about one per 250 characters of notes, 3–8. */
 export function flashcardTarget(noteChars) {

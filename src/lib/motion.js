@@ -63,8 +63,3 @@ export function CountUp({ value, decimals = 0, format, duration, delay, suffix =
   const text = format ? format(rounded) : rounded.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return <>{text}{suffix}</>;
 }
-
-/** Inline style for a stagger delay: style={delay(2)} → --d: 110ms. */
-export function delay(step, stepMs = 55, base = 0) {
-  return { '--d': `${base + step * stepMs}ms` };
-}

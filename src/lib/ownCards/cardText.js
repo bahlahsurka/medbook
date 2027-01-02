@@ -85,16 +85,6 @@ export function stripOwnCardSyntax(text) {
     .replace(IMAGE_URL_RE, '📷');
 }
 
-/** Whether a flashcard's text actually uses cloze syntax — StudySession
- *  needs this to know whether showing an unrevealed QUESTION should even
- *  bother with the mask pass (and, more importantly, whether a question
- *  with ONLY cloze content would otherwise render as an empty-looking
- *  wall of "[...]"  — not handled specially today, just exposed for a
- *  future caller that wants to know). */
-export function hasCloze(text) {
-  return /\{\{c\d+::/.test(String(text || ''));
-}
-
 // ─── Duplicate warning (Stage 2 item 6) ────────────────────────────────
 //
 // "Warn, never block" — approximate on purpose. Normalizes whitespace/
