@@ -245,7 +245,7 @@ async function flush(userId) {
           console.warn(`[ratingOutbox] flush(${kind}) failed — has SUPABASE_MIGRATION_RATING_OUTBOX.sql been run?`, error.message);
         }
       } else {
-        items.forEach(it => succeededIds.add(it.id));
+        items.forEach(it => { succeededIds.add(it.id); synced.push({ userId, item: it, at: Date.now() }); });
         d.syncedListeners.forEach(({ kind: k, fn }) => {
           if (k !== kind) return;
           try { fn(items); } catch { /* a bad listener must never break the outbox */ }
@@ -286,6 +286,15 @@ export function flushNow(userId) {
   return flush(userId);
 }
 
+// Ratings that reached the server in the last 30 seconds. A read that started
+// before they arrived can finish after they left the queue, and would show the
+// old card.
+let synced = [];
+const justSynced = (userId) => {
+  synced = synced.filter(s => Date.now() - s.at < 30000);
+  return synced.filter(s => s.userId === userId).map(s => s.item);
+};
+
 /**
  * Merge still-queued (not yet synced) patches onto a freshly fetched
  * array of rows — section 5's "merge pending outbox items into what's
@@ -298,7 +307,7 @@ export function flushNow(userId) {
  * state a fresh read should show while it's still unsynced.
  */
 export function mergeOutboxIntoRows(userId, kind, rows, idField = 'id') {
-  const queue = loadQueue(userId).filter(it => it.kind === kind);
+  const queue = [...justSynced(userId), ...loadQueue(userId)].filter(it => it.kind === kind);
   if (!queue.length) return rows;
   const latestByItem = new Map();
   queue.forEach(it => latestByItem.set(it.itemId, it));

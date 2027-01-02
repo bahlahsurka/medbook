@@ -24,6 +24,32 @@ export async function fetchDeckRows({ userId, entryId, cards }) {
   return [...byId.values()];
 }
 
+const FRESH_MS = 60000;
+/**
+ * One open entry's view of its deck cards. Reading the same cards again within
+ * a minute costs no request: adding suggestions one by one used to re-read the
+ * deck every time. `set` records what this screen just changed. A minute later,
+ * or for a card not read yet, the deck is read again.
+ */
+export function createDeckReader(fetchRows = fetchDeckRows) {
+  let at = 0, fronts = new Set(), rows = [], pending = null;
+  return {
+    rows: () => rows,
+    set(next) { rows = next; if (pending) { pending = null; at = 0; } }, // a read under way may not have the change
+    async read(args) {
+      const asked = (args.cards || []).map(c => trim(c.front)).filter(Boolean);
+      if (Date.now() - at < FRESH_MS && asked.every(f => fronts.has(f))) { if (pending) await pending; return rows; }
+      at = Date.now(); fronts = new Set(asked);
+      const mine = pending = fetchRows(args);
+      try {
+        const got = await mine;
+        if (pending === mine) { rows = got; pending = null; }
+        return got;
+      } catch (e) { if (pending === mine) { pending = null; at = 0; } throw e; }
+    },
+  };
+}
+
 /**
  * For each card: { status: 'in', row } when the deck has it word for word,
  * { status: 'similar', row } when the deck has another wording of it (the

@@ -463,17 +463,8 @@ export default function ReviewQueue({ allEntries, onReviewed, userSystems, initi
   const flushSessionLog = (countOverride) => {
     if (loggedRef.current) return;
     loggedRef.current = true;
-    // Commit the app-wide Study Time timer's elapsed-so-far right now,
-    // instead of leaving it to the next heartbeat tick (up to 30s away) or
-    // a tab hide that might not come for a while — in-app navigation away
-    // from Review Queue (e.g. "Back to Overview") never triggers either of
-    // those on its own, since the tab itself never actually hides. Without
-    // this, a finished review session showed up in "Recent study sessions"
-    // immediately but its time could sit uncommitted in Study Time for a
-    // while, reading as "not counted" even though it hadn't been lost.
-    // Unconditional (not inside the count/userId guards below) — the user
-    // was actively using the app for this whole stretch regardless of
-    // whether any cards ended up rated.
+    // Send the study time so far now, so this session shows in Study Time at
+    // once. Not tied to the count below: the time was spent either way.
     flushStudySessionNow();
     const count = countOverride ?? sessionDone;
     if (count === 0 || !userId) return;
