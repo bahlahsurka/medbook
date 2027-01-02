@@ -24,6 +24,7 @@ import StudySizePicker from './StudySizePicker';
 import StudySettingsSheet from './StudySettingsSheet';
 import { useCardStudy, sessionLimit } from '../lib/cardStudySettings';
 import WeakSpotsPanel from './WeakSpotsPanel';
+import useMediaQuery from '../lib/useMediaQuery';
 import { renderOwnCardText, stripOwnCardSyntax, findSimilarCard } from '../lib/ownCards/cardText';
 import { OWN_CARDS_DEFAULTS, studyMinutesToCardBudget } from '../lib/ownCards/settings';
 import { mergeOutboxIntoRows } from '../lib/ratingOutbox';
@@ -380,6 +381,7 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
   // the already-loaded `cards` array (Stage 1 item 2). No denormalized
   // count table to go stale: this is always exactly as fresh as `cards`
   // itself, which refetchCards() refreshes after a study session.
+  const asList = useMediaQuery('(max-width: 600px)'); // phones: folders as a list
   const srsCountsByFolder = useMemo(() => ownCardsApi.computeFolderCounts(cards, UNCAT), [cards]);
   const srsCountsOverall = useMemo(() => ownCardsApi.computeOverallCounts(cards), [cards]);
 
@@ -614,6 +616,11 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
     .mb-fc-fade { animation: medbook-fade-in ${MOTION.normal} ${MOTION.ease}; }
     /* My Cards folder list: one grouped list, a surface step on hover
        instead of a lift, and a visible keyboard focus ring. */
+    .mb-fc-file { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .mb-fc-file:active { transform: scale(0.98); }
+    .mb-fc-file:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 4px; }
+    .mb-fc-front { transition: background-color ${MOTION.fast} ${MOTION.ease}; }
+    @media (hover: hover) { .mb-fc-file:hover .mb-fc-front { background-color: ${t.surface2} !important; } }
     .mb-fc-folder { background-color: transparent; transition: background-color ${MOTION.fast} ${MOTION.ease}; }
     .mb-fc-folder:hover { background-color: ${t.surface2}; }
     .mb-fc-folder:active { background-color: ${t.surface3}; }
@@ -1019,13 +1026,12 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
           <Btn t={t} tone="primary" style={act} icon={<IconPlus size={14} />} onClick={openAdd}>Add First Card</Btn>
         </div>
       ) : (
-        // One grouped list (an index-card box with a divider per system),
-        // not a stack of separately shadowed cards. Every row is the same
-        // height: a folder with nothing scheduled says so instead of
-        // dropping its status line. The due count is the one accented
-        // figure; the system colour dot is the row's only other colour.
-        <div role="group" aria-label="Folders" className="mb-stagger-sm" style={{ '--d':'80ms', background:t.surface, border:`1px solid ${t.border}`,
-          borderRadius:RADIUS.xl, overflow:'hidden' }}>
+        // Phones get one grouped list, a row per system. Wider screens have
+        // the room to draw them as folders: a neutral front with a slim tab
+        // in the system's colour.
+        <div role="group" aria-label="Folders" className="mb-stagger-sm" style={{ '--d':'80ms', ...(asList
+          ? { background:t.surface, border:`1px solid ${t.border}`, borderRadius:RADIUS.xl, overflow:'hidden' }
+          : { display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(200px, 1fr))', gap:SPACE.lg }) }}>
           {folders.map((f, i) => {
             const isUncat = f.key === UNCAT;
             const rest = [
@@ -1037,7 +1043,17 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
             const status = scheduled
               ? [f.srs.due > 0 && `${f.srs.due} due`, ...rest].filter(Boolean).join(', ')
               : 'nothing due';
-            return (
+            // Only the non-zero parts; due leads, in the accent.
+            const statusLine = !scheduled ? 'Nothing due' : (
+              <>
+                {f.srs.due > 0 && (
+                  <span style={{ color:t.navActiveText, fontWeight:FONT.weight.medium }}>{f.srs.due} due</span>
+                )}
+                {f.srs.due > 0 && rest.length > 0 && ' · '}
+                {rest.join(' · ')}
+              </>
+            );
+            return asList ? (
               <button key={f.key} className="mb-fc-folder" onClick={()=>openFolder(f.key)}
                 aria-label={`${f.label}, ${cardsLabel}, ${status}`}
                 style={{ display:'flex', alignItems:'center', gap:SPACE.md, width:'100%', minHeight:60,
@@ -1057,20 +1073,31 @@ export default function FlashCards({ userId, userSystems, onEntriesPatched }) {
                       non-zero parts; due leads, in the accent. */}
                   <span style={{ display:'block', fontSize:TYPE.sm, lineHeight:1.4, color:t.text3, marginTop:2,
                     fontVariantNumeric:'tabular-nums', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                    {!scheduled ? 'Nothing due' : (
-                      <>
-                        {f.srs.due > 0 && (
-                          <span style={{ color:t.navActiveText, fontWeight:FONT.weight.medium }}>{f.srs.due} due</span>
-                        )}
-                        {f.srs.due > 0 && rest.length > 0 && ' · '}
-                        {rest.join(' · ')}
-                      </>
-                    )}
+                    {statusLine}
                   </span>
                 </span>
                 <span style={{ fontSize:TYPE.sm, color:t.text3, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap',
                   flexShrink:0 }}>{cardsLabel}</span>
                 <IconChevronRight size={16} style={{ color:t.text4, flexShrink:0 }} />
+              </button>
+            ) : (
+              <button key={f.key} className="mb-fc-file mb-keep-shape" onClick={()=>openFolder(f.key)}
+                aria-label={`${f.label}, ${cardsLabel}, ${status}`}
+                style={{ position:'relative', display:'flex', minWidth:0, padding:'8px 0 0', border:'none', background:'none',
+                  borderRadius:RADIUS.md, textAlign:'left', cursor:'pointer', fontFamily:'Inter,sans-serif' }}>
+                {/* The one piece of colour: the folder's tab, tucked behind its front. */}
+                <span aria-hidden className="mb-fc-tab" style={{ position:'absolute', left:0, top:0, width:'40%', height:32,
+                  borderRadius:'8px 8px 0 0', background:f.color }} />
+                <span className="mb-fc-front" style={{ position:'relative', flex:1, minWidth:0, minHeight:104, boxSizing:'border-box', display:'flex',
+                  flexDirection:'column', padding:SPACE.lg, background:t.surface, border:`1px solid ${t.border}`, borderRadius:`0 ${RADIUS.md}px ${RADIUS.md}px ${RADIUS.md}px` }}>
+                  <span style={{ fontSize:TYPE.md, fontWeight:FONT.weight.medium, lineHeight:1.3, color: isUncat ? t.text2 : t.text, display:'-webkit-box',
+                    WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden', overflowWrap:'anywhere' }}>{f.label}</span>
+                  <span style={{ marginTop:'auto', paddingTop:SPACE.md, display:'flex', flexWrap:'wrap', justifyContent:'space-between', columnGap:SPACE.sm,
+                    fontSize:TYPE.sm, lineHeight:1.4, color:t.text3, fontVariantNumeric:'tabular-nums' }}>
+                    <span>{statusLine}</span>
+                    <span>{cardsLabel}</span>
+                  </span>
+                </span>
               </button>
             );
           })}
