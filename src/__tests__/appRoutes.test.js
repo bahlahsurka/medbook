@@ -9,6 +9,8 @@ describe('parseAppPath', () => {
     expect(parseAppPath('/search').view).toBe('search');
     expect(parseAppPath('/review').view).toBe('review');
     expect(parseAppPath('/insights').view).toBe('insights');
+    expect(parseAppPath('/owner/image-health').view).toBe('image-health');
+    expect(parseAppPath('/owner/nope').view).toBe('unknown');
     expect(parseAppPath('/systems')).toEqual({ view: 'stats', explorer: true });
   });
 

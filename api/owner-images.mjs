@@ -1,11 +1,11 @@
-// POST /api/owner-images  { action: 'open' | 'copy' | 'verify' | 'sample', ... }
+// POST /api/owner-images  { action: 'open' | 'health' | 'copy' | 'verify' | 'sample', ... }
 //
 // The owner's page for copying entry images from Supabase to R2. Only the
 // signed-in user whose id is OWNER_USER_ID gets in; with that setting missing,
 // nobody does. See src/lib/media/entryImageCopy.js for what each action does.
 import { createClient } from '@supabase/supabase-js';
 import { r2FromEnv } from '../src/lib/media/MediaService.js';
-import { BUCKET, copyBatch, verifyBatch, sampleEntries } from '../src/lib/media/entryImageCopy.js';
+import { BUCKET, imageHealth, copyBatch, verifyBatch, sampleEntries } from '../src/lib/media/entryImageCopy.js';
 
 const strings = (v, max) => (Array.isArray(v) ? v.filter(s => typeof s === 'string').slice(0, max) : []);
 
@@ -30,6 +30,7 @@ export default async function handler(req, res) {
   const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const storage = db.storage.from(BUCKET);
   try {
+    if (action === 'health') return res.status(200).json(await imageHealth({ db, storage, r2 }));
     if (action === 'copy') return res.status(200).json(await copyBatch({ storage, r2, skip: strings(skip, 5000) }));
     if (action === 'verify') return res.status(200).json(await verifyBatch({ storage, r2, ownerId: owner, after: typeof after === 'string' ? after : '' }));
     if (action === 'sample') return res.status(200).json({ entries: await sampleEntries({ db, storage, r2, userId: owner, supabaseUrl: url }) });

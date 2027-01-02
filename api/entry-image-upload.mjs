@@ -17,8 +17,9 @@
 // bucket's own RLS policy requires.
 import { createHash, randomUUID } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
-import { imageBase, imagePath } from '../src/lib/imageUrl.js';
+import { imageBase } from '../src/lib/imageUrl.js';
 import { r2FromEnv } from '../src/lib/media/MediaService.js';
+import { trashImages, purgeTrash } from '../src/lib/media/imageTrash.js';
 
 const BUCKET = 'entry-images';
 const MAX_BYTES = 3 * 1024 * 1024; // compressed screenshots are ~30–300 KB
@@ -38,22 +39,6 @@ export function sniffImage(b) {
   return null;
 }
 
-/** Of the caller's own images in `urls`, those no entry or system cover shows any more. */
-async function unusedPaths(admin, userId, urls) {
-  const paths = new Set((Array.isArray(urls) ? urls : []).map(imagePath).filter(p => p?.startsWith(`${userId}/`)));
-  if (!paths.size) return [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await admin.from('entries').select('id,images').eq('user_id', userId).order('id').range(from, from + 999);
-    if (error) throw error;
-    for (const e of data) for (const u of e.images || []) paths.delete(imagePath(u));
-    if (data.length < 1000) break;
-  }
-  const { data, error } = await admin.from('user_systems').select('systems').eq('user_id', userId);
-  if (error) throw error;
-  for (const row of data) for (const s of Array.isArray(row.systems) ? row.systems : []) paths.delete(imagePath(s?.coverImage));
-  return [...paths];
-}
-
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -69,21 +54,18 @@ export default async function handler(req, res) {
   const { action, urls, path, contentType, data, directError } = req.body || {};
   const r2 = imageBase() ? r2FromEnv() : null;
   if (action === 'delete') {
+    const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY);
+    let trashed;
     try {
-      const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY);
-      const removed = await unusedPaths(admin, user.id, urls);
-      // Also with R2 turned off: the copy made earlier shouldn't outlive the image.
-      // Both copies, here on the server, so it finishes even if the app is closed.
-      if (removed.length) {
-        await r2FromEnv()?.delete(removed);
-        const { error } = await admin.storage.from(BUCKET).remove(removed);
-        if (error) throw error;
-      }
-      return res.status(200).json({ removed });
+      trashed = await trashImages({ db: admin, userId: user.id, urls });
     } catch (e) {
-      console.error(`[entry-image-upload] delete failed user=${user.id}: ${e?.message}`);
-      return res.status(502).json({ error: 'The images could not be removed.' });
+      console.error(`[entry-image-upload] trash failed user=${user.id}: ${e?.message}`);
+      return res.status(502).json({ error: 'The images were kept.' });
     }
+    // Nothing waits for this: what stays behind is tried again at the next delete.
+    try { await purgeTrash({ db: admin, r2: r2FromEnv(), userId: user.id }); }
+    catch (e) { console.error(`[entry-image-upload] purge failed user=${user.id}: ${e?.message}`); }
+    return res.status(200).json({ trashed });
   }
   if (action !== undefined) return res.status(400).json({ error: 'Unknown action' });
 

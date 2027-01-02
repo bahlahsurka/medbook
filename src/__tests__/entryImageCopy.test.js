@@ -2,7 +2,7 @@
 // and only ever started by the owner.
 import { createHash } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
-import { copyBatch, verifyBatch, sampleEntries } from '../lib/media/entryImageCopy';
+import { copyBatch, verifyBatch, sampleEntries, imageHealth } from '../lib/media/entryImageCopy';
 import { pathFromSavedUrl } from '../lib/imageUrl';
 import handler from '../../api/owner-images.mjs';
 
@@ -94,4 +94,18 @@ test('only the owner gets in, and nobody does when the setting is missing', asyn
   expect(await call(B)).toBe(403);
   expect(await call(A)).toBe(200);
   delete process.env.OWNER_USER_ID;
+});
+
+test('image health counts each image once and names the notes whose file is gone', async () => {
+  const before = process.env.REACT_APP_SUPABASE_URL;
+  process.env.REACT_APP_SUPABASE_URL = 'https://p.supabase.co';
+  const w = world();
+  w.stored.set(`${A}/1.png`, w.supa.get(`${A}/1.png`));
+  const notes = [{ id: 'n1', images: [`${BASE}${A}/1.png`, `${BASE}${A}/2.png`] }, { id: 'n2', images: [`${BASE}${A}/1.png`, `${BASE}${A}/gone.png`] },
+    { id: 'n3', images: [`${BASE}${A}/gone.png`] }, { id: 'n4', images: [] }, { id: 'n5', images: ['https://elsewhere.example/x.png'] }];
+  const db = { from: (t) => ({ select: () => (t === 'image_trash' ? Promise.resolve({ count: 4 }) : { order: () => ({ range: async () => ({ data: notes }) }) }) }) };
+  expect(await imageHealth({ db, ...w })).toEqual({ notes: 4, used: 3, missing: 2, inTrash: 4, unknownAddress: ['n5'],
+    onlyInSupabase: { images: 1, noteIds: ['n1'] }, lost: { images: 1, noteIds: ['n2', 'n3'] } });
+  expect(w.r2.putIfAbsent).not.toHaveBeenCalled();
+  process.env.REACT_APP_SUPABASE_URL = before;
 });

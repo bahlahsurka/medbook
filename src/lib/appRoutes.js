@@ -17,6 +17,7 @@
 //   /system/:name/add         Add entry, filed under that system
 //   /entry/:id                one entry
 //   /flashcards/...           Flashcards (see parseCardsPath below)
+//   /owner/image-health       the owner's count of used and missing images
 //   /owner/images             the owner's image copy page (checked on the server)
 //   /s/:token                 a shared-entry link (handled by App.js)
 //
@@ -61,7 +62,7 @@ export function parseAppPath(pathname) {
       const cards = parseCardsPath(rest);
       return cards ? { view: 'cards', cards } : { view: 'unknown' };
     }
-    case 'owner':      return rest.length === 1 && rest[0] === 'images' ? { view: 'owner-images' } : { view: 'unknown' };
+    case 'owner':      return rest.length !== 1 ? { view: 'unknown' } : { images: { view: 'owner-images' }, 'image-health': { view: 'image-health' } }[rest[0]] || { view: 'unknown' };
     case 's':
       return rest.length === 1 ? { view: 'share', token: rest[0] } : { view: 'unknown' };
     default:

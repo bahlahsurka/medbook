@@ -44,6 +44,7 @@ import { deleteEntryImages } from './lib/imageUpload';
 // Owner-only, so nobody else ever downloads it.
 const ProfilePage = lazy(() => import('./components/profile/ProfilePage'));
 const OwnerImages = lazy(() => import('./components/OwnerImages'));
+const ImageHealth = lazy(() => import('./components/ImageHealth'));
 import PendingSyncIndicator from './components/PendingSyncIndicator';
 import SharedEntryModal from './components/SharedEntryModal';
 import { parseShareToken, rememberPendingShare, takePendingShare } from './lib/entrySharing';
@@ -668,7 +669,7 @@ export default function App() {
   const bulkDelete = useCallback(async () => {
     if (!window.confirm(`Delete ${selected2.size} entr${selected2.size===1?'y':'ies'}?`)) return;
     const ids = [...selected2];
-    // Collect image paths before the rows disappear, so Storage can be cleaned up.
+    // Collect the images before the rows disappear, to mark them as trash.
     const imgs = Object.values(entries).flat()
       .filter(e => ids.includes(e.id))
       .flatMap(e => e.images || []);
@@ -1135,6 +1136,7 @@ export default function App() {
           {view==='cards'  && <span className="mb-portal-header-label" style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Flashcards</span>}
           {view==='insights' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Insights</span>}
           {view==='profile' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Profile</span>}
+          {view==='image-health' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Image health</span>}
           {view==='owner-images' && <span style={{fontWeight:FONT.weight.bold,color:t.text,fontSize:FONT.size.md}}>Image copy</span>}
           {['list','add','detail'].includes(view) && (
             <>
@@ -1305,6 +1307,7 @@ export default function App() {
                 </Suspense>
               )}
 
+              {view==='image-health' && <Suspense fallback={null}><ImageHealth /></Suspense>}
               {view==='owner-images' && <Suspense fallback={null}><OwnerImages /></Suspense>}
 
               {view==='add' && (
