@@ -8,7 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RADIUS, FONT, MOTION, Z } from '../../lib/theme';
-import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout, IconPause, IconUser } from '../../lib/icons';
+import { IconSun, IconMoon, IconCheck, IconDownload, IconUpload, IconSettings, IconLogout, IconPause, IconUser, IconShare } from '../../lib/icons';
 import { useProfile, displayName, initials } from '../../lib/profile';
 import { useReduceAnimations, setReduceAnimations } from '../../lib/motionPrefs';
 import { softBarFill } from '../../lib/colorContrast';
@@ -191,7 +191,7 @@ export function Avatar({ t, user, size = 32, tinted = false }) {
 // `anchor` is the trigger's DOMRect; placement 'right' (from the rail) or
 // 'up' (from the panel's footer).
 export function AccountMenu({ t, open, anchor, placement = 'right', user, entryCount, onClose,
-  onProfile, onManageSystems, onExport, onImport, onLogout, themeItem }) {
+  onProfile, onManageSystems, onSharedLinks, onExport, onImport, onLogout, themeItem }) {
   const ref = useRef(null);
   const reduceAnim = useReduceAnimations();
   const { profile } = useProfile();
@@ -249,6 +249,7 @@ export function AccountMenu({ t, open, anchor, placement = 'right', user, entryC
       <div style={{ height: 1, background: t.border, margin: '0 6px 4px' }} />
       {item(IconUser, 'Profile', onProfile)}
       {item(IconSettings, 'Manage systems', onManageSystems)}
+      {item(IconShare, 'My shared links', onSharedLinks)}
       {item(IconDownload, 'Export data', onExport)}
       {item(IconUpload, 'Import data', onImport)}
       {themeItem && item(themeItem.isDark ? IconSun : IconMoon, themeItem.isDark ? 'Light mode' : 'Dark mode', themeItem.onToggle)}

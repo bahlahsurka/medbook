@@ -138,6 +138,30 @@ export class R2Provider {
     return (await this.list(key)).get(key) || null;
   }
 
+  /**
+   * Copies an object inside R2 and checks the copy. false: there is no source.
+   * Repeating it is safe. Anything unclear throws, so nothing counts as copied
+   * that wasn't compared.
+   */
+  async copy(from, to) {
+    const client = await this._getClient();
+    const { CopyObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3');
+    const look = async (Key) => {
+      try {
+        const h = await client.send(new HeadObjectCommand({ Bucket: this.bucket, Key }));
+        return `${h.ETag} ${h.ContentLength}`;
+      } catch (e) {
+        if (e?.$metadata?.httpStatusCode === 404) return null;
+        throw e;
+      }
+    };
+    const source = await look(from);
+    if (!source) return false;
+    await client.send(new CopyObjectCommand({ Bucket: this.bucket, Key: to, CopySource: `${this.bucket}/${from}` }));
+    if (await look(to) !== source) throw new Error('the copy differs from the original');
+    return true;
+  }
+
   async read(key) {
     const client = await this._getClient();
     const { GetObjectCommand } = await import('@aws-sdk/client-s3');

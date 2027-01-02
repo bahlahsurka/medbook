@@ -16,7 +16,8 @@
 // mode that doesn't touch persistence.
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { SPACE, RADIUS, FONT, MOTION, fs } from '../lib/theme';
-import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash, IconImages } from '../lib/icons';
+import ShareDialog from './sharing/ShareDialog';
+import { IconRepeat, IconPlus, IconChevronRight, IconInbox, IconSearch, IconCheck, IconPin, IconTrash, IconImages, IconShare } from '../lib/icons';
 import { readableTint } from '../lib/backdropColor';
 import { resolveSystemIcon } from '../lib/systemIcons/keywords';
 import { useStillBackdrops } from '../lib/motionPrefs';
@@ -86,7 +87,7 @@ function CoverPhoto({ t, src, tint, isDark, isMobile }) {
 // text sits on top of it like the opening of a chapter: a small label, the
 // system name, a one-line description, the review-state line, then actions.
 // The icon sits to the right, never behind the text.
-function SystemHero({ t, system, systemObj, color, total, progress, onAdd, onReview, continueInfo, onOpen, allEntries, isDark, isMobile, onEditCover }) {
+function SystemHero({ t, system, systemObj, color, total, progress, onAdd, onReview, onShare, continueInfo, onOpen, allEntries, isDark, isMobile, onEditCover }) {
   const blurb = SYSTEM_BLURBS[system];
   const heroRef = useRef(null);
   const still = useStillBackdrops();
@@ -159,6 +160,14 @@ function SystemHero({ t, system, systemObj, color, total, progress, onAdd, onRev
               borderRadius:RADIUS.lg, fontSize:FONT.size.base, fontWeight:FONT.weight.medium, cursor:'pointer',
               display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
               <IconRepeat size={16} /> Review
+            </button>
+          )}
+          {total > 0 && (
+            <button data-bd-text="" className="mb-sh-btn" onClick={onShare} style={{
+              height:40, padding:'0 16px', background:t.surface, color:t.text2, border:`1px solid ${t.border}`,
+              borderRadius:RADIUS.lg, fontSize:FONT.size.base, fontWeight:FONT.weight.medium, cursor:'pointer',
+              display:'inline-flex', alignItems:'center', gap:SPACE.sm }}>
+              <IconShare size={16} /> Share
             </button>
           )}
           {continueInfo && (
@@ -355,6 +364,7 @@ export default function SystemHome({
   const continueInfo = useMemo(() => (total > 0 ? pickContinueEntry(allEntries) : null), [allEntries, total]);
   const shown = useMemo(() => sortEntries(sysEntries, sortMode), [sysEntries, sortMode]);
   const [coverOpen, setCoverOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const systemObj = useMemo(() => userSystems?.find(s => s.name === system) || { name: system, color }, [userSystems, system, color]);
   const filtered = shown.length !== total;
   const pad = isMobile ? SPACE.lg : SPACE.xl3;
@@ -428,12 +438,14 @@ export default function SystemHome({
       `}</style>
 
       <SystemHero t={t} isDark={isDark} system={system} color={color} total={total} progress={progress}
-        onAdd={onAdd} onReview={onReview} continueInfo={continueInfo} onOpen={onOpen}
+        onAdd={onAdd} onReview={onReview} onShare={() => setSharing(true)} continueInfo={continueInfo} onOpen={onOpen}
         allEntries={allEntries} systemObj={systemObj} isMobile={isMobile} onEditCover={() => setCoverOpen(true)} />
       {coverOpen && (
         <EditCoverSheet t={t} system={systemObj} color={color} userId={userId}
           onSave={(patch) => onSaveSystemCover(system, patch)} onClose={() => setCoverOpen(false)} />
       )}
+
+      {sharing && <ShareDialog what={{ kind:'system', name:system, entries:allEntries }} onClose={() => setSharing(false)} />}
 
       <div style={{ maxWidth:CONTENT_MAX_WIDTH, margin:'0 auto', boxSizing:'border-box',
         padding:`0 ${pad}px ${SPACE.xl3}px` }}>
